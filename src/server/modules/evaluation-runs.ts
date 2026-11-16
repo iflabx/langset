@@ -1,0 +1,292 @@
+import { evaluationRunProcess } from "../../evaluation/run-process.js";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { evaluationRunCsv } from "../../evaluation/run-export.js";
+import {
+  evaluationProjects,
+  listEvaluationRuns,
+} from "../../evaluation/run-list.js";
+import { refreshEvaluationScores } from "../../evaluation/run-scores.js";
+import { evaluationVersions } from "../../evaluation/snapshot-source.js";
+import { EvaluationProfileError } from "../../evaluation/profile-types.js";
+import {
+  admitEvaluationRun,
+  evaluationRunAnswer,
+  evaluationRunDetail,
+  evaluationRunItems,
+  evaluationRunOptions,
+  queueEvaluationRepair,
+  stopEvaluationRun,
+} from "../../evaluation/runs.js";
+import { hasProjectCapability } from "../../security/project-access.js";
+import type { ServerContext } from "../context.js";
+import type { AuthenticatedRequest } from "../support.js";
+
+type Params = {
+  projectId: string;
+  testSetId: string;
+  versionId: string;
+  runId: string;
+  ordinal: string;
+};
+const page = z.strictObject({
+  offset: z.coerce.number().int().min(0).max(1000).default(0),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  preview: z.enum(["true", "source"]).optional(),
+});
+const listQuery = z.strictObject({
+  projectId: z.string().min(1).max(200).optional(),
+  versionId: z.string().min(1).max(200).optional(),
+  search: z.string().trim().max(200).default(""),
+  state: z.enum(["all", "active", "ended", "attention"]).default("all"),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+const versionsQuery = listQuery.pick({ search: true, offset: true });
+const ordinal = z.coerce.number().int().min(1).max(10000);
+
+export function registerEvaluationRuns({
+  app,
+  db,
+  config,
+  artifacts,
+  authenticate,
+  writeAllowed,
+}: Pick<
+  ServerContext,
+  "app" | "db" | "config" | "artifacts" | "authenticate" | "writeAllowed"
+>) {
+  const guarded = { preHandler: authenticate, bodyLimit: 16 * 1024 };
+  const admission =
+    "/api/projects/:projectId/solo-test-sets/:testSetId/versions/:versionId/evaluation-runs";
+  const detail = "/api/projects/:projectId/evaluations/:runId";
+
+  async function allowed(
+    request: FastifyRequest<{ Params: Params }>,
+    reply: FastifyReply,
+    work: (actor: string) => Promise<unknown>,
+    exportAnswer = false,
+  ) {
+    const actor = (request as AuthenticatedRequest).actor;
+    const write = request.method !== "GET";
+    reply.header("cache-control", "no-store");
+    if (write && !writeAllowed(request, actor))
+      return reply.code(403).send({ error: { code: "csrf_rejected" } });
+    if (
+      !(await hasProjectCapability(
+        db,
+        request.params.projectId,
+        actor.id,
+        write ? "write" : exportAnswer ? "export" : "read",
+      ))
+    )
+      return reply
+        .code(404)
+        .send({ error: { code: "evaluation_run_not_found" } });
+    try {
+      return await work(actor.id);
+    } catch (error) {
+      if (error instanceof EvaluationProfileError)
+        return reply.code(error.status).send({ error: { code: error.code } });
+      throw error;
+    }
+  }
+  app.get("/api/evaluations/projects", guarded, (request, reply) => {
+    reply.header("cache-control", "no-store");
+    return evaluationProjects(db, (request as AuthenticatedRequest).actor.id);
+  });
+  app.get("/api/evaluations", guarded, (request, reply) => {
+    reply.header("cache-control", "no-store");
+    const filter = listQuery.safeParse(request.query);
+    if (!filter.success)
+      return reply
+        .code(422)
+        .send({ error: { code: "evaluation_page_invalid" } });
+    return listEvaluationRuns(
+      db,
+      (request as AuthenticatedRequest).actor.id,
+      filter.data,
+    );
+  });
+  app.get<{ Params: Params }>(
+    "/api/projects/:projectId/evaluation-versions",
+    guarded,
+    (request, reply) =>
+      allowed(request, reply, async (actor) => {
+        const { projectId } = request.params;
+        if (!(await hasProjectCapability(db, projectId, actor, "write")))
+          throw new EvaluationProfileError(404, "evaluation_run_not_found");
+        const filter = versionsQuery.safeParse(request.query);
+        if (!filter.success)
+          throw new EvaluationProfileError(422, "evaluation_page_invalid");
+        return evaluationVersions(
+          db,
+          projectId,
+          filter.data.search,
+          filter.data.offset,
+        );
+      }),
+  );
+  app.get<{ Params: Params }>(
+    detail + "/results.csv",
+    guarded,
+    (request, reply) =>
+      allowed(
+        request,
+        reply,
+        async () => {
+          const { projectId, runId } = request.params;
+          const csv = await evaluationRunCsv(db, artifacts, projectId, runId);
+          return reply
+            .type("text/csv; charset=utf-8")
+            .header(
+              "content-disposition",
+              'attachment; filename="evaluation-results.csv"',
+            )
+            .send(csv);
+        },
+        true,
+      ),
+  );
+  app.post<{ Params: Params }>(
+    detail + "/scores/reconcile",
+    guarded,
+    (request, reply) =>
+      allowed(request, reply, async (actor) =>
+        reply.code(202).send(
+          await queueEvaluationRepair(
+            db, request.params.projectId, request.params.runId, actor, "reconcile-scores",
+          ),
+        ),
+      ),
+  );
+  app.post<{ Params: Params }>(
+    detail + "/scores/refresh",
+    guarded,
+    (request, reply) =>
+      allowed(request, reply, (actor) =>
+        refreshEvaluationScores(
+          db,
+          config,
+          request.params.projectId,
+          request.params.runId,
+          actor,
+        ),
+      ),
+  );
+  app.get<{ Params: Params }>(admission, guarded, (request, reply) =>
+    allowed(request, reply, () =>
+      evaluationRunOptions(db, config, request.params),
+    ),
+  );
+  app.post<{ Params: Params; Body: unknown }>(
+    admission,
+    guarded,
+    (request, reply) =>
+      allowed(request, reply, async (actor) =>
+        reply
+          .code(202)
+          .send(
+            await admitEvaluationRun(
+              db,
+              config,
+              request.params,
+              actor,
+              request.body,
+            ),
+          ),
+      ),
+  );
+  app.get<{ Params: Params }>(detail, guarded, (request, reply) =>
+    allowed(request, reply, () =>
+      evaluationRunDetail(db, request.params.projectId, request.params.runId),
+    ),
+  );
+  app.get<{ Params: Params; Querystring: unknown }>(
+    detail + "/items",
+    guarded,
+    (request, reply) => {
+      const input = page.safeParse(request.query);
+      return allowed(
+        request,
+        reply,
+        () => {
+          if (!input.success)
+            throw new EvaluationProfileError(422, "evaluation_page_invalid");
+          return evaluationRunItems(
+            db,
+            request.params.projectId,
+            request.params.runId,
+            input.data.offset,
+            input.data.limit,
+            input.data.preview
+              ? {
+                  artifacts:
+                    input.data.preview === "true" ? artifacts : undefined,
+                }
+              : undefined,
+          );
+        },
+        input.success && input.data.preview === "true",
+      );
+    },
+  );
+  app.get<{ Params: Params }>(
+    detail + "/items/:ordinal",
+    guarded,
+    (request, reply) =>
+      allowed(
+        request,
+        reply,
+        () => {
+          const input = ordinal.safeParse(request.params.ordinal);
+          if (!input.success)
+            throw new EvaluationProfileError(422, "evaluation_item_not_found");
+          return evaluationRunAnswer(
+            db,
+            artifacts,
+            request.params.projectId,
+            request.params.runId,
+            input.data,
+          );
+        },
+        true,
+      ),
+  );
+  app.get<{ Params: Params }>(detail + "/items/:ordinal/process", guarded, (request, reply) =>
+    allowed(request, reply, () => {
+      const input = ordinal.safeParse(request.params.ordinal);
+      if (!input.success) throw new EvaluationProfileError(422, "evaluation_item_not_found");
+      const query = z.strictObject({ turn: z.coerce.number().int().min(1).max(100).default(1) }).safeParse(request.query);
+      if (!query.success) throw new EvaluationProfileError(422, "evaluation_page_invalid");
+      return evaluationRunProcess(db, config, request.params.projectId, request.params.runId, input.data, query.data.turn);
+    }, true),
+  );
+  app.post<{ Params: Params }>(detail + "/stop", guarded, (request, reply) =>
+    allowed(request, reply, async (actor) =>
+      reply
+        .code(202)
+        .send(
+          await stopEvaluationRun(
+            db,
+            request.params.projectId,
+            request.params.runId,
+            actor,
+          ),
+        ),
+    ),
+  );
+  app.post<{ Params: Params }>(detail + "/repair", guarded, (request, reply) =>
+    allowed(request, reply, async (actor) =>
+      reply
+        .code(202)
+        .send(
+          await queueEvaluationRepair(
+            db,
+            request.params.projectId,
+            request.params.runId,
+            actor,
+          ),
+        ),
+    ),
+  );
+}

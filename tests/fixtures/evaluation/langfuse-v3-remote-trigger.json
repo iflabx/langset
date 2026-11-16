@@ -1,0 +1,19 @@
+{
+  "source": {
+    "repository": "https://github.com/langfuse/langfuse",
+    "commit": "37598017a687e4e1a0be258bfd41a1716538f13f",
+    "file": "web/src/features/datasets/server/dataset-router.ts",
+    "function": "triggerRemoteExperiment"
+  },
+  "timeoutMs": 20000,
+  "method": "POST",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "projectId": "synthetic-project",
+    "datasetId": "synthetic-dataset",
+    "datasetName": "synthetic-sdk-contract",
+    "payload": "{\"schemaVersion\":1,\"bindingId\":\"synthetic-binding\",\"bindingRevision\":1,\"targetProfileId\":\"synthetic-target\",\"targetRevision\":1,\"requestKey\":\"synthetic-request-001\",\"runName\":\"Synthetic contract\",\"count\":2}"
+  }
+}

@@ -1,0 +1,53 @@
+flowchart LR
+    Login["登录 / 账号注册"] --> Projects["有权访问的项目"]
+    Projects --> Space["当前项目"]
+    Space --> Raw["原始数据 / 集合"]
+    Raw --> Upload["上传与解析"]
+    Upload --> Confirm{"确认保存"}
+    Confirm -->|完成映射| Mapped["已整理文件"]
+    Confirm -->|稍后整理| Original["保留原件 待整理"]
+    Confirm -->|取消| Cancel["无可见资产"]
+    Original --> Mapping["整理字段"] --> Mapped
+    Mapped --> Scope["选择来源文件"]
+    Scope --> Filter["条件筛选 全部 / 随机"]
+    Filter --> Preview["固定预览 补选 / 排除"]
+    Preview --> Accept["核对并加入"]
+    Space --> Draft["共享草稿 自动保存"]
+    Accept --> Draft
+    Draft --> Publish["确认发布 不可变版本"]
+    Publish --> Version["版本 / 来源 / 下载"]
+    Version -->|派生| Draft
+    Version --> Trash["管理员 回收 / 恢复 / 永久删除"]
+    Space --> Settings["设置 个人资料 / 成员 / 模型"]
+    Space -.-> Assistant["新助手入口 重建目标"]
+    Assistant --> Context["当前目标 / 页面对象 / 有效勾选"]
+    Context --> Runtime["开源运行时 工具循环 / 检查点"]
+    Runtime -->|只给方案| Plan["查询与规划 不写业务数据"]
+    Runtime -->|明确执行| Tools["受权业务工具 共享提交保护"]
+    Tools --> Filter
+    Tools --> Draft
+    Tools --> Process["清洗 / 改写 / 扩充"]
+    Tools -->|当前角色及必要确认| Settings
+    Tools -->|管理员及删除确认| Trash
+    Tools -->|受权下载| Version
+    Original --> Process
+    Mapped --> Process
+    Version --> Process
+    Draft --> Process
+    Assistant --> Background["私人背景 / 真实证据"]
+    Background --> Generate["按要求从零生成"]
+    Tools --> Generate
+    Process --> Worker["既有 Worker 固定输入 / 分批处理"]
+    Generate --> Worker
+    Worker --> Result["当前成果 / 轮次 / 真实回执"]
+    Tools -->|提交后持久等待| Wait["作业关联与终态核对"]
+    Result --> Wait
+    Wait -->|同一所有者 / 有效授权与额度| Runtime
+    Result --> Review["结构核对 / 人工内容审核"]
+    Review -->|用户确认采用 / 复检修订| Draft
+    Review -->|用户确认保存派生文件| Mapped
+    Runtime --> Control["暂停 / 有界恢复 / 预算"]
+    Control -->|仅未完成工作| Runtime
+    Space --> Legacy["旧会话兼容读取 / 成果链接 / 原预算"]
+    classDef rebuild fill:#eef5ff,stroke:#3b82f6,stroke-dasharray:5 5,color:#1f2937
+    class Assistant,Context,Runtime,Plan,Tools,Wait,Control rebuild

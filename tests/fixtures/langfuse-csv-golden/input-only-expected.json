@@ -1,0 +1,42 @@
+{
+  "deliverySha256": "0aa9a3098f941c1d10efc7a8c7515203a4bcfe4cbafc180ebb6b3d0a6c087d72",
+  "expectedItems": [
+    {
+      "case_id": "case_langfuse_input_only",
+      "expected_output": null,
+      "input": {
+        "message": "=CMD|0 /x"
+      },
+      "metadata": {
+        "source": "synthetic"
+      }
+    }
+  ],
+  "report": {
+    "errors": [],
+    "rowCount": 1,
+    "valid": true
+  },
+  "schema": {
+    "expectedOutput": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "mode": "input_only"
+  },
+  "versionId": "version_langfuse_input"
+}

@@ -1,0 +1,925 @@
+import { useRefreshOnChange } from "@/hooks/use-refresh-on-change";
+import { EvaluationProcess } from "@/components/evaluation-process";
+import { ResultText, ResultMetadata, readableQuestion } from "@/components/evaluation-result-content";
+import { RawRecordValue, RecordDisclosure } from "@/components/record-content";
+import { ReadingRecords, RecordDetailSheet, RecordModeControl, useRecordDetail, type RecordMode } from "@/components/record-reader";
+import { ChatFormatGuide } from "@/components/chat-format";
+import { ChatQuestions } from "@/components/chat-format";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, useLocation, useRouter } from "@tanstack/react-router";
+import {
+  EvaluationRunDialog,
+  evaluationExecutionLabels as labels,
+  type EvaluationRunScope,
+  evaluationRunError,
+  evaluationScoringLabels,
+  isActiveEvaluation as active,
+} from "@/components/evaluation-run";
+import { ErrorBlock, LoadingBlock, PageHeader, QueryFeedback } from "@/components/state-view";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { useProjectAccess } from "@/hooks/use-project-access";
+import { canRetainReadResult, getSoloVersionRecord, request, type VersionRecord } from "@/services/workspace";
+import { evaluationRunSearch } from "@/lib/evaluation-navigation";
+import { ArrowLeft, MoreHorizontal } from "lucide-react";
+import { Dialog } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Pagination } from "@/routes/index";
+
+export const Route = createFileRoute("/projects/$projectId/evaluations/$runId")({
+  validateSearch: evaluationRunSearch,
+  component: RunPage,
+});
+const reportLabels: Record<string, string> = {
+  pending: "写入中",
+  complete: "已写入",
+  partial: "未全部写入",
+  unknown: "待核对",
+};
+const pageSize = 20;
+const completedBadgeClassName = "border-chart-2/30 bg-chart-2/10 text-chart-2";
+const scoreCheckDelays = [0, 8_000, 16_000, 32_000, 60_000];
+const retryableScoreErrors = new Set([
+  "evaluation_scores_rate_limited",
+  "evaluation_scores_timeout",
+  "evaluation_scores_fetch_failed",
+  "evaluation_scores_limit",
+]);
+type Detail = {
+  id: string;
+  name: string;
+  status: string;
+  stopped?: boolean;
+  errorCode: string | null;
+  source: { testSetId: string | null; versionId: string | null; name: string; label: string;
+    kind?: "external"; bindingId?: string; validated?: boolean; validationError?: { itemId?: string; field?: string } | null };
+  target: { id: string; name: string };
+  count: number;
+  counts: Record<string, number>;
+  snapshotId: string;
+  mapping: { questionMode: "text" | "json-object"; historyMetadataKey?: string };
+  scoreMode: "none" | "langfuse";
+  scoring: string;
+  scoreError: string | null;
+  scoreCheckedAt: string | null;
+  scoringCoverage: { scored: number; eligible: number };
+  scoreGroups: (ScoreGroup & { items: number; scores: number })[];
+  scoreAutoReadUntil: string | null;
+  moreScoreGroups: boolean;
+  author: string;
+  createdAt: string;
+  timeoutSeconds: number;
+  concurrency: number;
+  sent: number;
+  chatRequests?: number;
+  controlRequests?: number;
+  reported: number;
+  reporting: string;
+  repairable: boolean;
+  repairActive: boolean;
+  langfuseUrl?: string;
+};
+type Item = {
+  ordinal: number;
+  status: string;
+  errorCode: string | null;
+  hasAnswer: boolean;
+  questionPreview?: string | null;
+  questionTurns?: number;
+  answerPreview?: string | null;
+  scoreResults: (ScoreGroup & { count: number; value: Score["value"] | null })[];
+  linkStatus: string;
+  traceStatus: string;
+};
+type Score = {
+  id: string;
+  name: string;
+  value: string | boolean | number;
+  source: "API" | "EVAL" | "ANNOTATION";
+  comment: string | null;
+  configId: string | null;
+  evaluatorVersion: string | null;
+};
+type Answer = {
+  previousOrdinal?: number | null; nextOrdinal?: number | null; position?: number;
+  question: string | null;
+  answer: string | null;
+  scores: Score[];
+  status?: string;
+  errorCode?: string | null;
+  controlRequests?: number;
+  historyStatus?: string;
+  script?: { messages: { role: "user"; content: string }[] };
+  reference?: string;
+  metadata?: Record<string, unknown>;
+  turns?: { turn: number; question: string; status: string; answer?: string; partialAnswer?: string; errorCode?: string }[];
+};
+type ScoreGroup = Pick<Score, "name" | "source" | "configId" | "evaluatorVersion">;
+const scoreSources = { API: "API", EVAL: "评估器", ANNOTATION: "人工" };
+
+function scoreGroupKey(group: ScoreGroup) {
+  return JSON.stringify([group.name, group.source, group.configId, group.evaluatorVersion]);
+}
+
+function scoreGroupLabel(group: ScoreGroup, groups: ScoreGroup[]) {
+  const sameName = groups.some((other) => other.name === group.name && scoreGroupKey(other) !== scoreGroupKey(group));
+  if (!sameName)
+    return group.source === "EVAL" ? group.name : group.name + " · " + scoreSources[group.source];
+  return [
+    group.name,
+    scoreSources[group.source],
+    group.evaluatorVersion && "版本 " + group.evaluatorVersion,
+    group.configId && "配置 " + group.configId,
+  ].filter(Boolean).join(" · ");
+}
+
+function displayScore(value: Score["value"]) {
+  return typeof value === "boolean" ? (value ? "是" : "否") : String(value);
+}
+
+function RunPage() {
+  const { projectId, runId } = Route.useParams();
+  return <RunDetail key={runId} projectId={projectId} runId={runId} />;
+}
+
+function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
+  const [page, setPage] = useState(1);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [mode, setMode] = useState<RecordMode>("list");
+  const previewTrigger = useRef<HTMLElement>(null);
+  const [runDialog, setRunDialog] = useState<"rerun" | "unsent">();
+  const [sending, setSending] = useState(false);
+  const returnSearch = Route.useSearch();
+  const router = useRouter();
+  const { state } = useLocation();
+  function goBack(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    if (state.evaluationReturnIndex !== state.__TSR_index - 1 || !router.history.canGoBack())
+      return;
+    event.preventDefault();
+    router.history.back();
+  }
+  function openSource(event: MouseEvent<HTMLButtonElement>) {
+    previewTrigger.current = event.currentTarget;
+    setSourceOpen(true);
+  }
+  const [action, setAction] = useState("");
+  const [scoreChecks, setScoreChecks] = useState(0);
+  const [error, setError] = useState("");
+  const access = useProjectAccess(projectId);
+  const [processView, setProcessView] = useState(false);
+  const [processTurn, setProcessTurn] = useState(1);
+  const path =
+    "/api/projects/" + encodeURIComponent(projectId) + "/evaluations/" + encodeURIComponent(runId);
+  const detail = useQuery({
+    queryKey: ["evaluation-run", path],
+    queryFn: () => request<Detail>(path),
+    retry: false,
+    refetchInterval: (query) =>
+      active(query.state.data?.status) || query.state.data?.repairActive ? 1500 : false,
+  });
+  const run = (canRetainReadResult(detail.error) ? detail.data : undefined);
+  const canExport = access.canRead && access.data?.capabilities.export === true;
+  const items = useQuery({
+    queryKey: ["evaluation-run-items", path, page, canExport],
+    enabled: Boolean(run) && access.canRead,
+    queryFn: ({ signal }) =>
+      request<{ total: number; items: Item[] }>(
+        path +
+          "/items?offset=" +
+          (page - 1) * pageSize +
+          "&limit=" +
+          pageSize +
+          (canExport ? "&preview=true" : "&preview=source"),
+        { signal },
+      ),
+    retry: false,
+    refetchInterval: active(run?.status) || run?.repairActive ? 3000 : false,
+  });
+  useRefreshOnChange(path + ":" + page + ":" + canExport, JSON.stringify([run?.status, run?.reported, run?.scoreCheckedAt, run?.scoringCoverage.scored]), items.refetch, items.isPending);
+  const readableItems = (canRetainReadResult(items.error) ? items.data : undefined);
+  const offset = (page - 1) * pageSize;
+  const rowNavigation = useRecordDetail({ rowKey: (row) => row.ordinal, rows: readableItems?.items ?? [], offset, total: items.data?.total ?? run?.count ?? 0,
+    pageSize, onPageChange: setPage, pending: items.isPending || !canRetainReadResult(items.error), mode });
+  const expanded = rowNavigation.row?.ordinal;
+  const answer = useEvaluationAnswer(path, run, expanded, canExport, rowNavigation.row?.status);
+
+  const { refetch: refetchDetail } = detail;
+  const needsScoreCheck = Boolean(
+    run && !active(run.status) && run.scoreMode === "langfuse" &&
+    (!run.scoreError || retryableScoreErrors.has(run.scoreError)) &&
+    run.scoringCoverage.eligible > 0 && run.scoreAutoReadUntil &&
+    Date.parse(run.scoreAutoReadUntil) > Date.now(),
+  );
+  useEffect(() => {
+    if (!access.canWrite || !needsScoreCheck || run?.repairActive || action ||
+        scoreChecks >= scoreCheckDelays.length) return;
+    const timer = window.setTimeout(() => {
+      if (!run?.scoreAutoReadUntil || Date.parse(run.scoreAutoReadUntil) <= Date.now()) return;
+      setAction("scores/reconcile");
+      setScoreChecks((count) => count + 1);
+      void request(path + "/scores/reconcile", { method: "POST" })
+        .then(() => refetchDetail())
+        .catch(() => undefined)
+        .finally(() => setAction(""));
+    }, scoreCheckDelays[scoreChecks]);
+    return () => window.clearTimeout(timer);
+  }, [access.canWrite, action, needsScoreCheck, path, refetchDetail, run?.repairActive, run?.scoreAutoReadUntil, scoreChecks]);
+
+  async function submit(kind: "stop" | "repair" | "scores/refresh") {
+    setAction(kind);
+    setError("");
+    try {
+      await request(path + "/" + kind, { method: "POST" });
+      await Promise.all([
+        detail.refetch(),
+        items.refetch(),
+        ...(expanded !== undefined && canExport ? [answer.refetch()] : []),
+      ]);
+    } catch (cause) {
+      setError(evaluationRunError(cause));
+    } finally {
+      setAction("");
+    }
+  }
+
+  if (detail.isError && (!run || !canRetainReadResult(detail.error)))
+    return (
+      <ErrorBlock
+        message={evaluationRunError(detail.error)}
+        onRetry={() => void detail.refetch()}
+      />
+    );
+  if (!run) return <LoadingBlock />;
+  const unsent = run.counts["not_sent"] ?? 0;
+  const scope = run.source.testSetId && run.source.versionId ? {
+    projectId,
+    testSetId: run.source.testSetId,
+    versionId: run.source.versionId,
+    versionLabel: run.source.label,
+  } : undefined;
+  const stopped = run.stopped ?? run.errorCode === "evaluation_stopped";
+  const running = active(run.status);
+  const succeeded = run.counts["succeeded"] ?? 0;
+  const scoreGroups = run.scoreGroups ?? [];
+  const multipleScores = scoreGroups.length > 1;
+  const item = rowNavigation.row;
+  const backLabel =
+    returnSearch.from === "version" && scope
+      ? "返回测试集版本"
+      : returnSearch.from === "all"
+        ? "返回全部评测"
+        : "返回项目评测";
+  const rerunButton = (
+    <Button variant={canExport ? "outline" : "default"} onClick={() => setRunDialog("rerun")}>
+      再次评测
+    </Button>
+  );
+  return (
+    <div className="mx-auto max-w-7xl space-y-4">
+      <PageHeader
+        eyebrow={
+          <Button asChild variant="ghost" size="sm" className="-ml-2 px-2">
+            {returnSearch.from === "version" && scope ? (
+              <Link
+                to="/projects/$projectId/test-sets/$testSetId"
+                params={{ projectId, testSetId: scope.testSetId }}
+                search={{ version: scope.versionId }}
+                onClick={goBack}
+              >
+                <ArrowLeft aria-hidden /> {backLabel}
+              </Link>
+            ) : returnSearch.from === "all" ? (
+              <Link to="/evaluations" search={returnSearch.list ?? {}} onClick={goBack}>
+                <ArrowLeft aria-hidden /> {backLabel}
+              </Link>
+            ) : (
+              <Link
+                to="/projects/$projectId/evaluations"
+                params={{ projectId }}
+                search={returnSearch.list ?? {}}
+                onClick={goBack}
+              >
+                <ArrowLeft aria-hidden /> {backLabel}
+              </Link>
+            )}
+          </Button>
+        }
+        title={run.name}
+        description={
+          <>
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto whitespace-normal p-0 text-left"
+              onClick={(event) => openSource(event)}
+            >
+              {run.source.name} · {run.source.label}
+            </Button>
+            <span className="mx-2" aria-hidden>
+              →
+            </span>
+            {run.target.name}
+          </>
+        }
+        actions={
+          <>
+            {scope && !running && !unsent && access.canWrite && rerunButton}
+            {canExport && (
+              <Button variant={running || unsent ? "outline" : "default"} asChild>
+                <a href={path + "/results.csv"} download>
+                  下载结果
+                </a>
+              </Button>
+            )}
+            {((scope && !running && unsent > 0 && access.canWrite) || run.langfuseUrl) && (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" aria-label="更多操作">
+                    <MoreHorizontal aria-hidden /> 更多操作
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {scope && !running && unsent > 0 && access.canWrite && (
+                    <DropdownMenuItem onSelect={() => setRunDialog("rerun")}>
+                      再次评测
+                    </DropdownMenuItem>
+                  )}
+                  {run.langfuseUrl && (
+                    <DropdownMenuItem asChild>
+                      <a href={run.langfuseUrl} target="_blank" rel="noreferrer">
+                        查看 Langfuse 运行
+                      </a>
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </>
+        }
+      />
+      <Card className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge variant="outline" className={!running && !stopped && run.status === "completed" ? completedBadgeClassName : ""}>
+              {stopped ? "已停止" : (labels[run.status] ?? "状态待核对")}
+            </Badge>
+            <span className="text-sm">
+              已取得答案 {succeeded} / {run.count} 条
+            </span>
+          </div>
+          {access.canWrite && running && (
+            <Button
+              variant="outline"
+              disabled={Boolean(action) || run.status === "stopping"}
+              onClick={() => void submit("stop")}
+            >
+              {run.status === "stopping" ? "正在停止" : "停止评测"}
+            </Button>
+          )}
+          {scope && access.canWrite && !running && unsent > 0 && (
+            <Button onClick={() => setRunDialog("unsent")}>补测未发送的 {unsent} 条</Button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+          <span>
+            {run.scoreMode !== "langfuse" || (!running && run.scoringCoverage.eligible === 0)
+              ? evaluationScoringLabels[run.scoring] ?? "评分状态待核对"
+              : "评分完整性尚未确认"}
+          </span>
+          {access.canWrite &&
+            !active(run.status) &&
+            run.scoreMode === "langfuse" &&
+            run.scoringCoverage.eligible > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={Boolean(action) || run.repairActive}
+                onClick={() => void submit("scores/refresh")}
+              >
+                {action.startsWith("scores/") || run.repairActive ? "正在读取评分…" : "刷新评分"}
+              </Button>
+            )}
+          {!running && run.reporting !== "complete" && (
+            <span>Langfuse {reportLabels[run.reporting] ?? "待核对"}</span>
+          )}
+          {access.canWrite && run.repairable && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={Boolean(action) || run.repairActive}
+              onClick={() => void submit("repair")}
+            >
+              {run.repairActive ? "正在核对报告" : "核对并补写记录"}
+            </Button>
+          )}
+        </div>
+        {Object.entries(run.counts).some(([status, n]) => status !== "succeeded" && n) && (
+          <p className="text-sm text-muted-foreground">
+            {Object.entries(run.counts)
+              .filter(([status, n]) => status !== "succeeded" && n)
+              .map(([status, n]) => (labels[status] ?? "待核对") + " " + n + " 条")
+              .join(" · ")}
+          </p>
+        )}
+        {run.source.kind === "external" && !run.source.validated && (
+          <div className="space-y-2"><p role="status" className="text-sm text-muted-foreground">
+            {running ? "正在核对外部数据集，尚未发送任何用例。"
+              : "外部数据集未通过运行前核对，未发送任何用例。"}
+            {run.source.validationError?.itemId && " 条目 " + run.source.validationError.itemId}
+            {run.source.validationError?.field && " · " + run.source.validationError.field}
+          </p>{!running && run.source.validationError?.field && <ChatFormatGuide />}</div>
+        )}
+        {run.scoreError && (
+          <p role="status" className="text-sm text-destructive">
+            {evaluationRunError(run.scoreError)}
+          </p>
+        )}
+        {run.scoreMode === "langfuse" && (running || run.scoringCoverage.eligible > 0) && (
+          <section aria-label="各项评分进度" className="w-full border-t pt-3 text-sm">
+            {scoreGroups.length ? (
+              <ul className="max-h-48 divide-y overflow-y-auto">
+                {scoreGroups.map((group) => (
+                  <li key={scoreGroupKey(group)} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-1.5">
+                    <span className="min-w-0 break-words font-medium">{scoreGroupLabel(group, scoreGroups)}</span>
+                    <span className="shrink-0 text-muted-foreground">已收到 {group.items} 条</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">尚未收到评分</p>
+            )}
+            {run.moreScoreGroups && (
+              <p className="mt-2 text-muted-foreground">其余评分见逐条结果或下载文件。</p>
+            )}
+          </section>
+        )}
+        {(error || (run.errorCode && !stopped)) && (
+          <p role="status" className="text-sm text-destructive">
+            {error || evaluationRunError(run.errorCode)}
+          </p>
+        )}
+      </Card>
+      <div className="flex justify-start">
+        <RecordModeControl mode={mode} onChange={setMode} />
+      </div>
+      <QueryFeedback busy={detail.isFetching || items.isFetching} error={detail.error || (readableItems && items.error)} onRetry={() => { void detail.refetch(); void items.refetch(); }} />
+      <div ref={rowNavigation.region} tabIndex={-1}>
+      {mode === "reading" && readableItems ? (
+        <ReadingRecords rows={readableItems.items} rowKey={(row) => row.ordinal} offset={offset}
+          label={(row) => "第 " + row.ordinal + " 条"} onOpen={rowNavigation.open}
+          render={(row, showMetadata) => (
+            <ReadingEvaluationItem row={row} path={path} run={run} scope={scope} canExport={canExport}
+              scoreGroups={scoreGroups} showMetadata={showMetadata} />
+          )} />
+      ) : <Card className="overflow-hidden">
+        <div className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" tabIndex={0} role="region" aria-label="评测结果表">
+          <table className="w-full table-fixed text-left text-sm" style={{ minWidth: 660 + Math.max(1, scoreGroups.length) * 128 }}>
+            <colgroup>
+              <col style={{ width: multipleScores ? 240 : "32%" }} />
+              <col />
+              {scoreGroups.length
+                ? scoreGroups.map((group) => <col key={scoreGroupKey(group)} style={{ width: 128 }} />)
+                : <col style={{ width: 128 }} />}
+              <col style={{ width: 128 }} />
+              <col style={{ width: 80 }} />
+            </colgroup>
+            <thead className="bg-muted/60 text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className={"px-4 py-2 font-medium " + (multipleScores ? "lg:sticky lg:left-0 z-10 bg-muted" : "")}>
+                  问题
+                </th>
+                <th scope="col" className="px-4 py-2 font-medium">
+                  实际回答
+                </th>
+                {scoreGroups.length ? scoreGroups.map((group) => {
+                  const label = scoreGroupLabel(group, scoreGroups);
+                  return <th key={scoreGroupKey(group)} scope="col" className="px-4 py-2 font-medium">
+                    <span className="line-clamp-2 break-words" title={label}>{label}</span>
+                  </th>;
+                }) : <th scope="col" className="px-4 py-2 font-medium">评分</th>}
+                <th scope="col" className="px-4 py-2 font-medium">
+                  执行状态
+                </th>
+                <th scope="col" className={"px-4 py-2 text-right font-medium " + (multipleScores ? "lg:sticky lg:right-0 z-10 bg-muted" : "")}>
+                  操作
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {readableItems?.items.map((row, index) => {
+                const results = new Map((row.scoreResults ?? []).map((score) => [scoreGroupKey(score), score]));
+                const missing = run.scoreMode === "none" ? "未读取评分"
+                  : row.status !== "succeeded" ? "不适用"
+                  : run.scoreError ? "读取异常" : "暂无";
+                return (
+                  <tr key={row.ordinal} className="group border-t border-border hover:bg-accent/40">
+                    <td className={"px-4 py-3 " + (multipleScores ? "lg:sticky lg:left-0 z-10 bg-card group-hover:bg-accent" : "")}>
+                      <p className="text-xs text-muted-foreground">第 {row.ordinal} 条{row.questionTurns ? (row.questionTurns > 1 ? " · 多轮 · " + row.questionTurns + " 轮" : " · 单轮") : ""}</p>
+                      {row.questionPreview && (
+                        <p className="line-clamp-3 whitespace-pre-wrap break-words">
+                          {row.questionPreview}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {row.answerPreview ? (
+                        <p className="line-clamp-3 whitespace-pre-wrap break-words">
+                          {row.answerPreview}
+                        </p>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          {row.hasAnswer ? (canExport ? "预览暂不可用" : "已有回答") : "—"}
+                        </span>
+                      )}
+                    </td>
+                    {scoreGroups.length ? scoreGroups.map((group) => {
+                      const key = scoreGroupKey(group);
+                      const result = results.get(key);
+                      return <td key={key} className="px-4 py-3">
+                        {result && result.count > 1 ? result.count + " 项结果"
+                          : result?.value != null ? <span className="line-clamp-2 break-words" title={displayScore(result.value)}>{displayScore(result.value)}</span>
+                          : <span className="text-muted-foreground">{missing}</span>}
+                      </td>;
+                    }) : <td className="px-4 py-3 text-muted-foreground">{missing}</td>}
+                    <td className="px-4 py-3">
+                      {row.status === "succeeded"
+                        ? <Badge variant="outline" className={completedBadgeClassName}>已作答</Badge>
+                        : labels[row.status] ?? "待核对"}
+                      {row.status === "succeeded" &&
+                        (row.linkStatus !== "linked" || row.traceStatus !== "verified") && (
+                          <p className="mt-1 text-xs text-muted-foreground">Langfuse 记录待核对</p>
+                        )}
+                    </td>
+                    <td className={"px-4 py-3 text-right " + (multipleScores ? "lg:sticky lg:right-0 z-10 bg-card group-hover:bg-accent" : "")}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={"查看第 " + row.ordinal + " 条结果"}
+                        data-record-key={row.ordinal}
+                        onClick={(event) => rowNavigation.open(index, event)}
+                      >
+                        查看
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {items.isPending && <LoadingBlock />}
+        {items.isError && !readableItems && (
+          <ErrorBlock message="条目暂时无法读取" onRetry={() => void items.refetch()} />
+        )}
+      </Card>}
+      </div>
+      <Pagination
+        total={run.count}
+        current={page}
+        pages={Math.ceil(run.count / pageSize)}
+        unit="条"
+        onChange={setPage}
+      />
+      <details className="rounded-md border bg-card p-3 text-sm">
+        <summary className="cursor-pointer font-medium">运行信息</summary>
+        <div className="mt-2 space-y-2 text-muted-foreground">
+          <p>
+            {run.author} · {new Date(run.createdAt).toLocaleString("zh-CN")}
+          </p>
+          <p>
+            每轮 {run.timeoutSeconds} 秒 · 并发 {run.concurrency} · 已开始 {run.sent} 条
+            {run.chatRequests !== undefined && ` · 聊天 ${run.chatRequests} 轮 · 会话请求 ${run.controlRequests ?? 0} 次`}
+          </p>
+          <p>
+            Langfuse {reportLabels[run.reporting] ?? "待核对"} · {run.reported} 条
+          </p>
+          {run.scoreCheckedAt && (
+            <p>最近读取评分 {new Date(run.scoreCheckedAt).toLocaleString("zh-CN")}</p>
+          )}
+          {run.scoreMode === "langfuse" && !running && run.scoringCoverage.eligible > 0 && (
+            <p>当前连接未提供各评分器的适用范围，页面按实际收到的评分统计。</p>
+          )}
+        </div>
+      </details>
+      <RecordDetailSheet open={sourceOpen} onClose={() => setSourceOpen(false)} title="评测来源"
+        description={run.source.name + " · " + run.source.label}
+        onRestoreFocus={() => previewTrigger.current?.focus()}
+        widthPreferenceKey="langset:evaluation-source-width">
+        {scope || run.source.validated ? <SourcePreview scope={scope} path={path} />
+          : <p className="text-sm text-muted-foreground">本次运行尚未固定外部数据集用例。</p>}
+      </RecordDetailSheet>
+      <RecordDetailSheet open={rowNavigation.position !== undefined} onClose={rowNavigation.close}
+        title={expanded === undefined ? "评测结果" : "第 " + expanded + " 条结果"}
+        description={run.source.name + " · " + run.source.label}
+        navigation={rowNavigation.navigation} onRestoreFocus={rowNavigation.restoreFocus}
+        widthPreferenceKey="langset:evaluation-result-width">
+        {canExport && <div className="mb-4 flex gap-2" role="group" aria-label="结果视图"><Button variant={!processView ? "secondary" : "ghost"} size="sm" onClick={() => setProcessView(false)}>结果</Button><Button variant={processView ? "secondary" : "ghost"} size="sm" onClick={() => setProcessView(true)}>执行过程</Button></div>}
+        {canExport && processView && expanded !== undefined ? <EvaluationProcess key={path + expanded} path={path} ordinal={expanded} initialTurn={processTurn}/> : item ? (
+          <ItemPreview onProcess={(turn) => {setProcessTurn(turn);setProcessView(true);}} scope={scope} ordinal={item.ordinal} item={item} answer={canExport && canRetainReadResult(answer.error) ? answer.data : undefined}
+            answerLoading={canExport && answer.isPending}
+            onRetryAnswer={answer.isError ? () => void answer.refetch() : undefined}
+            canExport={canExport} scoreGroups={scoreGroups} />
+        ) : items.isError ? (
+          <ErrorBlock message="条目暂时无法读取" onRetry={() => void items.refetch()} />
+        ) : <LoadingBlock />}
+      </RecordDetailSheet>
+      <Dialog
+        open={runDialog !== undefined}
+        onOpenChange={(open) => {
+          if (!open && !sending) setRunDialog(undefined);
+        }}
+      >
+        {runDialog && scope && (
+          <EvaluationRunDialog
+            scope={scope}
+            preset={runDialog === "unsent" ? { ...run, count: unsent } : run}
+            unsentOnly={runDialog === "unsent"}
+            sending={sending}
+            onSendingChange={setSending}
+            returnSearch={returnSearch}
+            returnToPrevious={false}
+          />
+        )}
+      </Dialog>
+    </div>
+  );
+}
+
+function SourcePreview({ scope, path }: { scope: EvaluationRunScope | undefined; path: string }) {
+  const [page, setPage] = useState(1);
+  const [expanded, setExpanded] = useState<number>();
+  const records = useQuery({
+    queryKey: ["evaluation-source-preview", path, page],
+    queryFn: ({ signal }) =>
+      request<{ total: number; items: Item[] }>(
+        path + "/items?preview=source&limit=10&offset=" + (page - 1) * 10,
+        { signal },
+      ),
+    retry: false,
+  });
+  if (records.isPending) return <LoadingBlock />;
+  if (records.isError)
+    return <ErrorBlock message="暂时无法查看此来源版本" onRetry={() => void records.refetch()} />;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="text-muted-foreground">本次评测选入 {records.data.total} 条</span>
+        {scope && <Button variant="outline" size="sm" asChild>
+          <Link to="/projects/$projectId/test-sets/$testSetId"
+            params={{ projectId: scope.projectId, testSetId: scope.testSetId }} search={{ version: scope.versionId }}>
+            打开测试集版本
+          </Link>
+        </Button>}
+      </div>
+      {records.data.items.map((record) => (
+        <Card key={record.ordinal} className="px-4 py-3">
+          <details
+            open={expanded === record.ordinal}
+            onToggle={(event) => {
+              if (event.currentTarget.open) setExpanded(record.ordinal);
+              else setExpanded((current) => (current === record.ordinal ? undefined : current));
+            }}
+          >
+            <summary className="cursor-pointer break-all text-sm">
+              <span className="text-muted-foreground">第 {record.ordinal} 条</span>
+              {record.questionPreview &&
+                " · " + Array.from(record.questionPreview).slice(0, 100).join("")}
+            </summary>
+            {expanded === record.ordinal && (
+              <div className="mt-3">
+                {scope ? <SourceRecord scope={scope} ordinal={record.ordinal} />
+                  : <p className="whitespace-pre-wrap break-words text-sm">{record.questionPreview}</p>}
+              </div>
+            )}
+          </details>
+        </Card>
+      ))}
+      <Pagination
+        total={records.data.total}
+        current={page}
+        pages={Math.ceil(records.data.total / 10)}
+        unit="条"
+        onChange={(next) => {
+          setPage(next);
+          setExpanded(undefined);
+        }}
+      />
+    </div>
+  );
+}
+
+function useEvaluationAnswer(path: string, run: Detail | undefined, ordinal: number | undefined, canExport: boolean, itemStatus?: string) {
+  const answer = useQuery({
+    queryKey: ["evaluation-run-answer", path, ordinal, canExport],
+    enabled: ordinal !== undefined && canExport,
+    queryFn: ({ signal }) => request<Answer>(path + "/items/" + ordinal, { signal }),
+    refetchInterval: active(run?.status) && (itemStatus === undefined || itemStatus === "sending") ? 1500 : false,
+    retry: false,
+  });
+  useRefreshOnChange(path + ":" + ordinal + ":" + canExport, JSON.stringify([run?.status, run?.scoreCheckedAt, run?.scoringCoverage.scored, itemStatus]), async () => {
+    if (ordinal !== undefined && canExport) await answer.refetch();
+  }, answer.isPending);
+  const readable = (canRetainReadResult(answer.error) ? answer.data : undefined);
+  return { ...answer, data: readable };
+}
+
+function ReadingEvaluationItem({ row, path, run, scope, canExport, scoreGroups, showMetadata }: {
+  row: Item;
+  path: string;
+  run: Detail;
+  scope: EvaluationRunScope | undefined;
+  canExport: boolean;
+  scoreGroups: ScoreGroup[];
+  showMetadata: boolean;
+}) {
+  const answer = useEvaluationAnswer(path, run, row.ordinal, canExport, row.status);
+  return <ItemPreview scope={scope} ordinal={row.ordinal} item={row} answer={canExport && canRetainReadResult(answer.error) ? answer.data : undefined}
+    answerLoading={canExport && answer.isPending}
+    onRetryAnswer={answer.isError ? () => void answer.refetch() : undefined}
+    canExport={canExport} scoreGroups={scoreGroups} showMetadata={showMetadata} />;
+}
+
+function ItemPreview({
+  scope,
+  ordinal,
+  answer,
+  answerLoading,
+  onRetryAnswer,
+  canExport,
+  scoreGroups,
+  item,
+  showMetadata,
+  onProcess,
+}: {
+  scope: EvaluationRunScope | undefined;
+  ordinal: number;
+  answer: Answer | undefined;
+  answerLoading: boolean;
+  onRetryAnswer: (() => void) | undefined;
+  canExport: boolean;
+  scoreGroups: ScoreGroup[];
+  item: Item | undefined;
+  showMetadata?: boolean | undefined;
+  onProcess?: (turn: number) => void;
+}) {
+  const groups = new Map(scoreGroups.map((group) => [scoreGroupKey(group), { group, scores: [] as Score[] }]));
+  for (const score of answer?.scores ?? []) {
+    const key = scoreGroupKey(score);
+    const entry = groups.get(key);
+    if (entry) entry.scores.push(score);
+    else groups.set(key, { group: score, scores: [score] });
+  }
+  const groupLabels = Array.from(groups.values(), ({ group }) => group);
+  return (
+    <div className="space-y-4 text-sm">
+      <QueryFeedback busy={false} error={answer && onRetryAnswer ? new Error("answer_refresh_failed") : undefined} {...(onRetryAnswer ? { onRetry: onRetryAnswer } : {})} />
+      {item && (
+        <div className="space-y-1">
+          <Badge variant="outline" className={item.status === "succeeded" ? completedBadgeClassName : undefined}>{item.status === "succeeded" ? "已作答" : labels[item.status] ?? "待核对"}</Badge>
+          {item.errorCode && item.errorCode !== "evaluation_stopped" && (
+            <p className="text-muted-foreground">{evaluationRunError(item.errorCode)}</p>
+          )}
+        </div>
+      )}
+      {!answer?.turns?.length && answer?.question && <section className="space-y-2">
+        <h3 className="font-medium">问题</h3>
+        <p className="whitespace-pre-wrap break-words">{readableQuestion(answer.question).text}</p>
+      </section>}
+      {answer?.script && !answer.turns?.length && <section className="space-y-2"><h3 className="font-medium">待测问题 · 尚未执行</h3><ChatQuestions input={answer.script}/></section>}
+      {!!answer?.turns?.length && (
+        <section aria-label="实际对话" className="space-y-2 border-t pt-3">
+          <h3 className="font-medium">实际对话</h3>
+          {answer.historyStatus && answer.historyStatus !== "verified" && (
+            <p className="text-xs text-muted-foreground">
+              {answer.historyStatus === "mismatch" ? "会话历史与实际请求未完全匹配。" : "会话历史暂时无法核对。"}
+            </p>
+          )}
+          {answer.turns.map((turn) => (
+            <div className="space-y-1 rounded-md border bg-muted/30 p-3" key={turn.turn}>
+              <div className="flex items-center gap-2">
+                <span>第 {turn.turn} 轮</span>
+                {canExport && onProcess && <Button variant="ghost" size="sm" onClick={() => onProcess(turn.turn)}>查看过程</Button>}
+                <Badge variant="secondary">{labels[turn.status] ?? "待核对"}</Badge>
+              </div>
+              <p className="whitespace-pre-wrap break-words">{readableQuestion(turn.question).text}</p>
+              {(turn.answer ?? turn.partialAnswer) && <div><p className="text-xs text-muted-foreground">{turn.partialAnswer ? "部分回复" : "应用回答"}</p><ResultText text={turn.answer ?? turn.partialAnswer ?? ""} /></div>}
+              {turn.errorCode && <p className="text-muted-foreground">{evaluationRunError(turn.errorCode)}</p>}
+            </div>
+          ))}
+          {answer.script?.messages.slice(answer.turns.length).map((message, i) => <div key={i} className="rounded-md border p-3"><p className="text-xs text-muted-foreground">第 {answer.turns!.length + i + 1} 轮 · 尚未执行</p><p className="whitespace-pre-wrap break-words">{message.content}</p></div>)}
+        </section>
+      )}
+      {canExport && !answer?.turns?.length && (
+        <section className="space-y-2 border-t pt-3">
+          <h3 className="font-medium">实际回答</h3>
+          {answerLoading ? (
+            <LoadingBlock />
+          ) : onRetryAnswer && !answer ? (
+            <ErrorBlock message="暂时无法读取回答" onRetry={onRetryAnswer} />
+          ) : (
+            <ResultText text={answer?.answer ?? "暂未取得答案"} />
+          )}
+        </section>
+      )}
+      {answer?.reference !== undefined ? <section className="space-y-2 border-t pt-3"><h3 className="font-medium">期望输出</h3><ResultText text={answer.reference || "未提供参考答案"}/></section> : scope && !canExport ? <SourceRecord scope={scope} ordinal={ordinal} showMetadata={showMetadata} /> : null}
+      {canExport && answer && groups.size > 0 && (
+        <section aria-label="评分与理由" className="space-y-2 border-t pt-3">
+          <h3 className="font-medium">评分与理由</h3>
+          <dl className="divide-y rounded-md border bg-muted/30">
+            {Array.from(groups, ([key, { group, scores }]) => (
+              <div key={key} className="space-y-2 p-3">
+                <dt className="break-words font-medium">{scoreGroupLabel(group, groupLabels)}</dt>
+                {group.evaluatorVersion && (
+                  <dd className="break-words text-xs text-muted-foreground">评分器版本 {group.evaluatorVersion}</dd>
+                )}
+                {scores.length ? scores.map((score) => (
+                  <dd key={score.id} className="space-y-1 break-words">
+                    <p>{displayScore(score.value)} <span className="text-xs text-muted-foreground">· {scoreSources[score.source]}</span></p>
+                    {score.comment && <ResultText text={score.comment} />}
+                  </dd>
+                )) : <dd className="text-muted-foreground">{answer.status === "succeeded" ? "尚未收到" : "不适用"}</dd>}
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      {showMetadata !== false && answer?.metadata && <ResultMetadata visible={showMetadata === true} entries={Array.isArray(answer.metadata)
+        ? answer.metadata : Object.entries(answer.metadata).map(([key,value])=>({key,value}))}/>}
+      {scope && canExport && <RecordDisclosure label="来源信息" strong><SourceRecord scope={scope} ordinal={ordinal} mode="source" /></RecordDisclosure>}
+      {answer && showMetadata !== false && <RawRecordValue value={answer} label="查看原始数据" />}
+
+    </div>
+  );
+}
+
+function SourceRecord({
+  scope,
+  ordinal,
+  question,
+  mode,
+  showMetadata,
+}: {
+  mode?: "source" | undefined;
+  showMetadata?: boolean | undefined;
+  scope: EvaluationRunScope;
+  ordinal: number;
+  question?: string | undefined;
+}) {
+  const { projectId, testSetId, versionId } = scope;
+  const source = useQuery({
+    queryKey: ["solo-version-record-detail", projectId, testSetId, versionId, ordinal],
+    queryFn: () => getSoloVersionRecord(projectId, testSetId, versionId, ordinal),
+    retry: false,
+  });
+  const readable = (canRetainReadResult(source.error) ? source.data : undefined);
+  if (source.isPending) return <LoadingBlock />;
+  if (!readable)
+    return <ErrorBlock message="暂时无法读取来源条目" onRetry={() => void source.refetch()} />;
+  return <><QueryFeedback busy={source.isFetching} error={source.error} onRetry={() => void source.refetch()} /><RecordFields record={readable.record} question={question} mode={mode} showMetadata={showMetadata} /></>;
+}
+
+function RecordFields({
+  record,
+  question,
+  mode,
+  showMetadata,
+}: {
+  mode?: "source" | undefined;
+  showMetadata?: boolean | undefined;
+  record: VersionRecord;
+  question?: string | undefined;
+}) {
+  if (mode === "source") return <p className="mt-2 break-words text-muted-foreground">{record.source ? (record.source.fileName ?? "原始资料") + " · 第 " + record.source.ordinal + " 条" : "手工新增"}</p>;
+  return (
+    <dl className="space-y-3 text-sm">
+      <div>
+        <dt className="font-medium">问题</dt>
+        <dd className="whitespace-pre-wrap break-words">
+          {record.chat ? <ChatQuestions input={record.chat.input} /> : readableQuestion(question ?? record.question).text || "未填写"}
+        </dd>
+      </div>
+      <div>
+        <dt className="font-medium">期望输出</dt>
+        <dd className="whitespace-pre-wrap break-words">{record.expectedOutput || "未填写"}</dd>
+      </div>
+      {showMetadata !== false && <ResultMetadata entries={record.metadata} visible={showMetadata === true} />}
+      {record.source?.fileName && (
+        <div className="text-muted-foreground">
+          <dt className="inline">原始资料 </dt>
+          <dd className="inline break-words">
+            {record.source.fileName} · 第 {record.source.ordinal} 条
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
