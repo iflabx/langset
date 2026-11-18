@@ -40,6 +40,7 @@ import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import { chatFormat, chatTurnLimit } from "./chat-format.js";
 import { checklistApplicability, checklistSelection, freezeChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
+import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
 
 export const evaluationRunJob = "evaluation_run";
 export const evaluationRepairJob = "evaluation_report_repair";
@@ -164,7 +165,11 @@ const inputSchema = z
     unsentOnly: z.literal(true).optional(),
   })
   .refine((input) => Boolean(input.snapshotId) !== Boolean(input.synchronize))
-  .refine((input) => !input.checklist || input.scoreMode === "langfuse")
+  .refine((input) => !input.checklist || (
+    input.checklist.version === draftEvidenceVersion
+      ? input.count === 1 && !input.unsentOnly
+      : input.scoreMode === "langfuse"
+  ))
   .refine((input) => !input.unsentOnly || Boolean(input.parentRunId));
 
 function fail(code: string, status = 409): never {
@@ -593,6 +598,7 @@ export async function evaluationRunDetail(
   db: Database,
   projectId: string,
   runId: string,
+  actorId: string,
 ) {
   const run = await getRun(db, projectId, runId);
   const [totals, info, scoreGroups, checklistResults] = await Promise.all([
@@ -621,7 +627,7 @@ export async function evaluationRunDetail(
           [run.id, visibleScoreGroupLimit + 1],
         )
       : { rows: [] },
-    run.score_checklist && readChecklistResults(db, run.id, run.score_checklist),
+    run.score_checklist && readChecklistResults(db, run.id, run.score_checklist, undefined, false, { projectId, actorId }),
   ]);
   const meta = info.rows[0];
   const success = totals.items.succeeded ?? 0;
@@ -713,6 +719,7 @@ export async function evaluationRunItems(
   db: Database,
   projectId: string,
   runId: string,
+  actorId: string,
   offset: number,
   limit: number,
   preview?: { artifacts: ArtifactRepository | undefined },
@@ -769,7 +776,7 @@ export async function evaluationRunItems(
     [runId, offset, limit, Boolean(preview), visibleScoreGroupLimit],
   );
   const checklistResults = run.score_checklist && rows.length
-    ? await readChecklistResults(db, run.id, run.score_checklist, rows.map((row) => row.ordinal), Boolean(preview?.artifacts))
+    ? await readChecklistResults(db, run.id, run.score_checklist, rows.map((row) => row.ordinal), Boolean(preview?.artifacts), { projectId, actorId })
     : undefined;
   const items = await Promise.all(
     rows.map(async (row) => ({
@@ -808,6 +815,7 @@ export async function evaluationRunAnswer(
   projectId: string,
   runId: string,
   ordinal: number,
+  actorId: string,
 ) {
   const run = await getRun(db, projectId, runId);
   const version = runVersion(run);
@@ -843,6 +851,8 @@ export async function evaluationRunAnswer(
       ).toString("utf8")
     : null;
   const chat = readStoredChatCase(item.input, item.metadata);
+  const draftEvidence = run.score_checklist?.version === draftEvidenceVersion && run.actor_id === actorId
+    ? await readDraftEvidence(db, runId, ordinal, { projectId, actorId }) : undefined;
   return {
     ordinal,
     previousOrdinal: item.previous_ordinal, nextOrdinal: item.next_ordinal, position: item.position,
@@ -851,6 +861,7 @@ export async function evaluationRunAnswer(
     status: item.status,
     errorCode: item.error_code,
     scores: item.scores,
+    ...(draftEvidence !== undefined && { draftEvidence }),
     turns: item.turns?.map((turn) => turn.status === "sending" && item.status !== "sending"
       ? { ...turn, status: "unknown" } : turn),
     controlRequests: item.control_requests,

@@ -30,7 +30,15 @@
 
 在「发起评测 → 更多设置」启用「获取已有评分（Langfuse）」和「使用草稿选取试点清单」，填入两项不同的评估器配置 ID。Langfuse v3.162 的托管评估器使用评分 Metadata 中的 `job_configuration_id`。检查项分别为「回答核对」和「确认过程核对」，读取来源为 EVAL 的分数。评分记录提供 `evaluatorVersion` 时，可选填该值以固定版本。配置、用例适用性和判定规则随本次运行保存。
 
-试点接受布尔分数或数值 0、1。零分计入实收并判该项失败。同一检查项关联到多个匹配结果、评分器版本待核对或分值无法判定时，详情列出待核项。收到评分后可用现有「刷新评分」补齐缺项。业务写入回执的独立核对留待后续验收。
+试点接受布尔分数或数值 0、1。零分计入实收并判该项失败。同一检查项关联到多个匹配结果、评分器版本待核对或分值无法判定时，详情列出待核项。收到评分后可用现有「刷新评分」补齐缺项。
+
+## 在隔离试点核对草稿写入
+
+选择一条带 `evaluation_checklist=draft-selection` 的已发布用例，在发起评测的更多设置中启用「核对工作草稿的确认与写入证据」。这是单条试点清单。已有 Dify 或会话应用回答后仍需要同项目 LangSet 助手的待确认操作。只提供回答或评分的应用会显示证据不足。
+
+试点编排以本次运行发起者身份，在助手收到消息前用条目的 `POST .../items/{ordinal}/draft-trial` 注册一个新的空助手会话（`sessionId`）。随后同一会话准备单一来源的选取确认。在点击确认卡前调用 `POST .../items/{ordinal}/draft-evidence`，提交 `confirmationId`、`controlDraftId` 和人工预先核定的 `expectedIds`（选取预览返回的来源记录身份）。回执只能归入一个绑定条目。用原确认卡完成写入，由发起者在详情核对。
+
+在单题详情核对确认时间和修订、写入回执、目标草稿记录及对照草稿。页面的「重新核对证据」只读取。若目标草稿在写入后已有新修订，页面保留能独立核对的确认和回执，并明确标示此次写入的终态缺证。
 
 参考 [Langfuse 实验评估](https://langfuse.com/docs/evaluation/evaluation-methods/llm-as-a-judge) 与 [v3.162 Scores API](https://github.com/langfuse/langfuse/blob/v3.162.0/fern/apis/server/definition/scores.yml)。
 

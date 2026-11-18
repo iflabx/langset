@@ -1120,6 +1120,9 @@ export class ExecutionStore {
         },
         origin: "runtime",
         sessionId: proof.sessionId,
+        ...(op.kind === "selection" && confirmationId && {
+          selectionApproval: { operationId: op.id, confirmationId },
+        }),
         guard: async (db, action) => {
           if (action === "cancel" || action === "account")
             await this.guard(fixed, db, true);
@@ -1514,7 +1517,7 @@ export class ExecutionStore {
       const token = id("runner"),
         proof = { ...scope, sessionId, turnId: task.turn_id, token };
       await c.query(
-        "UPDATE assistant_runtime_confirmation SET status='executing' WHERE id=$1",
+        "UPDATE assistant_runtime_confirmation SET status='executing',approved_at=coalesce(approved_at,clock_timestamp()) WHERE id=$1",
         [card.id],
       );
       await c.query(

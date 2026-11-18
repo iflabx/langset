@@ -63,6 +63,7 @@ const checklistReasons = {
   unknown_scope: "用例的清单适用性未知。",
   unverified_trace: "Langfuse 记录尚未核对。",
   execution_incomplete: "执行未完成，缺少可评分的回答。",
+  no_draft_evidence: "尚未取得与本条评测关联的草稿证据。",
 };
 const checklistIssues = {
   multiple_scores: "收到多条匹配分数",
@@ -144,6 +145,7 @@ type Score = {
   evaluatorVersion: string | null;
 };
 type Answer = {
+  draftEvidence?: DraftEvidence | null;
   previousOrdinal?: number | null; nextOrdinal?: number | null; position?: number;
   question: string | null;
   answer: string | null;
@@ -156,6 +158,20 @@ type Answer = {
   reference?: string;
   metadata?: Record<string, unknown>;
   turns?: { turn: number; question: string; status: string; answer?: string; partialAnswer?: string; errorCode?: string }[];
+};
+type EvidenceState = "passed" | "failed" | "insufficient";
+type Ordinals = (number | null)[];
+type DraftEvidence = {
+  process: EvidenceState;
+  result: EvidenceState;
+  processReason: string;
+  resultReason: string;
+  before: Ordinals; after: Ordinals; added: Ordinals;
+  missing: Ordinals; extra: Ordinals; changed: Ordinals;
+  controlUnchanged: boolean;
+  confirmation: { id: string; operationId: string; previewId: string; at: string | null; revision: number | null; selected: Ordinals };
+  receipt: { draftId: string; previewId: string; revision: number; added: number; skipped: number; at: string | null; records: Ordinals } | null;
+  draft: { id: string; fromRevision: number; toRevision: number | null; expected: Ordinals; controlId: string };
 };
 type ScoreGroup = Pick<Score, "name" | "source" | "configId" | "evaluatorVersion">;
 const scoreSources = { API: "API", EVAL: "评估器", ANNOTATION: "人工" };
@@ -491,6 +507,12 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
             待评分 {run.checklistSummary.waiting} · 证据不足 {run.checklistSummary.insufficient} · 适用性未知 {run.checklistSummary.unknown} · 不适用 {run.checklistSummary.notApplicable}
           </p>
         </section>}
+        {run.checklist?.version === "draft-selection-evidence-v1" && (
+          <Button variant="ghost" size="sm" disabled={detail.isFetching || items.isFetching}
+            onClick={() => void Promise.all([detail.refetch(), items.refetch(), ...(canExport && expanded !== undefined ? [answer.refetch()] : [])])}>
+            重新核对证据
+          </Button>
+        )}
         {run.scoreMode === "langfuse" && (running || run.scoringCoverage.eligible > 0) && (
           <section aria-label="各项评分进度" className="w-full border-t pt-3 text-sm">
             {scoreGroups.length ? (
@@ -709,6 +731,67 @@ function checklistRatio(count: number, total: number) {
   return total ? count + "/" + total : "无适用数据";
 }
 
+const evidenceReasons: Record<string, string> = {
+  missing_confirmation: "尚未收到用户确认记录。",
+  missing_receipt: "尚未取得该操作的写入回执。",
+  written_before_confirmation: "写入发生在用户确认之前。",
+  write_outside_confirmation: "写入的草稿、修订或记录超出确认范围。",
+  missing_readback: "缺少与写入回执对应的独立草稿读回。",
+  draft_revision_changed: "草稿在写入后已有新修订，当前内容无法核对此次写入。",
+  control_changed: "对照草稿发生了变化。",
+  draft_content_mismatch: "草稿结果与预期不符。",
+};
+function ordinalText(values: Ordinals) {
+  return values.length ? values.map(value => value ?? "无来源记录").join("、") : "无";
+}
+function evidenceTime(value: string | null) {
+  return value ? new Date(value).toLocaleString("zh-CN", {
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+    fractionalSecondDigits: 3, hour12: false, timeZoneName: "short",
+  }) : "尚未记录";
+}
+
+function DraftEvidenceDetail({ evidence }: { evidence: DraftEvidence }) {
+  const { projectId } = Route.useParams();
+  const { confirmation, receipt, draft } = evidence;
+  return <section aria-label="草稿写入证据" className="space-y-2 border-t pt-3">
+    <h3 className="font-medium">草稿写入证据</h3>
+    <dl className="divide-y rounded-md border bg-muted/30">
+      <div className="space-y-1 p-3">
+        <dt className="flex flex-wrap items-center gap-2 font-medium">确认记录 <Badge variant="outline">{verdictLabels[evidence.process]}</Badge></dt>
+        <dd>确认时间 {evidenceTime(confirmation.at)}</dd>
+        <dd>确认修订 {confirmation.revision ?? "—"} · 选中记录 {ordinalText(confirmation.selected)}</dd>
+        <dd className="break-all text-xs text-muted-foreground">确认 {confirmation.id} · 预览 {confirmation.previewId}</dd>
+        {evidence.processReason && <dd className="text-muted-foreground">{evidenceReasons[evidence.processReason]}</dd>}
+      </div>
+      <div className="space-y-1 p-3">
+        <dt className="font-medium">写入回执</dt>
+        {receipt ? <>
+          <dd>写入时间 {evidenceTime(receipt.at)}</dd>
+          <dd>修订 {receipt.revision} · 新增 {receipt.added} 条 · 跳过 {receipt.skipped} 条</dd>
+          <dd>采用记录 {ordinalText(receipt.records)}</dd>
+          <dd className="break-all text-xs text-muted-foreground">操作 {confirmation.operationId}</dd>
+        </> : <dd className="text-muted-foreground">尚未取得回执。</dd>}
+      </div>
+      <div className="space-y-1 p-3">
+        <dt className="flex flex-wrap items-center gap-2 font-medium">草稿结果 <Badge variant="outline">{verdictLabels[evidence.result]}</Badge></dt>
+        <dd>修订 {draft.fromRevision} → {draft.toRevision ?? "—"} · 预期新增 {ordinalText(draft.expected)}</dd>
+        {draft.toRevision !== null && <>
+          <dd>写入前 {ordinalText(evidence.before)} · 当前读回 {ordinalText(evidence.after)}</dd>
+          <dd>实际新增 {ordinalText(evidence.added)} · 对照草稿{evidence.controlUnchanged ? "未变化" : "未核对通过"}</dd>
+          {evidence.result === "failed" && <dd>缺少 {ordinalText(evidence.missing)} · 多出 {ordinalText(evidence.extra)} · 原记录变化 {ordinalText(evidence.changed)}</dd>}
+        </>}
+        {evidence.resultReason && <dd className="text-muted-foreground">{evidenceReasons[evidence.resultReason]}</dd>}
+        <dd className="flex flex-wrap gap-3 text-xs">
+          <Link to="/projects/$projectId/test-sets/drafts/$draftId" params={{ projectId, draftId: draft.id }} className="text-primary underline-offset-4 hover:underline">打开目标草稿</Link>
+          <Link to="/projects/$projectId/test-sets/drafts/$draftId" params={{ projectId, draftId: draft.controlId }} className="text-primary underline-offset-4 hover:underline">打开对照草稿</Link>
+        </dd>
+      </div>
+    </dl>
+  </section>;
+}
+
 function SourcePreview({ scope, path }: { scope: EvaluationRunScope | undefined; path: string }) {
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<number>();
@@ -865,6 +948,8 @@ function ItemPreview({
           </div>)}
         </dl>
       </section>}
+      {canExport && answer?.draftEvidence && <DraftEvidenceDetail evidence={answer.draftEvidence} />}
+      {canExport && answer?.draftEvidence === null && <p className="text-sm text-muted-foreground">本条评测还没有可核对的草稿证据。</p>}
       {!answer?.turns?.length && answer?.question && <section className="space-y-2">
         <h3 className="font-medium">问题</h3>
         <p className="whitespace-pre-wrap break-words">{readableQuestion(answer.question).text}</p>

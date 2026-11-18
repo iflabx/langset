@@ -1,20 +1,25 @@
 import { z } from "zod";
 import type { Database } from "../db/pool.js";
 import { availableVersion } from "./snapshot-source.js";
+import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
 
 const scoreId = z.string().trim().regex(/^[a-z0-9_.:-]{1,200}$/iu);
 const scorer = z.strictObject({ configId: scoreId, evaluatorVersion: scoreId.optional() });
-export const checklistSelection = z.strictObject({
+const remoteSelection = z.strictObject({
   version: z.literal("draft-selection-v1"),
   answer: scorer,
   process: scorer,
 }).refine(({ answer, process }) => answer.configId !== process.configId);
+export const checklistSelection = z.union([
+  remoteSelection, z.strictObject({ version: z.literal(draftEvidenceVersion) }),
+]);
 
-export function freezeChecklist(selection: z.infer<typeof checklistSelection>) {
+const scope = { key: "evaluation_checklist", applies: "draft-selection", excludes: "none" };
+function freezeScoreChecklist(selection: z.infer<typeof remoteSelection>) {
   return {
     version: selection.version,
     title: "草稿选取试点",
-    scope: { key: "evaluation_checklist", applies: "draft-selection", excludes: "none" },
+    scope,
     rule: { source: "EVAL", pass: [1, true], fail: [0, false] },
     checks: [
       { id: "answer", label: "回答核对", required: true, ...selection.answer },
@@ -23,7 +28,24 @@ export function freezeChecklist(selection: z.infer<typeof checklistSelection>) {
   };
 }
 
-export type ScoreChecklist = ReturnType<typeof freezeChecklist>;
+function freezeEvidenceChecklist() {
+  return {
+    version: draftEvidenceVersion as typeof draftEvidenceVersion, scope, title: "草稿确认与写入证据",
+    checks: [
+      { id: "process", label: "确认与写入顺序", required: true },
+      { id: "result", label: "草稿结果", required: true },
+    ],
+  };
+}
+
+type ScorePlan = ReturnType<typeof freezeScoreChecklist>;
+type EvidencePlan = ReturnType<typeof freezeEvidenceChecklist>;
+export type ScoreChecklist = ScorePlan | EvidencePlan;
+export function freezeChecklist(selection: z.infer<typeof remoteSelection>): ScorePlan;
+export function freezeChecklist(selection: z.infer<typeof checklistSelection>): ScoreChecklist;
+export function freezeChecklist(selection: z.infer<typeof checklistSelection>): ScoreChecklist {
+  return selection.version === draftEvidenceVersion ? freezeEvidenceChecklist() : freezeScoreChecklist(selection);
+}
 type Score = {
   name: string;
   evaluatorConfigId: string | null;
@@ -41,7 +63,7 @@ export function checklistApplicability(plan: ScoreChecklist, entries: unknown) {
   return marker === plan.scope.applies ? true : marker === plan.scope.excludes ? false : null;
 }
 
-export function checklistResult(plan: ScoreChecklist, item: Item, exposeNames = false) {
+export function checklistResult(plan: ScorePlan, item: Item, exposeNames = false) {
   const { applicable } = item;
   const checks = plan.checks.map((check) => {
     const candidates = applicable === true && item.status === "succeeded" && item.traceVerified
@@ -71,6 +93,16 @@ export function checklistResult(plan: ScoreChecklist, item: Item, exposeNames = 
       }),
     };
   });
+  const reason = applicable === null ? "unknown_scope"
+    : applicable === false ? undefined
+    : item.status === "succeeded" ? (!item.traceVerified ? "unverified_trace" : undefined)
+    : item.status === "pending" || item.status === "sending" ? undefined : "execution_incomplete";
+  return checklistVerdict(applicable, checks, reason);
+}
+
+function checklistVerdict<T extends { required: boolean; received: boolean; state: CheckState }>(
+  applicable: boolean | null, checks: T[], reason?: string,
+) {
   const required = checks.filter((check) => check.required);
   const received = required.filter((check) => check.received).length;
   let verdict: Verdict;
@@ -79,14 +111,22 @@ export function checklistResult(plan: ScoreChecklist, item: Item, exposeNames = 
   else if (required.every((check) => check.state === "passed")) verdict = "passed";
   else if (required.some((check) => check.state === "ambiguous" || check.state === "unavailable")) verdict = "insufficient";
   else verdict = "waiting";
-  const reason = applicable === null ? "unknown_scope"
-    : applicable === false ? undefined
-    : item.status === "succeeded" ? (!item.traceVerified ? "unverified_trace" : undefined)
-    : item.status === "pending" || item.status === "sending" ? undefined : "execution_incomplete";
   return { applicable, required: applicable === false ? 0 : required.length, received, verdict, checks, reason };
 }
 
-export type ChecklistResult = ReturnType<typeof checklistResult>;
+function evidenceResult(plan: EvidencePlan, item: Item, evidence: Awaited<ReturnType<typeof readDraftEvidence>>) {
+  const checks = plan.checks.map(check => {
+    const verdict = check.id === "process" ? evidence?.process : evidence?.result;
+    const state: CheckState = item.applicable === false ? "not_applicable"
+      : verdict === "passed" || verdict === "failed" ? verdict : "unavailable";
+    return { ...check, state, received: state === "passed" || state === "failed" };
+  });
+  const reason = item.applicable === null ? "unknown_scope"
+    : item.applicable && !evidence ? "no_draft_evidence" : undefined;
+  return checklistVerdict(item.applicable, checks, reason);
+}
+
+export type ChecklistResult = ReturnType<typeof checklistResult> | ReturnType<typeof evidenceResult>;
 
 export function summarizeChecklist(planned: number, results: ChecklistResult[]) {
   const passed = results.filter((item) => item.verdict === "passed").length;
@@ -105,7 +145,7 @@ export function summarizeChecklist(planned: number, results: ChecklistResult[]) 
 
 export async function readChecklistResults(
   db: Pick<Database, "query">, runId: string, checklist: ScoreChecklist, ordinals?: number[],
-  exposeNames = false,
+  exposeNames = false, access?: { projectId: string; actorId: string },
 ) {
   const { rows } = await db.query<Item & { ordinal: number }>(
     `SELECT i.ordinal, i.status,
@@ -121,7 +161,14 @@ export async function readChecklistResults(
      JOIN test_set ts ON ts.id=r.test_set_id AND ts.project_id=r.project_id
      JOIN test_set_version v ON v.id=r.version_id AND v.test_set_id=ts.id
      WHERE i.run_id=$1 AND ($3::integer[] IS NULL OR i.ordinal=ANY($3)) AND ${availableVersion}`,
-    [runId, checklist.checks.map((check) => check.configId), ordinals ?? null],
+    [runId, checklist.version === draftEvidenceVersion ? [] : checklist.checks.map((check) => check.configId), ordinals ?? null],
   );
-  return new Map(rows.map((item) => [item.ordinal, checklistResult(checklist, item, exposeNames)]));
+  const results = new Map<number, ChecklistResult>();
+  for (const item of rows) {
+    const result = checklist.version === draftEvidenceVersion
+      ? evidenceResult(checklist, item, item.applicable ? await readDraftEvidence(db, runId, item.ordinal, access) : null)
+      : checklistResult(checklist, item, exposeNames);
+    results.set(item.ordinal, result);
+  }
+  return results;
 }

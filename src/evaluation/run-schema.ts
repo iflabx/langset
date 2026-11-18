@@ -94,3 +94,28 @@ ALTER TABLE evaluation_run ALTER COLUMN version_id DROP NOT NULL;
 ALTER TABLE evaluation_run_item ADD COLUMN IF NOT EXISTS external_item jsonb;
 ALTER TABLE evaluation_run_item ADD COLUMN IF NOT EXISTS checklist_applicable boolean;
 `;
+
+// Created after the assistant and selection schemas exist.
+export const evaluationDraftEvidenceSchema = `
+CREATE TABLE IF NOT EXISTS evaluation_draft_trial (
+  run_id text NOT NULL,
+  ordinal integer NOT NULL,
+  session_id text NOT NULL UNIQUE REFERENCES assistant_runtime_session(id) ON DELETE CASCADE,
+  PRIMARY KEY(run_id,ordinal),
+  FOREIGN KEY(run_id,ordinal) REFERENCES evaluation_run_item(run_id,ordinal) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS evaluation_draft_evidence (
+  run_id text NOT NULL,
+  ordinal integer NOT NULL,
+  confirmation_id text NOT NULL UNIQUE REFERENCES assistant_runtime_confirmation(id) ON DELETE CASCADE,
+  operation_id text NOT NULL UNIQUE REFERENCES assistant_runtime_operation(id) ON DELETE CASCADE,
+  preview_id text NOT NULL UNIQUE REFERENCES selection_preview(id) ON DELETE CASCADE,
+  draft_id text NOT NULL REFERENCES collaborative_draft(id) ON DELETE CASCADE,
+  control_draft_id text NOT NULL REFERENCES collaborative_draft(id) ON DELETE CASCADE,
+  expected_ids jsonb NOT NULL,
+  before jsonb NOT NULL,
+  control_before jsonb NOT NULL,
+  PRIMARY KEY(run_id,ordinal),
+  FOREIGN KEY(run_id,ordinal) REFERENCES evaluation_draft_trial(run_id,ordinal) ON DELETE CASCADE
+);
+`;

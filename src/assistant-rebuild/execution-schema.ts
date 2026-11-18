@@ -15,6 +15,7 @@ export const executionSchema = [
   "CREATE INDEX IF NOT EXISTS assistant_runtime_operation_run ON assistant_runtime_operation(run_id) WHERE run_id IS NOT NULL",
   "CREATE TABLE IF NOT EXISTS assistant_runtime_confirmation(id text PRIMARY KEY,session_id text NOT NULL REFERENCES assistant_runtime_execution(session_id) ON DELETE CASCADE,actor_id text NOT NULL REFERENCES app_user(id),operation_id text REFERENCES assistant_runtime_operation(id),action text NOT NULL,payload jsonb NOT NULL,requirements_revision integer NOT NULL,status text NOT NULL DEFAULT 'pending' CHECK(status IN('pending','executing','committed','rejected','expired')),expires_at timestamptz NOT NULL,receipt jsonb)",
   "ALTER TABLE assistant_runtime_confirmation DROP CONSTRAINT IF EXISTS assistant_runtime_confirmation_operation_id_key",
+  "ALTER TABLE assistant_runtime_confirmation ADD COLUMN IF NOT EXISTS approved_at timestamptz",
   "CREATE UNIQUE INDEX IF NOT EXISTS assistant_runtime_confirmation_active ON assistant_runtime_confirmation(operation_id) WHERE status IN('pending','executing')",
   "ALTER TABLE assistant_runtime_event ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'lifecycle'",
 ].join(";");

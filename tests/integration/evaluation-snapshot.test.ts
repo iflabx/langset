@@ -4130,3 +4130,25 @@ it("freezes the score checklist and reconciles required scores without resending
   expect(locked).not.toHaveProperty("checklist");
   expect(locked.scoreCount).toBe(3);
 });
+
+it("shows missing EV-02 evidence without borrowing another item's answer or accepting a nonexistent confirmation", async () => {
+  const row = record("EV-02 私有隔离用例");
+  row.metadata.push({ key: "evaluation_checklist", value: "draft-selection" });
+  const path = await publish("EV-02 草稿证据", [row]);
+  const { id } = await post(path + "/evaluation-runs", {
+    ...await intent(path, 1), checklist: { version: "draft-selection-evidence-v1" },
+  });
+  expect(await done(id)).toMatchObject({
+    status: "completed", checklistSummary: { planned: 1, insufficient: 1, decided: 0 },
+  });
+  const url = getRun(id);
+  expect((await runRead(url + "/items", viewer)).items[0]).toMatchObject({
+    status: "succeeded", checklist: { verdict: "insufficient", reason: "no_draft_evidence" },
+  });
+  expect(await runRead(url + "/items/1")).toHaveProperty("draftEvidence", null);
+  expect(await runRead(url + "/items/1", viewer)).not.toHaveProperty("draftEvidence");
+  const body = { confirmationId: "different-item", controlDraftId: "other-draft", expectedIds: ['["source",17]'] };
+  await post(url + "/items/1/draft-evidence", body, headers, 404);
+  await post(url + "/items/1/draft-evidence", body, viewer, 404);
+  expect(await runRead(url + "/items/1")).toHaveProperty("draftEvidence", null);
+});

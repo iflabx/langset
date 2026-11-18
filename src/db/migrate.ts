@@ -3,7 +3,7 @@ import {
   evaluationExternalInputMappingSchema,
   evaluationProfileSchema,
 } from "../evaluation/profile-schema.js";
-import { evaluationRunSchema } from "../evaluation/run-schema.js";
+import { evaluationDraftEvidenceSchema, evaluationRunSchema } from "../evaluation/run-schema.js";
 import { evaluationSnapshotSchema } from "../evaluation/snapshot-schema.js";
 import { assistantModeSchema } from "../operations/assistant-mode.js";
 import { lifecycleSchema } from "../assistant-rebuild/lifecycle-schema.js";
@@ -1680,6 +1680,8 @@ export async function migrate(
       CREATE INDEX IF NOT EXISTS selection_preview_draft_idx
         ON selection_preview(draft_id, created_at DESC, id);
       ALTER TABLE selection_preview ADD COLUMN IF NOT EXISTS applied_by text REFERENCES app_user(id);
+      ALTER TABLE selection_preview ADD COLUMN IF NOT EXISTS applied_origin text,
+        ADD COLUMN IF NOT EXISTS applied_operation_id text, ADD COLUMN IF NOT EXISTS applied_confirmation_id text;
       CREATE OR REPLACE FUNCTION purge_draft_selection_previews() RETURNS trigger AS $$
       BEGIN
         IF NEW.status IN ('discarded','terminated') OR EXISTS
@@ -2012,6 +2014,7 @@ export async function migrate(
       "INSERT INTO schema_migration(id) VALUES('assistant-task-boundaries-v2') ON CONFLICT DO NOTHING",
     );
     await client.query(executionSchema);
+    await client.query(evaluationDraftEvidenceSchema);
     await client.query(workspaceSchema);
     await client.query(lifecycleSchema);
     await client.query(

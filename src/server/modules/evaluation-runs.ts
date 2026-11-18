@@ -1,4 +1,5 @@
 import { evaluationRunProcess } from "../../evaluation/run-process.js";
+import { bindDraftEvidence, startDraftTrial } from "../../evaluation/draft-evidence.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { evaluationRunCsv } from "../../evaluation/run-export.js";
@@ -16,6 +17,7 @@ import {
   evaluationRunItems,
   evaluationRunOptions,
   queueEvaluationRepair,
+  runTransaction,
   stopEvaluationRun,
 } from "../../evaluation/runs.js";
 import { hasProjectCapability } from "../../security/project-access.js";
@@ -197,8 +199,8 @@ export function registerEvaluationRuns({
       ),
   );
   app.get<{ Params: Params }>(detail, guarded, (request, reply) =>
-    allowed(request, reply, () =>
-      evaluationRunDetail(db, request.params.projectId, request.params.runId),
+    allowed(request, reply, (actorId) =>
+      evaluationRunDetail(db, request.params.projectId, request.params.runId, actorId),
     ),
   );
   app.get<{ Params: Params; Querystring: unknown }>(
@@ -209,13 +211,14 @@ export function registerEvaluationRuns({
       return allowed(
         request,
         reply,
-        () => {
+        (actorId) => {
           if (!input.success)
             throw new EvaluationProfileError(422, "evaluation_page_invalid");
           return evaluationRunItems(
             db,
             request.params.projectId,
             request.params.runId,
+            actorId,
             input.data.offset,
             input.data.limit,
             input.data.preview
@@ -237,7 +240,7 @@ export function registerEvaluationRuns({
       allowed(
         request,
         reply,
-        () => {
+        (actorId) => {
           const input = ordinal.safeParse(request.params.ordinal);
           if (!input.success)
             throw new EvaluationProfileError(422, "evaluation_item_not_found");
@@ -247,6 +250,7 @@ export function registerEvaluationRuns({
             request.params.projectId,
             request.params.runId,
             input.data,
+            actorId,
           );
         },
         true,
@@ -261,6 +265,17 @@ export function registerEvaluationRuns({
       return evaluationRunProcess(db, config, request.params.projectId, request.params.runId, input.data, query.data.turn);
     }, true),
   );
+  for (const [suffix, save] of [["draft-trial", startDraftTrial], ["draft-evidence", bindDraftEvidence]] as const) {
+    app.post<{ Params: Params }>(detail + "/items/:ordinal/" + suffix, guarded, (request, reply) =>
+      allowed(request, reply, (actor) => {
+        const item = ordinal.safeParse(request.params.ordinal);
+        if (!item.success) throw new EvaluationProfileError(422, "evaluation_item_not_found");
+        return runTransaction(db, client => save(
+          client, request.params.projectId, request.params.runId, item.data, actor, request.body,
+        ));
+      }),
+    );
+  }
   app.post<{ Params: Params }>(detail + "/stop", guarded, (request, reply) =>
     allowed(request, reply, async (actor) =>
       reply

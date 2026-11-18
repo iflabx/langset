@@ -38,7 +38,7 @@ type ChecklistSelection = {
   version: "draft-selection-v1";
   answer: { configId: string; evaluatorVersion?: string };
   process: { configId: string; evaluatorVersion?: string };
-};
+} | { version: "draft-selection-evidence-v1" };
 type Preset = {
   id: string;
   target: { id: string };
@@ -328,6 +328,7 @@ function RunForm({
   const [name, setName] = useState(preset?.name ?? "");
   const [readScores, setReadScores] = useState(preset?.scoreMode === "langfuse");
   const [useChecklist, setUseChecklist] = useState(false);
+  const [useDraftEvidence, setUseDraftEvidence] = useState(false);
   const [answerConfig, setAnswerConfig] = useState("");
   const [processConfig, setProcessConfig] = useState("");
   const [answerVersion, setAnswerVersion] = useState("");
@@ -379,7 +380,8 @@ function RunForm({
       .filter(Boolean)
       .join(" · ")
       .slice(0, 100);
-  const checklistEnabled = !binding && readScores && useChecklist;
+  const draftEvidenceEnabled = !binding && !unsentOnly && useDraftEvidence;
+  const checklistEnabled = !draftEvidenceEnabled && !binding && readScores && useChecklist;
   const scoreId = /^[a-z0-9_.:-]{1,200}$/iu;
   const validChecklist = !checklistEnabled || (
     scoreId.test(answerConfig.trim()) && scoreId.test(processConfig.trim()) &&
@@ -395,7 +397,7 @@ function RunForm({
     Number.isInteger(count) &&
     count > 0 &&
     count <= max &&
-    !incompatible && validChecklist &&
+    !incompatible && validChecklist && (!draftEvidenceEnabled || count === 1) &&
     (!binding || (data.bindingRevision && (!exactTurnEstimate || estimatedTurns > 0))),
   );
 
@@ -426,8 +428,9 @@ function RunForm({
         count,
         mapping: unsentOnly ? preset!.mapping : newMapping,
         selection,
-        ...(readScores && { scoreMode: "langfuse" }),
+        ...(readScores && !draftEvidenceEnabled && { scoreMode: "langfuse" }),
         ...(unsentOnly ? { snapshotId: preset!.snapshotId } : { synchronize: true }),
+        ...(draftEvidenceEnabled && { checklist: { version: "draft-selection-evidence-v1" } }),
         ...(checklistEnabled && {
           checklist: {
             version: "draft-selection-v1",
@@ -586,7 +589,14 @@ function RunForm({
                 />
               </label>
 
-              <div className="space-y-1">
+              {!binding && !unsentOnly && <div className="space-y-1">
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={useDraftEvidence} onCheckedChange={(checked) => setUseDraftEvidence(checked === true)} />
+                  核对工作草稿的确认与写入证据
+                </label>
+                {useDraftEvidence && <p className="text-xs text-muted-foreground">试点使用一条标为 draft-selection 的用例。确认前需关联待确认操作。</p>}
+              </div>}
+              {!draftEvidenceEnabled && <div className="space-y-1">
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={readScores}
@@ -615,7 +625,7 @@ function RunForm({
                     </>}
                   </div>
                 )}
-              </div>
+              </div>}
             </details>
           </fieldset>
         )}
