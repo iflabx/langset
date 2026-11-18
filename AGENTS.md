@@ -1,100 +1,48 @@
-# LangSet Documentation Guide
+# LangSet 开发指南
 
-## Project
+在开发检出目录中改代码。动手前用 `git rev-parse --show-toplevel` 和 `git status --short --branch` 核对目录、分支及已有改动，用 `git rev-parse --short HEAD` 记录基线。保留他人的改动。正式部署目录只用于部署已指定的版本。
 
-LangSet contains the product definitions and application implementation. Make frontend changes in `frontend-v3/` and reuse its existing components and design tokens. Frozen prototypes remain read-only unless the Owner explicitly requests their revision.
+## 去哪里找依据
 
-## Sources of truth
-
-- Use the current feature's approved PRD and Implementation Spec for behavior; use `CONTEXT.md` for domain meaning. Latest explicit Owner decisions override earlier project rules within their stated scope. Preserve applicable security and data constraints; ask only when a material conflict remains unresolved by those decisions and the documented scope.
-- For Phase 1A inherited behavior, use `docs/PRD-langset-v1.md`, `docs/architecture/phase1a-architecture.md` and relevant `docs/adr/` decisions. Commit `92cb8a5` / `prototype/solo-workflow-v5.3` governs that iteration, not later approved features.
-- For v2 work, use v2 Implementation Spec（内部记录，不随公开源码分发） to locate the v2 PRD, frozen prototype, batch dependencies and progress. For later feature tracks, use the current Ticket's governing Spec, such as `.scratch/agent-data-processing/spec.md` or `.scratch/assistant-optimization/spec.md` when present in the working checkout. Later approved contracts override only the behavior they change; inherited behavior keeps its existing contract.
-- Read the current Ticket in full. Read only affected sections of its Spec, PRD, glossary, architecture, test plan and relevant ADRs; follow references that constrain this change. Reuse already-read unchanged context. Historical audits and decision records are evidence to consult when needed, not a mandatory reading chain.
-- For workflow only, this guide replaces older generic full-reading, per-Ticket branch/confirmation and duplicate-check requirements in Specs or Skills. Product AC, explicit execution holds and risk-specific safety checks remain binding.
-- For frontend work, consult the applicable prototype and [frontend reuse guidance](docs/architecture/phase1a-frontend-reuse.md). Research documents are evidence, not product commitments; verify external claims when changing them.
-
-## Public repository boundary
-
-- Public source includes product contracts, architecture, setup instructions and synthetic test fixtures. Keep private tickets, acceptance transcripts, screenshots, budgets and deployment records in ignored `.scratch/` or private storage; do not force-add them.
-- In a public checkout, use the PRD, architecture and the approved issue/request as the implementation contract. Private local Specs apply when supplied; their absence is not a reason to invent completion evidence or require a private environment.
-- Run `npm run security:check` and `npm run docs:check` before publishing. Reports must redact credentials, real session/project identifiers, internal hosts, user directories and backup locations. Removing a file from the current tree does not erase Git history.
-
-## Current implementation state
-
-At the start of a task, inspect the working directory, branch, `HEAD` and relevant tracked/untracked changes; preserve unrelated work. Consult the feature's progress record when executing a Ticket. Phase 1A uses [implementation progress](docs/agents/phase1a-progress.md); later tracks use their Spec ledger. `Status:` is the triage label; `Implementation:` and Comments record execution.
-
-Follow [development workflow](docs/agents/development-workflow.md) for branches, integration, push and deployment. Reuse the authorized feature/batch branch; a new Ticket within it does not require another branch. Implementation must not run directly on `main`. Merge, push, tag, Release and production deployment each need authorization covering that action; existing explicit authorization remains valid within its scope and must not be requested again.
-
-## Complete root-cause scope
-
-“精简流程、不要过度开发” means the smallest complete design that satisfies the approved behavior and resolves the root cause across affected callers. File count and diff length are not completion criteria.
-
-- Choose the repair scope from the failed contract and its actual consumers. When failures recur across inputs or recovery paths, trace input, validation, persistence, execution, recovery and presentation before choosing another patch. Record only the affected paths in the existing Ticket or design.
-- Necessary structural changes are allowed within authorized behavior: consolidate conflicting decisions, adjust internal interfaces, extract shared logic with real callers, and remove replaced branches. State the responsibility conflict, compatibility boundary and verification path; routine restructuring needs no separate approval. Product scope, data use, permissions and budget changes still follow their existing authorization constraints.
-- Reuse existing infrastructure and the authoritative state. New abstractions must reduce an observed duplication or contract conflict. Keep unrelated cleanup and speculative capabilities out of scope.
-- Verify the mechanism through affected public flows and shared callers: normal completion, correction, continuation and relevant failure/budget boundaries. A green helper test alone does not establish user-flow completion. Preserve first failures and distinguish automatic recovery, normal user clarification and technical intervention.
-- Use this rule in place of older generic “fewest files”, “shortest diff” or localized-only guidance. Explicit product AC, permission checks, fixed confirmations, immutable data and frozen budgets remain binding. This rule adds no mandatory new Ticket, review pass, broad suite or permission checkpoint.
-
-For assistant planning, correction or recovery work, read the affected sections of the [mechanism consolidation plan](docs/assistant-mechanism-consolidation-2026-10-22.md); its proposed changes require implementation evidence before being reported as deployed.
+- **产品行为**以当前获批需求、适用 PRD 和 Owner 已确认的修订为准。账号、项目权限和共享草稿见 [v2 PRD](docs/PRD-langset-v2.md)，选取、数据处理和项目助手见[处理与助手 PRD](docs/PRD-data-selection-and-assistant.md)，继承的单人流程见 [Phase 1A PRD](docs/PRD-langset-v1.md)。后续修订只覆盖明确变更的行为。
+- **技术设计**按[文档导航](docs/README.md)选择对应架构、测试计划和 [ADR](docs/adr/)。评测执行与评分可从[评测说明](docs/runbooks/evaluation-langfuse-scores.md)进入，改 Langfuse 集成时核对 [SDK 合同](docs/architecture/langfuse-sdk-contract.md)，涉及该合同时运行 `npm run test:evaluation-sdk`。术语以 [CONTEXT.md](CONTEXT.md) 为准，新增架构决策按[领域文档约定](docs/agents/domain.md)记录。
+- **任务范围**以已批准的 Issue、请求或 Ticket 为准。有 Ticket 时通读该票，核对授权、依赖、暂停条件和验收标准，再读所涉合同章节。公开检出可直接使用获批请求和公开合同。私有 Spec 随任务提供时才引用。冻结原型只在 Owner 明确要求时修改。更新调研结论须核对一手来源，报告整改进展须有对应代码和验证证据。
+- **实现入口**在 `src/` 下查找服务端、Worker 和业务模块，正式前端在 `frontend-v3/`。启动服务见[启动与配置](docs/getting-started.md)，前端开发另读[前端说明](frontend-v3/README.md)和[前端目录规则](frontend-v3/AGENTS.md)。修改页面时复用已有组件、样式令牌和交互方式。
 
 ## Proportional changes
 
-- **Documentation only:** change the relevant rules/records, inspect the diff, check changed Markdown and run `npm run docs:check` once after the final document edits. No application build, browser checkpoint, TDD or full code review is required.
-- **Presentation only:** wording, accessible labels or styling without changing operations, navigation, state, permissions, APIs, stored data or domain meaning. Use the smallest diff on the authorized branch. No new Ticket, parity table, red-green test, full Standards/Spec review or broad suite is needed solely for changing frontend files. Inspect affected occurrences; run frontend typecheck for TS/TSX and one focused browser check when available. An actual checkpoint Web rebuild counts as the build check. Update existing wording assertions only when affected; report unrelated fixture failures without expanding the task.
-- **Behavior changes:** use the Ticket protocol below. A known, localized bug needs a focused reproduction/regression and affected checks; the full diagnostic loop is reserved for an unclear cause, intermittent failure or complex regression. Do not create a new Ticket solely to fix an already authorized localized bug.
-- Choose validation by the affected behavior and risk. Reuse successful checks for unchanged inputs; rerun only checks invalidated by later changes. Full repository suites require a concrete remaining risk or an explicit gate. Ordinary Owner acceptance alone is not such a reason.
-- Reuse the existing Owner checkpoint and its data. Rebuild only changed services; a documentation-only edit leaves the running environment unchanged. Update current normative terminology only when its meaning or display contract changes; preserve historical PRDs and frozen prototypes.
+按改动影响选择验证。命令见[贡献指南](CONTRIBUTING.zh-CN.md)，后续修改只重跑受影响的检查。扩大验证范围要有具体风险或明确验收要求。
 
-### Frontend prototype parity
+- **仅文档** 检查最终差异、Markdown 链接（含章节锚点）、表格和围栏，解析改过的 JSON 示例，渲染改过的 Mermaid 图。最后运行一次 `npm run docs:check`。纯文档修改到此即可交付。
+- **仅展示** 文案、无障碍标签或样式调整，核对受影响位置。TS/TSX 运行 `npm --prefix frontend-v3 run typecheck`，有浏览器时定向检查该页面。操作、导航、权限、存储状态、API 或领域含义发生变化时，按行为变更处理。
+- **行为变更** 先确定可观察的验收条件与受影响入口。新逻辑或回归先复现，再验证修复。已授权的局部缺陷沿用原任务。原因不明、间歇失败或反复回归时再扩大诊断范围。核对正常流程、关键失败路径和权限边界，按影响选择静态检查及构建。
+- **前端行为变更** 对照[对应原型](docs/prototypes/)和 Owner 已确认的修订，在当前任务里记录受影响的字段、顺序、文案、状态和排除项。检查实际操作及相关空态、错误态和窄屏表现。只展示本次已实现的操作，并在服务端校验权限。涉及早期设计时查[前端迁移记录](docs/architecture/phase1a-frontend-reuse.md)。
 
-For behavior-changing frontend Tickets, compare the affected screen with its applicable frozen prototype plus recorded Owner-approved amendments. Record only the affected fields, control order, labels, states and exclusions in a compact Ticket note; reuse an existing comparison when still valid. Match the typography, tokens, icons, density and shared components already used in `frontend-v3/`. The frontend reuse guidance links to the original design sources.
+## Complete root-cause scope
 
-Check the affected page through a focused browser flow when available, including relevant empty/error states and narrow-window behavior. Never claim a browser check passed when unavailable. Do not expose future operations through fake routes, placeholder pages or hidden wider APIs. Public APIs must implement the current approved contract, with permissions enforced server-side.
+从失败的业务约定追到实际调用方。共用校验、规划、持久化或恢复路径出现分歧时，在负责该决定的模块修复，并通过受影响的公开入口验证。需要时合并重复逻辑、调整内部接口或移除被取代的分支。保留权限、固定确认、不可变数据、预算和无障碍约束。
 
-## Agent skills
+助手规划、纠错或恢复改动参照[机制整理方案](docs/assistant-mechanism-consolidation-2026-10-22.md)的相关章节。回归要走到纠正后的继续执行或完成，记录首次失败，并区分自动恢复、正常用户澄清与技术人员介入。
 
-Use Skills whose scope matches the task; explaining a term or editing a rule is not an implementation task. Load a relevant Skill once and reuse it until its instructions change. Project scope, explicit user decisions and safety constraints take precedence over generic Skill workflows.
+## 分支、审阅与交付
 
-- Local issues/specs: [issue tracker](docs/agents/issue-tracker.md).
-- Eligibility labels: [triage labels](docs/agents/triage-labels.md).
-- Domain vocabulary and ADR use: [domain docs](docs/agents/domain.md).
+1. 在已授权的功能或批次分支实现行为变更。同批 Ticket 共用分支，`main` 用于集成。[开发流程](docs/agents/development-workflow.md)规定建分支、合并、推送和发布。分别核对合并、推送、Tag、Release 和正式部署所获授权，已覆盖的动作沿用原授权。
+2. 执行行为 Ticket 时使用 `implement` 和 `ponytail full`，审阅使用 `code-review`。环境缺少技能时说明缺项，并按本文件的实现与验证步骤提供实际证据。项目验收条件、数据与预算边界及 Owner 明确的暂停点持续有效。
+3. 按[审阅规则](docs/agents/ticket-review-protocol.md)对最终实现差异做一次 Standards 与 Spec 审阅，纳入待提交的改动。迁移、鉴权、删除、发布、共享解析器及部署切换等风险在同次审阅中覆盖。修复 P0/P1 后定向复检。
+4. 在授权分支只提交本任务文件。在[任务记录](docs/agents/issue-tracker.md)中保存一次代码 SHA、检查结果和未验证项。分开记录[分诊状态](docs/agents/triage-labels.md)、实现进度与 Owner 验收。Phase 1A 历史进度见[实施台账](docs/agents/phase1a-progress.md)。按已授权批次继续至约定验收点，单票授权止于该票。
 
-## Phase 1A ticket execution protocol
+## Owner browser checkpoint environment
 
-This protocol also applies to later behavior-changing Tickets, with their current Spec and batch rules. A ready label indicates eligibility, not authorization; check dependencies and any active Owner hold.
+- 按当前 Spec 的批次复用指定验收环境。增量存储切换见[测试计划 H.3](docs/test-plan-phase1a.md#h3-切换与验收规则)。操作前核对 Compose 项目、目录、端口、网络、数据库和存储桶，确保与正式部署及其他项目隔离。Web 默认绑定回环地址，其他访问方式按已有授权配置。
+- 用固定提交设置 `GIT_SHA`，只重建改过的服务。核对实际运行版本、`/health`、`/health/ready`，并确认一次前端请求到达预期后端。未改服务沿用已记录版本。纯文档变更无需运行时验收，纯后端变更按验收约定验证运行路径。
+- 默认用一个合成项目和管理员、编辑者两个测试账号，保留既有账号与数据。交付时给出访问方式、最短验收步骤及实际观察结果，区分自动检查与浏览器实测。Owner 明确验收后记录对应 SHA。仅清理已确认专属且可丢弃的资源，保留共享环境及用户数据。
 
-### Required skill pair
+## 文档与公开仓库
 
-Use `implement` and `ponytail full` for authorized behavior-changing Ticket implementation. If unavailable, identify the missing Skill; do not pretend to have followed it. This pair does not trigger for documentation/presentation-only follow-ups. Minimalism must preserve accepted requirements, permissions, validation at trust boundaries, data-loss protection and accessibility.
+使用 UTF-8 和当前中文产品术语。每项要求保留一个权威出处。修改[系统主流程](docs/system-flow-v2.md)时，将首个 Mermaid 块与[源图](docs/system-flow-v2.mmd)对齐，并用以下命令更新 PNG。
 
-### Implementation and validation
+```sh
+npx -y @mermaid-js/mermaid-cli@11.12.0 -i docs/system-flow-v2.mmd -o docs/system-flow-v2.png -b white -w 5600 -H 1800 -s 1
+```
 
-1. Establish the baseline, approved scope and branch once. Test boundaries already defined by the approved Ticket/Spec are agreed; choose routine tests at existing public interfaces without another confirmation. Ask only about an unresolved material change in product contract, data use, permissions or cost. Preserve overlapping user changes and resolve ambiguous ownership before editing them.
-2. Implement one observable behavior at a time using red → green checks for new logic or meaningful regressions. Refactor within the same proven behavior when necessary. Trace affected callers; inventory routes only when their public contracts actually change. Keep unrelated cleanup and future capabilities out of the diff.
-3. Validate the affected normal path, applicable critical failure/boundary paths and relevant static/build/document checks. Migration, shared security, publication, deletion, parser or cutover changes require evidence for those risks, not an automatic full-suite run.
-4. Review the final implementation diff once for Standards and Spec using `code-review`, including uncommitted changes when reviewing before commit. Apply the bounded risk matrix in [Ticket review protocol](docs/agents/ticket-review-protocol.md) to that same review when needed. Fix P0/P1 findings; recheck their regression and directly affected behavior. Do not repeat a complete review just because HEAD changes through a documentation commit.
-5. Commit only this task's intended files on the authorized branch after necessary checks pass. Update the current Ticket/ledger when lifecycle state changes. Store detailed commands, baseline, code SHA, findings and results once in a Ticket or evidence record; other records link to it. A separate progress-only commit is optional.
-6. Report the result, relevant checks/limits, commit and checkpoint instructions briefly. Continue within an already authorized Ticket batch when dependencies permit; stop at an agreed checkpoint or the end of authorized scope. A single-Ticket instruction authorizes only that Ticket. Acceptance alone does not grant new scope.
-
-### Owner browser checkpoint environment
-
-- Follow the current Spec's agreed checkpoint batches. For incremental storage, see [Test Plan §H.3](docs/test-plan-phase1a.md#h3-切换与验收规则). Intermediate Tickets in an authorized batch can continue with automated evidence; do not request the same authorization per Ticket.
-- Keep checkpoints isolated from production and other projects. Reuse the designated Owner environment; create new resources only when isolation requires them. Check exact Compose project, paths, networks, database, bucket and port before changing resources. Bind Web to loopback unless an alternative access path is explicitly authorized.
-- Build changed services at a fixed code commit. Verify their code identity, `/health`, `/health/ready` and one frontend request to the intended backend. Unchanged services may retain their recorded code SHA; a later documentation-only HEAD does not require rebuilding them. Do not claim readiness when a prerequisite failed.
-- Keep setup small and understandable: normally one synthetic acceptance project and two accounts (administrator and edit role). Preserve existing Owner-created projects, accounts and data; this default limits new fixtures, not existing user data. Extra test identities/resources must be temporary and isolated. Provide the URL/tunnel and short acceptance steps, with automated-only claims identified.
-- After explicit acceptance, record the accepted code SHA and result. Release resources known to be exclusive and disposable for that batch, after verifying their identities and preserving evidence. Shared/reused Owner environments and user data are retained. Stopping compute is separate from deleting databases, volumes, buckets or files; acceptance is not blanket deletion authorization. If resource ownership or disposability is unclear, retain it and report the issue.
-- Backend-only changes need targeted runtime verification when required by the checkpoint, not invented browser assertions. Documentation-only work has no runtime checkpoint.
-
-## Editing rules
-
-- Write Markdown in UTF-8 and use the current Chinese product terminology. Keep each requirement in one authoritative place and link supporting evidence.
-- Preserve confirmed scope and frozen history unless explicitly changed. Do not access or modify other server projects. Keep credentials out of logs, reports and commits; use only the data and environments authorized for the task.
-- When the main flow changes, keep the first Mermaid block in `docs/system-flow-v2.md` identical to `docs/system-flow-v2.mmd`, then regenerate its PNG. Do not regenerate diagrams for unrelated changes.
-
-## Validation
-
-Check changed Markdown links, tables and fences; parse changed JSON examples; render changed Mermaid diagrams. Run document/lifecycle validation once for the final affected document set. Regenerate the main diagram only when changed:
-
-`npx -y @mermaid-js/mermaid-cli@11.12.0 -i docs/system-flow-v2.mmd -o docs/system-flow-v2.png -b white -w 5600 -H 1800 -s 1`
-
-For actual checkpoint builds, set `GIT_SHA` to the fixed code commit and verify deployed identity as above. Ignored `dist/`, `playwright-report/` and `test-results/` alone are not progress or deployment evidence.
+公开仓库使用合成测试数据和脱敏示例。凭据通过运行环境注入，避免写入文档、日志或 Git。私有 Ticket、验收截图、预算及部署记录保存在忽略的 `.scratch/` 或私有存储。对外报告隐去内部主机、用户目录和真实项目或会话标识。发布前运行 `npm run security:check` 和 `npm run docs:check`。涉及项目命名时另跑 `npm run rename:check`。
