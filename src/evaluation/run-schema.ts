@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS evaluation_run (
 ALTER TABLE evaluation_run ADD COLUMN IF NOT EXISTS score_mode text NOT NULL DEFAULT 'none'
   CHECK (score_mode IN ('none','langfuse'));
 ALTER TABLE evaluation_run ADD COLUMN IF NOT EXISTS score_error text;
+ALTER TABLE evaluation_run ADD COLUMN IF NOT EXISTS score_checklist jsonb;
 ALTER TABLE evaluation_run ADD COLUMN IF NOT EXISTS score_checked_at timestamptz;
 ALTER TABLE evaluation_run ADD COLUMN IF NOT EXISTS score_read_offset integer NOT NULL DEFAULT 0;
 ALTER TABLE evaluation_run ADD COLUMN IF NOT EXISTS score_read_page integer NOT NULL DEFAULT 1;
@@ -91,4 +92,5 @@ CREATE TABLE IF NOT EXISTS evaluation_trace_report (
 ALTER TABLE evaluation_run ALTER COLUMN test_set_id DROP NOT NULL;
 ALTER TABLE evaluation_run ALTER COLUMN version_id DROP NOT NULL;
 ALTER TABLE evaluation_run_item ADD COLUMN IF NOT EXISTS external_item jsonb;
+ALTER TABLE evaluation_run_item ADD COLUMN IF NOT EXISTS checklist_applicable boolean;
 `;

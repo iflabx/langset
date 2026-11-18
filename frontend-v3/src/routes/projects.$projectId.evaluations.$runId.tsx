@@ -52,6 +52,39 @@ const retryableScoreErrors = new Set([
   "evaluation_scores_fetch_failed",
   "evaluation_scores_limit",
 ]);
+const verdictLabels = {
+  passed: "通过", failed: "失败", waiting: "待评分", insufficient: "证据不足", not_applicable: "不适用",
+};
+const checkLabels = {
+  passed: "通过", failed: "失败", waiting: "尚未收到", ambiguous: "分数或评分器版本待核对",
+  unavailable: "缺少证据", not_applicable: "不适用",
+};
+const checklistReasons = {
+  unknown_scope: "用例的清单适用性未知。",
+  unverified_trace: "Langfuse 记录尚未核对。",
+  execution_incomplete: "执行未完成，缺少可评分的回答。",
+};
+const checklistIssues = {
+  multiple_scores: "收到多条匹配分数",
+  version_mismatch: "评分器版本未核验",
+  unsupported_value: "分值超出判定规则",
+};
+type ChecklistResult = {
+  verdict: keyof typeof verdictLabels;
+  reason?: keyof typeof checklistReasons;
+  applicable: boolean | null;
+  received: number;
+  required: number;
+  checks: {
+    id: string; label: string; required: boolean; state: keyof typeof checkLabels;
+    issue?: keyof typeof checklistIssues;
+    evidence?: { name: string; evaluatorConfigId: string; evaluatorVersion?: string | null };
+  }[];
+};
+type ChecklistSummary = {
+  planned: number; passed: number; decided: number; complete: number; applicable: number;
+  unknown: number; waiting: number; insufficient: number; notApplicable: number;
+};
 type Detail = {
   id: string;
   name: string;
@@ -70,6 +103,8 @@ type Detail = {
   scoreError: string | null;
   scoreCheckedAt: string | null;
   scoringCoverage: { scored: number; eligible: number };
+  checklist?: { title: string; version: string };
+  checklistSummary?: ChecklistSummary;
   scoreGroups: (ScoreGroup & { items: number; scores: number })[];
   scoreAutoReadUntil: string | null;
   moreScoreGroups: boolean;
@@ -97,6 +132,7 @@ type Item = {
   scoreResults: (ScoreGroup & { count: number; value: Score["value"] | null })[];
   linkStatus: string;
   traceStatus: string;
+  checklist?: ChecklistResult;
 };
 type Score = {
   id: string;
@@ -393,7 +429,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           <span>
             {run.scoreMode !== "langfuse" || (!running && run.scoringCoverage.eligible === 0)
               ? evaluationScoringLabels[run.scoring] ?? "评分状态待核对"
-              : "评分完整性尚未确认"}
+              : run.checklist ? "已冻结评分清单" : "评分完整性尚未确认"}
           </span>
           {access.canWrite &&
             !active(run.status) &&
@@ -443,6 +479,18 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
             {evaluationRunError(run.scoreError)}
           </p>
         )}
+        {run.checklist && run.checklistSummary && <section aria-label="检查清单" className="space-y-2 border-t pt-3 text-sm">
+          <h2 className="font-medium">检查清单 · {run.checklist.title}</h2>
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+            <p>已证通过／计划 <span className="font-medium tabular-nums">{checklistRatio(run.checklistSummary.passed, run.checklistSummary.planned)}</span></p>
+            <p>可判定／计划 <span className="font-medium tabular-nums">{checklistRatio(run.checklistSummary.decided, run.checklistSummary.planned)}</span></p>
+            <p>通过／可判定 <span className="font-medium tabular-nums">{checklistRatio(run.checklistSummary.passed, run.checklistSummary.decided)}</span></p>
+            <p>必评项齐全／已知适用 <span className="font-medium tabular-nums">{checklistRatio(run.checklistSummary.complete, run.checklistSummary.applicable)}</span></p>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            待评分 {run.checklistSummary.waiting} · 证据不足 {run.checklistSummary.insufficient} · 适用性未知 {run.checklistSummary.unknown} · 不适用 {run.checklistSummary.notApplicable}
+          </p>
+        </section>}
         {run.scoreMode === "langfuse" && (running || run.scoringCoverage.eligible > 0) && (
           <section aria-label="各项评分进度" className="w-full border-t pt-3 text-sm">
             {scoreGroups.length ? (
@@ -554,6 +602,9 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                       {row.status === "succeeded"
                         ? <Badge variant="outline" className={completedBadgeClassName}>已作答</Badge>
                         : labels[row.status] ?? "待核对"}
+                      {row.checklist && <p className="mt-1 text-xs text-muted-foreground">
+                        {verdictLabels[row.checklist.verdict]}{row.checklist.applicable === true && " · 已收 " + row.checklist.received + "/" + row.checklist.required}
+                      </p>}
                       {row.status === "succeeded" &&
                         (row.linkStatus !== "linked" || row.traceStatus !== "verified") && (
                           <p className="mt-1 text-xs text-muted-foreground">Langfuse 记录待核对</p>
@@ -652,6 +703,10 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
       </Dialog>
     </div>
   );
+}
+
+function checklistRatio(count: number, total: number) {
+  return total ? count + "/" + total : "无适用数据";
 }
 
 function SourcePreview({ scope, path }: { scope: EvaluationRunScope | undefined; path: string }) {
@@ -790,6 +845,26 @@ function ItemPreview({
           )}
         </div>
       )}
+      {item?.checklist && <section aria-label="检查项" className="space-y-2 border-t pt-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-medium">检查项</h3>
+          <Badge variant="outline">{verdictLabels[item.checklist.verdict]}</Badge>
+          {item.checklist.applicable === true && <span className="tabular-nums text-muted-foreground">已收 {item.checklist.received}/{item.checklist.required}</span>}
+        </div>
+        {item.checklist.reason && <p className="text-xs text-muted-foreground">{checklistReasons[item.checklist.reason]}</p>}
+        <dl className="divide-y rounded-md border bg-muted/30">
+          {item.checklist.checks.map((check) => <div key={check.id} className="space-y-1 p-3">
+            <dt className="font-medium">{check.label} <span className="text-xs font-normal text-muted-foreground">· {check.required ? "必评" : "诊断"}</span></dt>
+            <dd className="break-words text-muted-foreground">
+              {check.issue ? checklistIssues[check.issue] : checkLabels[check.state]}
+            </dd>
+            {canExport && check.evidence && <dd className="break-words text-xs text-muted-foreground">
+              Langfuse · {check.evidence.name} · {check.evidence.evaluatorConfigId}
+              {check.evidence.evaluatorVersion && " · 版本 " + check.evidence.evaluatorVersion}
+            </dd>}
+          </div>)}
+        </dl>
+      </section>}
       {!answer?.turns?.length && answer?.question && <section className="space-y-2">
         <h3 className="font-medium">问题</h3>
         <p className="whitespace-pre-wrap break-words">{readableQuestion(answer.question).text}</p>

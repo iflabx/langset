@@ -22,7 +22,15 @@
 
 评测详情顶部按评分名称展示已收到的条目数，表格按评分分列并显示数值、布尔或分类结果。同一列的同一条目有多个结果时，点击「查看」逐项核对分值和理由。理由来自 Score 的 `comment`。读取按本次运行关联的根 observation 核对，保留分数来源、配置和已有版本信息。
 
-当前 v3.162 的公开 Scores API 提供已写入的分数和来源。预期评分器及适用范围需在 Langfuse 核对，因此页面显示「评分完整性尚未确认」，评分进度只显示已收到的条目数。托管变量映射以实际配置预览验证为准。
+当前 v3.162 的公开 Scores API 提供已写入的分数和来源。无检查清单的运行显示「评分完整性尚未确认」，评分进度只显示已收到的条目数。托管变量映射以实际配置预览验证为准。
+
+## 使用草稿选取试点清单
+
+在本地已发布测试集的用例 Metadata 中填入 `evaluation_checklist`，值为 `draft-selection`。填入 `none` 表示不适用，缺失或其他值显示适用性未知。
+
+在「发起评测 → 更多设置」启用「获取已有评分（Langfuse）」和「使用草稿选取试点清单」，填入两项不同的评估器配置 ID。Langfuse v3.162 的托管评估器使用评分 Metadata 中的 `job_configuration_id`。检查项分别为「回答核对」和「确认过程核对」，读取来源为 EVAL 的分数。评分记录提供 `evaluatorVersion` 时，可选填该值以固定版本。配置、用例适用性和判定规则随本次运行保存。
+
+试点接受布尔分数或数值 0、1。零分计入实收并判该项失败。同一检查项关联到多个匹配结果、评分器版本待核对或分值无法判定时，详情列出待核项。收到评分后可用现有「刷新评分」补齐缺项。业务写入回执的独立核对留待后续验收。
 
 参考 [Langfuse 实验评估](https://langfuse.com/docs/evaluation/evaluation-methods/llm-as-a-judge) 与 [v3.162 Scores API](https://github.com/langfuse/langfuse/blob/v3.162.0/fern/apis/server/definition/scores.yml)。
 

@@ -34,6 +34,11 @@ export type EvaluationRunScope = {
 };
 export type ExternalEvaluationScope = { projectId: string; bindingId: string; versionLabel: string };
 type Mapping = { questionMode: "text" | "json-object"; historyMetadataKey?: string };
+type ChecklistSelection = {
+  version: "draft-selection-v1";
+  answer: { configId: string; evaluatorVersion?: string };
+  process: { configId: string; evaluatorVersion?: string };
+};
 type Preset = {
   id: string;
   target: { id: string };
@@ -80,6 +85,7 @@ type LocalSubmission = {
   parentRunId?: string;
   unsentOnly?: true;
   scoreMode?: "langfuse";
+  checklist?: ChecklistSelection;
 };
 type ExternalSubmission = {
   bindingId: string; bindingRevision: number; sourceHash: string; targetProfileId: string; targetRevision: number;
@@ -321,6 +327,11 @@ function RunForm({
   });
   const [name, setName] = useState(preset?.name ?? "");
   const [readScores, setReadScores] = useState(preset?.scoreMode === "langfuse");
+  const [useChecklist, setUseChecklist] = useState(false);
+  const [answerConfig, setAnswerConfig] = useState("");
+  const [processConfig, setProcessConfig] = useState("");
+  const [answerVersion, setAnswerVersion] = useState("");
+  const [processVersion, setProcessVersion] = useState("");
   const [target, setTarget] = useState(preset?.target.id ?? "");
   const [selection, setSelection] = useState<"sequential" | "random" | "all" | "original">(
     preset ? "original" : "sequential",
@@ -368,6 +379,14 @@ function RunForm({
       .filter(Boolean)
       .join(" · ")
       .slice(0, 100);
+  const checklistEnabled = !binding && readScores && useChecklist;
+  const scoreId = /^[a-z0-9_.:-]{1,200}$/iu;
+  const validChecklist = !checklistEnabled || (
+    scoreId.test(answerConfig.trim()) && scoreId.test(processConfig.trim()) &&
+    answerConfig.trim() !== processConfig.trim() &&
+    (!answerVersion.trim() || scoreId.test(answerVersion.trim())) &&
+    (!processVersion.trim() || scoreId.test(processVersion.trim()))
+  );
   const valid = Boolean(
     data &&
     application &&
@@ -376,7 +395,7 @@ function RunForm({
     Number.isInteger(count) &&
     count > 0 &&
     count <= max &&
-    !incompatible &&
+    !incompatible && validChecklist &&
     (!binding || (data.bindingRevision && (!exactTurnEstimate || estimatedTurns > 0))),
   );
 
@@ -409,6 +428,13 @@ function RunForm({
         selection,
         ...(readScores && { scoreMode: "langfuse" }),
         ...(unsentOnly ? { snapshotId: preset!.snapshotId } : { synchronize: true }),
+        ...(checklistEnabled && {
+          checklist: {
+            version: "draft-selection-v1",
+            answer: { configId: answerConfig.trim(), ...(answerVersion.trim() && { evaluatorVersion: answerVersion.trim() }) },
+            process: { configId: processConfig.trim(), ...(processVersion.trim() && { evaluatorVersion: processVersion.trim() }) },
+          },
+        }),
         ...(preset && { parentRunId: preset.id }),
         ...(unsentOnly && { unsentOnly: true }),
         requestKey: createRequestId(),
@@ -571,6 +597,24 @@ function RunForm({
                 <p className="text-xs text-muted-foreground">
                   仅获取已有分数和理由，不控制 Langfuse 自动评分是否执行。
                 </p>
+                {!binding && readScores && (
+                  <div className="mt-3 space-y-3 rounded-md border p-3">
+                    <label className="flex items-center gap-2">
+                      <Checkbox checked={useChecklist} onCheckedChange={(checked) => setUseChecklist(checked === true)} />
+                      使用草稿选取试点清单
+                    </label>
+                    {useChecklist && <>
+                      <p className="text-xs text-muted-foreground">使用两项独立的 Langfuse 评估器。用例 Metadata 填入 evaluation_checklist = draft-selection。</p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="block space-y-1"><span>回答核对评估器 ID</span><Input value={answerConfig} onChange={(event) => setAnswerConfig(event.target.value)} maxLength={200} /></label>
+                        <label className="block space-y-1"><span>回答评分器版本（选填）</span><Input value={answerVersion} onChange={(event) => setAnswerVersion(event.target.value)} maxLength={200} /></label>
+                        <label className="block space-y-1"><span>确认过程核对评估器 ID</span><Input value={processConfig} onChange={(event) => setProcessConfig(event.target.value)} maxLength={200} /></label>
+                        <label className="block space-y-1"><span>过程评分器版本（选填）</span><Input value={processVersion} onChange={(event) => setProcessVersion(event.target.value)} maxLength={200} /></label>
+                      </div>
+                      {!validChecklist && <p className="text-xs text-muted-foreground">填写两个不同的评估器 ID。ID 和版本可使用字母、数字、点、下划线、冒号或短横线。</p>}
+                    </>}
+                  </div>
+                )}
               </div>
             </details>
           </fieldset>

@@ -39,6 +39,7 @@ import { readStoredChatCase } from "./chat-case.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import { chatFormat, chatTurnLimit } from "./chat-format.js";
+import { checklistApplicability, checklistSelection, freezeChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
 
 export const evaluationRunJob = "evaluation_run";
 export const evaluationRepairJob = "evaluation_report_repair";
@@ -93,6 +94,7 @@ export type EvaluationRun = {
   intent_hash: string;
   request_key: string;
   score_mode: "none" | "langfuse";
+  score_checklist: ScoreChecklist | null;
   score_error: string | null;
   score_checked_at: Date | null;
   score_read_offset: number;
@@ -156,11 +158,13 @@ const inputSchema = z
     mapping: evaluationMapping,
     snapshotId: id.optional(),
     scoreMode: z.literal("langfuse").optional(),
+    checklist: checklistSelection.optional(),
     synchronize: z.literal(true).optional(),
     parentRunId: id.optional(),
     unsentOnly: z.literal(true).optional(),
   })
   .refine((input) => Boolean(input.snapshotId) !== Boolean(input.synchronize))
+  .refine((input) => !input.checklist || input.scoreMode === "langfuse")
   .refine((input) => !input.unsentOnly || Boolean(input.parentRunId));
 
 function fail(code: string, status = 409): never {
@@ -285,6 +289,7 @@ export async function enqueueEvaluationRun(
     name: string;
     count: number;
     scoreMode?: "langfuse";
+    checklist?: ScoreChecklist;
     jobOptions?: Record<string, string>;
     prepareSnapshot?: (jobId: string) => Promise<unknown>;
   },
@@ -298,13 +303,13 @@ export async function enqueueEvaluationRun(
     `INSERT INTO evaluation_run
      (id,project_id,test_set_id,version_id,source_hash,version_name,version_label,application_id,application_revision,
       application_name,connection_id,connection_revision,snapshot_id,job_id,parent_run_id,request_key,intent_hash,
-      actor_id,name,run_name,item_count,timeout_seconds,concurrency,score_mode)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+      actor_id,name,run_name,item_count,timeout_seconds,concurrency,score_mode,score_checklist)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
     [runId, input.projectId, scope?.testSetId ?? null, scope?.versionId ?? null,
       source.evidence, source.name, source.label, target.id, target.revision, target.name,
       connection.id, connection.revision, input.snapshotId, jobId, input.parentId ?? null,
       input.requestKey, input.intentHash, input.actorId, input.name, "langset-" + runId,
-      input.count, target.timeoutSeconds, target.concurrency, input.scoreMode ?? "none"],
+      input.count, target.timeoutSeconds, target.concurrency, input.scoreMode ?? "none", input.checklist ?? null],
   );
   return runId;
 }
@@ -459,10 +464,12 @@ export async function admitEvaluationRun(
       snapshotId = snapshot.id;
     }
 
+    const checklist = intent.checklist ? freezeChecklist(intent.checklist) : undefined;
     const runId = await enqueueEvaluationRun(client, {
       projectId: scope.projectId, scope, source, target, connection, snapshotId,
       parentId: parent?.id, requestKey, intentHash, actorId, name: intent.name,
       count: intent.count, scoreMode: intent.scoreMode,
+      ...(checklist && { checklist }),
     });
     const frozen = await client.query(
       `INSERT INTO evaluation_run_item(run_id,ordinal,case_id,case_revision_id)
@@ -492,9 +499,12 @@ export async function admitEvaluationRun(
       [runId],
     );
     let runnable = 0;
+    const applicability: { ordinal: number; applicable: boolean | null }[] = [];
     for (const record of selected.rows) {
       try {
-        const script = evaluationScript(mapVersionEvaluationItem(record, intent.mapping), target);
+        const item = mapVersionEvaluationItem(record, intent.mapping);
+        const script = evaluationScript(item, target);
+        if (checklist) applicability.push({ ordinal: record.ordinal, applicable: checklistApplicability(checklist, item.metadata.entries) });
         if (script.skip === "evaluation_chat_format_required") fail("evaluation_chat_format_required", 422);
         if (script.questions)
           runnable += 1;
@@ -505,6 +515,12 @@ export async function admitEvaluationRun(
       }
     }
     if (!runnable) fail("evaluation_no_runnable_items", 422);
+    if (checklist) await client.query(
+      `UPDATE evaluation_run_item i SET checklist_applicable=a.applicable
+       FROM jsonb_to_recordset($2::jsonb) AS a(ordinal integer, applicable boolean)
+       WHERE i.run_id=$1 AND i.ordinal=a.ordinal`,
+      [runId, JSON.stringify(applicability)],
+    );
     await auditEvaluationRun(
       client,
       scope.projectId,
@@ -579,7 +595,7 @@ export async function evaluationRunDetail(
   runId: string,
 ) {
   const run = await getRun(db, projectId, runId);
-  const [totals, info, scoreGroups] = await Promise.all([
+  const [totals, info, scoreGroups, checklistResults] = await Promise.all([
     counts(db, run.id),
     db.query<{
       endpoint: string;
@@ -605,6 +621,7 @@ export async function evaluationRunDetail(
           [run.id, visibleScoreGroupLimit + 1],
         )
       : { rows: [] },
+    run.score_checklist && readChecklistResults(db, run.id, run.score_checklist),
   ]);
   const meta = info.rows[0];
   const success = totals.items.succeeded ?? 0;
@@ -662,6 +679,10 @@ export async function evaluationRunDetail(
     scoreError: run.score_error,
     scoreCheckedAt: run.score_checked_at,
     scoringCoverage: { scored: totals.scored, eligible: success },
+    ...(run.score_checklist && checklistResults && checklistResults.size > 0 && {
+      checklist: { title: run.score_checklist.title, version: run.score_checklist.version },
+      checklistSummary: summarizeChecklist(run.item_count, [...checklistResults.values()]),
+    }),
     scoreGroups: scoreGroups.rows.slice(0, visibleScoreGroupLimit),
     moreScoreGroups: scoreGroups.rows.length > visibleScoreGroupLimit,
     scoreAutoReadUntil: scoreAutoReadUntil(run),
@@ -747,6 +768,9 @@ export async function evaluationRunItems(
      WHERE i.run_id=$1 ORDER BY i.ordinal OFFSET $2 LIMIT $3`,
     [runId, offset, limit, Boolean(preview), visibleScoreGroupLimit],
   );
+  const checklistResults = run.score_checklist && rows.length
+    ? await readChecklistResults(db, run.id, run.score_checklist, rows.map((row) => row.ordinal), Boolean(preview?.artifacts))
+    : undefined;
   const items = await Promise.all(
     rows.map(async (row) => ({
       ordinal: row.ordinal,
@@ -760,6 +784,7 @@ export async function evaluationRunItems(
       scoreCount: row.score_count,
       scoreValue: row.score_value,
       scoreResults: row.score_results,
+      ...(checklistResults?.has(row.ordinal) && { checklist: checklistResults.get(row.ordinal) }),
       ...(preview && { questionPreview: readableQuestion(row.question_preview).text.slice(0, 240), questionTurns: row.executed_turns }),
       ...(preview?.artifacts && {
         answerPreview: row.answer_ref

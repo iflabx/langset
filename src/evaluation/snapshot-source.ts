@@ -9,7 +9,7 @@ export type EvaluationVersion = {
   versionId: string;
 };
 type Source = { name: string; label: string; count: number; evidence: string };
-const availableVersion = `
+export const availableVersion = `
   ts.status='available' AND v.status='published'
   AND NOT EXISTS (
     SELECT 1 FROM deletion_lock dl WHERE dl.project_id=ts.project_id AND (

@@ -29,7 +29,10 @@ const score = z.object({
   comment: z.string().max(32768).nullish(),
   timestamp: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }).optional(),
-  metadata: z.object({ evaluatorVersion: id.optional() }).nullish().catch(null),
+  metadata: z.object({
+    evaluatorVersion: id.optional().catch(undefined),
+    job_configuration_id: id.optional().catch(undefined),
+  }).nullish().catch(null),
 });
 const scorePage = z.object({
   data: z.array(z.unknown()).max(100),
@@ -54,6 +57,7 @@ type Score = {
   source: "API" | "EVAL" | "ANNOTATION";
   comment: string | null;
   configId: string | null;
+  evaluatorConfigId?: string;
   evaluatorVersion: string | null;
   timestamp: string;
   updatedAt: string;
@@ -218,6 +222,8 @@ export async function refreshEvaluationScores(
               Date.parse(previous.updatedAt) >= Date.parse(updatedAt))
           )
             continue;
+          const evaluatorConfigId = entry.source === "EVAL"
+            ? safeId(entry.metadata?.job_configuration_id) : null;
           found.set(entry.id, {
             id: entry.id,
             ordinal: item.ordinal,
@@ -230,6 +236,7 @@ export async function refreshEvaluationScores(
                 ? null
                 : redactEvaluationText(entry.comment, secrets),
             configId: safeId(entry.configId),
+            ...(evaluatorConfigId && { evaluatorConfigId }),
             evaluatorVersion: safeId(entry.metadata?.evaluatorVersion),
             timestamp: entry.timestamp,
             updatedAt,

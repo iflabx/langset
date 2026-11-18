@@ -4066,3 +4066,67 @@ it.runIf(Boolean(browserOrigin))("background refresh preserves raw, version and 
     await context.close();
   } finally { await browser.close(); }
 }, 180000);
+
+it("freezes the score checklist and reconciles required scores without resending the application request", async () => {
+  const row = record("EV-01 合成问题", "评测参考答案");
+  row.metadata.push({ key: "evaluation_checklist", value: "draft-selection" });
+  const path = await publish("EV-01 检查清单", [row]);
+  const checklist = {
+    version: "draft-selection-v1",
+    answer: { configId: "ev01-answer" },
+    process: { configId: "ev01-process", evaluatorVersion: "2" },
+  };
+  const intentBody = { ...await intent(path, 1), scoreMode: "langfuse", checklist };
+  const { id } = await post(path + "/evaluation-runs", intentBody);
+  const run = await done(id);
+  expect(run).toMatchObject({ status: "completed", reported: 1, checklist: { version: "draft-selection-v1" } });
+  const link = links.find((value) => value.runName === run.runName)!;
+  const url = getRun(id);
+  expect(await runRead(url + "/items/1")).toMatchObject({ reference: "评测参考答案" });
+  expect((await runRead(url + "/items/1")).answer).not.toBe("评测参考答案");
+  const root = observations.get(String(link.observationId));
+  expect(JSON.parse(root!.attributes["langfuse.experiment.item.expected_output"]!)).toEqual({ answer: "评测参考答案" });
+  expect(root?.output).toBeTruthy();
+  expect(JSON.stringify(root?.output)).not.toContain("评测参考答案");
+  const score = { traceId: link.traceId, observationId: link.observationId, datasetRunId: link.datasetRunId,
+    name: "EV-01 同名评分", dataType: "NUMERIC", source: "EVAL", timestamp: stamp };
+  remoteScores.push(
+    { ...score, id: "ev01-first", configId: null, value: 0, metadata: { job_configuration_id: "ev01-answer" } },
+    { ...score, id: "ev01-other", configId: "ev01-answer", value: 1, metadata: { job_configuration_id: "other" } },
+  );
+  const before = targetPosts.length;
+  expect(await post(url + "/scores/refresh", {}, viewer, 404)).toMatchObject({ error: { code: expect.any(String) } });
+  await post(url + "/scores/refresh", {}, headers, 200);
+  expect((await runRead(url + "/items", viewer)).items[0]).toMatchObject({
+    checklist: { required: 2, received: 1, verdict: "failed",
+      checks: [{ id: "answer", state: "failed" }, { id: "process", state: "waiting" }] },
+  });
+  remoteScores.push({ ...score, id: "ev01-late", configId: null, value: 1,
+    metadata: { evaluatorVersion: "2", job_configuration_id: "ev01-process" } });
+  await post(url + "/scores/refresh", {}, headers, 200);
+  await post(url + "/scores/refresh", {}, headers, 200);
+  expect((await runRead(url + "/items")).items[0]).toMatchObject({ scoreCount: 3, checklist: { received: 2, verdict: "failed" } });
+  expect(await runRead(url)).toMatchObject({ checklistSummary: { planned: 1, decided: 1, passed: 0, applicable: 1, complete: 1 } });
+  expect(targetPosts).toHaveLength(before);
+  await post(path + "/evaluation-runs", { ...intentBody, checklist: { ...checklist, process: { configId: "different" } } }, headers, 409);
+  const next = await post(path + "/evaluation-runs", {
+    ...await intent(path, 1), scoreMode: "langfuse",
+    checklist: { ...checklist, process: { configId: "different" } },
+  });
+  await done(next.id);
+  expect((await runRead(url + "/items")).items[0].checklist.received).toBe(2);
+  expect((await runRead(getRun(next.id) + "/items")).items[0].checklist.received).toBe(0);
+  await db.query(
+    `WITH created AS (
+       INSERT INTO deletion_event(id,project_id,target_type,target_id,status,preview_hash,closure,initiated_by)
+       SELECT $1,$2,'test_set_version',$3,'confirmed','synthetic','{}'::jsonb,owner_id
+       FROM project WHERE id=$2 RETURNING id
+     ) INSERT INTO deletion_lock(event_id,project_id,object_type,object_id)
+     SELECT id,$2,'test_set_version',$3 FROM created`,
+    [randomUUID(), projectId, run.source.versionId],
+  );
+  expect(await runRead(url)).not.toHaveProperty("checklistSummary");
+  const locked = (await runRead(url + "/items")).items[0];
+  expect(locked).not.toHaveProperty("checklist");
+  expect(locked.scoreCount).toBe(3);
+});
