@@ -56,6 +56,7 @@ const retryableScoreErrors = new Set([
   "evaluation_scores_timeout",
   "evaluation_scores_fetch_failed",
   "evaluation_scores_limit",
+  "evaluation_scores_protocol",
 ]);
 const verdictLabels = {
   passed: "通过", failed: "失败", collected: "已收齐", waiting: "待评分", insufficient: "证据不足", not_applicable: "不适用",
