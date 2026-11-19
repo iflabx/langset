@@ -272,7 +272,7 @@ export function EvaluationRunDialog({
   return (
     <DialogContent className="flex max-h-[88dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-lg p-0 sm:max-w-lg">
       <DialogHeader className="shrink-0 p-6 pb-4">
-        <DialogTitle>{unsentOnly ? "补测未发送条目" : "发起评测"}</DialogTitle>
+        <DialogTitle>{unsentOnly ? "补测未发送的题目" : "发起评测"}</DialogTitle>
         <DialogDescription>
           {scope && "bindingId" in scope ? "从 Langfuse 外部数据集读取用例"
             : scope ? "使用已发布测试集版本" : "选择评测来源"}
@@ -484,7 +484,7 @@ function RunForm({
         {sourcePicker && <fieldset disabled={sending || Boolean(frozen)}>{sourcePicker}</fieldset>}
         {data && !sourcePicker && (
           <p className="text-sm text-muted-foreground">
-            {data.source.name} · 共 {data.source.count} 条
+            {data.source.name} · 共 {data.source.count} 题
           </p>
         )}
         {unsentOnly && (
@@ -495,7 +495,7 @@ function RunForm({
         {frozen && (
           <div className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
             <p>
-              {"runName" in frozen ? frozen.runName : frozen.name} · {frozen.count} 条
+              {"runName" in frozen ? frozen.runName : frozen.name} · {frozen.count} 题
             </p>
             <p className="text-muted-foreground">提交回执待确认。重试会沿用原评测配置。</p>
             {!sending && (
@@ -555,7 +555,7 @@ function RunForm({
               </div>
             )}
             <label className="block space-y-2 text-sm">
-              <span>{unsentOnly ? "补测条目数" : "评测数量"}</span>
+              <span>{unsentOnly ? "补测题数" : "评测题数"}</span>
               <Input
                 type="number"
                 required
@@ -573,11 +573,11 @@ function RunForm({
                   ? "使用上次评测的题目和顺序。"
                   : selection === "all"
                     ? "使用来源中的全部记录。"
-                    : "按来源顺序选取前 N 条。"}
+                    : "按来源顺序选取前 N 题。"}
             </p>
             {count > max && (
               <p role="alert" className="text-sm text-destructive">
-                本次最多可评测 {max} 条，请调整选取方式或数量。
+                本次最多可评测 {max} 题，请调整选取方式或数量。
               </p>
             )}
             <details className="space-y-4 text-sm">
@@ -645,7 +645,7 @@ function RunForm({
           ))}
         {shape?.hasChat && Number.isInteger(count) && count > 0 && (
           <p className="text-xs text-muted-foreground">
-            来源包含 {shape.single} 条单轮、{shape.multi} 条多轮用例。
+            来源包含 {shape.single} 题单轮、{shape.multi} 题多轮用例。
             本次{exactTurnEstimate ? "预计" : "最多"}发送 {estimatedTurns} 轮提问。
             {application && !application.multiTurn && shape.multi > 0 && "当前应用未启用多轮，多轮用例将跳过。"}
             {binding && exactTurnEstimate && estimatedTurns === 0 && "当前选取范围没有可运行用例。"}

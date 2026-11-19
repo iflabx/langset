@@ -199,9 +199,15 @@ function scoreGroupLabel(group: ScoreGroup, groups: ScoreGroup[]) {
   ].filter(Boolean).join(" · ");
 }
 
-function ExternalScoreStatus({ result }: { result: ChecklistResult }) {
+function ExternalScoreStatus({ result, status }: { result: ChecklistResult; status: string }) {
+  if (status === "pending" || status === "sending") return <>作答完成后核对评分</>;
+  const failures = result.checks.filter(check => check.state === "failed");
+  const issues = result.checks.filter(check => check.issue);
   const missing = result.checks.filter(check => check.state === "waiting").map(check => check.label);
   return <>{externalVerdicts[result.verdict]}{result.applicable === true && `（已收 ${result.received}/${result.required} 项）`}
+    {failures.map(check => <span key={check.id} className="block">{check.label}未通过{check.evidence && " · 得分 " + displayScore(check.evidence.value ?? "")}{check.criteria?.rule === "minimum" && " · 及格线 " + check.criteria.minimum}</span>)}
+    {result.reason && <span className="block">{checklistReasons[result.reason]}</span>}
+    {issues.map(check => <span key={check.id} className="block">{check.label} · {checklistIssues[check.issue!]}</span>)}
     {missing.length > 0 && <span className="block">尚缺 {missing.join("、")}</span>}</>;
 }
 
@@ -452,7 +458,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
               {stopped ? "已停止" : (labels[run.status] ?? "状态待核对")}
             </Badge>
             <span className="text-sm">
-              {externalScores ? succeeded + " 题已回答 · 共 " + run.count + " 题" : <>已取得答案 {succeeded} / {run.count} 条</>}
+              {succeeded} 题已回答 · 共 {run.count} 题
             </span>
           </div>
           {access.canWrite && running && (
@@ -478,15 +484,17 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
             !active(run.status) &&
             run.scoreMode === "langfuse" &&
             run.scoringCoverage.eligible > 0 && (
+              <>
               <Button
                 variant="ghost"
                 size="sm"
                 disabled={Boolean(action) || run.repairActive}
-                title="获取 Langfuse 已返回的分数，无需重新作答"
                 onClick={() => void submit("scores/refresh")}
               >
                 {action.startsWith("scores/") ? "正在读取评分…" : "读取最新评分"}
               </Button>
+              <span className="text-xs">获取 Langfuse 已返回的分数，无需重新作答。</span>
+              </>
             )}
           {!running && run.reporting !== "complete" && (
             <span>Langfuse {reportLabels[run.reporting] ?? "待核对"}</span>
@@ -506,7 +514,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           <p className="text-sm text-muted-foreground">
             {Object.entries(run.counts)
               .filter(([status, n]) => status !== "succeeded" && n)
-              .map(([status, n]) => (labels[status] ?? "待核对") + " " + n + " 条")
+              .map(([status, n]) => (labels[status] ?? "待核对") + " " + n + " 题")
               .join(" · ")}
           </p>
         )}
@@ -597,7 +605,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
       <div ref={rowNavigation.region} tabIndex={-1}>
       {mode === "reading" && readableItems ? (
         <ReadingRecords rows={readableItems.items} rowKey={(row) => row.ordinal} offset={offset}
-          label={(row) => "第 " + row.ordinal + " 条"} onOpen={rowNavigation.open}
+          label={(row) => "第 " + row.ordinal + " 题"} onOpen={rowNavigation.open}
           render={(row, showMetadata) => (
             <ReadingEvaluationItem row={row} path={path} run={run} scope={scope} canExport={canExport}
               scoreGroups={scoreGroups} showMetadata={showMetadata} />
@@ -645,7 +653,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                 return (
                   <tr key={row.ordinal} className="group border-t border-border hover:bg-accent/40">
                     <td className={"px-4 py-3 " + (multipleScores ? "lg:sticky lg:left-0 z-10 bg-card group-hover:bg-accent" : "")}>
-                      <p className="text-xs text-muted-foreground">第 {row.ordinal} 条{row.questionTurns ? (row.questionTurns > 1 ? " · 多轮 · " + row.questionTurns + " 轮" : " · 单轮") : ""}</p>
+                      <p className="text-xs text-muted-foreground">第 {row.ordinal} 题{row.questionTurns ? (row.questionTurns > 1 ? " · 多轮 · " + row.questionTurns + " 轮" : " · 单轮") : ""}</p>
                       {row.questionPreview && (
                         <p className="line-clamp-3 whitespace-pre-wrap break-words">
                           {row.questionPreview}
@@ -677,7 +685,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                         ? <Badge variant="outline" className={completedBadgeClassName}>已作答</Badge>
                         : labels[row.status] ?? "待核对"}
                       {row.checklist && <p className="mt-1 text-xs text-muted-foreground">
-                        {externalScores ? <ExternalScoreStatus result={row.checklist} /> : <>{verdictLabels[row.checklist.verdict]}{row.checklist.applicable === true && " · 已收 " + row.checklist.received + "/" + row.checklist.required}</>}
+                        {externalScores ? <ExternalScoreStatus result={row.checklist} status={row.status} /> : <>{verdictLabels[row.checklist.verdict]}{row.checklist.applicable === true && " · 已收 " + row.checklist.received + "/" + row.checklist.required}</>}
                       </p>}
                       {row.status === "succeeded" &&
                         (row.linkStatus !== "linked" || row.traceStatus !== "verified") && (
@@ -688,7 +696,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                       <Button
                         variant="outline"
                         size="sm"
-                        aria-label={"查看第 " + row.ordinal + " 条结果"}
+                        aria-label={"查看第 " + row.ordinal + " 题结果"}
                         data-record-key={row.ordinal}
                         onClick={(event) => rowNavigation.open(index, event)}
                       >
@@ -712,7 +720,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         total={totalItems}
         current={page}
         pages={Math.ceil(totalItems / pageSize)}
-        unit="条"
+        unit="题"
         onChange={setPage}
       />
       <details className="rounded-md border bg-card p-3 text-sm">
@@ -722,7 +730,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
             {run.author} · {new Date(run.createdAt).toLocaleString("zh-CN")}
           </p>
           <p>
-            每轮 {run.timeoutSeconds} 秒 · 并发 {run.concurrency} · 已开始 {run.sent} 条
+            每轮 {run.timeoutSeconds} 秒 · 并发 {run.concurrency} · 已开始 {run.sent} 题
             {run.chatRequests !== undefined && ` · 聊天 ${run.chatRequests} 轮 · 会话请求 ${run.controlRequests ?? 0} 次`}
           </p>
           <p>
@@ -744,7 +752,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           : <p className="text-sm text-muted-foreground">本次运行尚未固定外部数据集用例。</p>}
       </RecordDetailSheet>
       <RecordDetailSheet open={rowNavigation.position !== undefined} onClose={rowNavigation.close}
-        title={expanded === undefined ? "评测结果" : "第 " + expanded + " 条结果"}
+        title={expanded === undefined ? "评测结果" : "第 " + expanded + " 题结果"}
         description={run.source.name + " · " + run.source.label}
         navigation={rowNavigation.navigation} onRestoreFocus={rowNavigation.restoreFocus}
         widthPreferenceKey="langset:evaluation-result-width">
@@ -863,7 +871,7 @@ function SourcePreview({ scope, path }: { scope: EvaluationRunScope | undefined;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="text-muted-foreground">本次评测选入 {records.data.total} 条</span>
+        <span className="text-muted-foreground">本次评测选入 {records.data.total} 题</span>
         {scope && <Button variant="outline" size="sm" asChild>
           <Link to="/projects/$projectId/test-sets/$testSetId"
             params={{ projectId: scope.projectId, testSetId: scope.testSetId }} search={{ version: scope.versionId }}>
@@ -881,7 +889,7 @@ function SourcePreview({ scope, path }: { scope: EvaluationRunScope | undefined;
             }}
           >
             <summary className="cursor-pointer break-all text-sm">
-              <span className="text-muted-foreground">第 {record.ordinal} 条</span>
+              <span className="text-muted-foreground">第 {record.ordinal} 题</span>
               {record.questionPreview &&
                 " · " + Array.from(record.questionPreview).slice(0, 100).join("")}
             </summary>
@@ -898,7 +906,7 @@ function SourcePreview({ scope, path }: { scope: EvaluationRunScope | undefined;
         total={records.data.total}
         current={page}
         pages={Math.ceil(records.data.total / 10)}
-        unit="条"
+        unit="题"
         onChange={(next) => {
           setPage(next);
           setExpanded(undefined);
@@ -988,17 +996,17 @@ function ItemPreview({
       {item?.checklist && <section aria-label="检查项" className="space-y-2 border-t pt-3">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-medium">{historicalDraft ? "历史试点 · LangSet 项目助手写入" : externalScores ? "本题需要的评分" : "检查项"}</h3>
-          {externalScores ? <span><ExternalScoreStatus result={item.checklist} /></span> : <Badge variant="outline">{verdictLabels[item.checklist.verdict]}</Badge>}
+          {externalScores ? <span><ExternalScoreStatus result={item.checklist} status={item.status} /></span> : <Badge variant="outline">{verdictLabels[item.checklist.verdict]}</Badge>}
           {!externalScores && item.checklist.applicable === true && <span className="tabular-nums text-muted-foreground">已收 {item.checklist.received}/{item.checklist.required}</span>}
         </div>
         {historicalDraft && <p className="text-xs text-muted-foreground">被测应用作答 · {run.target.name}</p>}
         {run.checklist?.collectionOnly && <p className="text-xs text-muted-foreground">未设置通过标准</p>}
-        {item.checklist.reason && <p className="text-xs text-muted-foreground">{checklistReasons[item.checklist.reason]}</p>}
+        {!externalScores && item.checklist.reason && <p className="text-xs text-muted-foreground">{checklistReasons[item.checklist.reason]}</p>}
         <dl className="divide-y rounded-md border bg-muted/30">
           {item.checklist.checks.map((check) => <div key={check.id} className="space-y-1 p-3">
             <dt className="font-medium">{check.label} {!externalScores && <span className="text-xs font-normal text-muted-foreground">· {check.required ? "必评" : "诊断"}</span>}</dt>
             <dd className="break-words text-muted-foreground">
-              {check.issue ? checklistIssues[check.issue] : externalScores && check.state === "failed" ? "未通过" : checkLabels[check.state]}
+              {externalScores && (item.status === "pending" || item.status === "sending") ? "等待作答完成" : check.issue ? checklistIssues[check.issue] : externalScores && check.state === "failed" ? "未通过" : checkLabels[check.state]}
             </dd>
             {check.criteria && check.criteria.rule !== "received" && <dd className="text-xs text-muted-foreground">
               {check.criteria.rule === "minimum" ? "得分达到 " + check.criteria.minimum + " 分算通过" : "「是」算作通过"}
