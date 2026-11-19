@@ -316,13 +316,16 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   }, []);
   useEffect(() => {
     if (!access.canWrite || !visible || !needsScoreCheck || run?.repairActive || action) return;
-    const quickCheck = autoReadUntil > Date.now() && scoreChecks < scoreCheckDelays.length;
-    if (!quickCheck && scoreChecks > 0 && !keepChecking) return;
+    const recent = autoReadUntil > Date.now();
+    const quickCheck = recent && scoreChecks < scoreCheckDelays.length;
+    if (!recent && scoreChecks > 0 && !keepChecking) return;
     const delay = quickCheck ? scoreCheckDelays[scoreChecks]
       : Math.max(scoreChecks > 0 ? scoreCheckInterval : 0, (lastScoreCheck || 0) + scoreCheckInterval - Date.now());
     const timer = window.setTimeout(() => {
       if (document.hidden) return;
-      const kind = autoReadUntil > Date.now() ? "scores/reconcile" : "scores/refresh";
+      const withinReconcileWindow = autoReadUntil > Date.now();
+      if (!withinReconcileWindow && scoreChecks > 0 && !keepChecking) return;
+      const kind = withinReconcileWindow ? "scores/reconcile" : "scores/refresh";
       setAction(kind);
       setScoreChecks((count) => count + 1);
       void request(path + "/" + kind, { method: "POST" })
