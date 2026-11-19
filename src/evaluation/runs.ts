@@ -39,7 +39,7 @@ import { readStoredChatCase } from "./chat-case.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import { chatFormat, chatTurnLimit } from "./chat-format.js";
-import { matchesScoreFilter, type ScoreFilter, checklistSelection, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
+import { matchesScoreFilter, evaluatorAssignmentPrefix, type ScoreFilter, checklistSelection, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
 import { checklistLabels, checklistMatchesConnection, readChecklistSettings } from "./checklist-settings.js";
 import { runTransaction } from "./run-transaction.js";
 import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
@@ -56,31 +56,37 @@ function scoreAutoReadUntil(run: EvaluationRun) {
     : null;
 }
 
-type ScoreGroup = {
+export type ScoreGroup = {
   name: string;
   source: "API" | "EVAL" | "ANNOTATION";
   configId: string | null;
   evaluatorVersion: string | null;
+  evaluatorIdentity: string | null;
 };
 type ItemScoreResult = ScoreGroup & { count: number; value: string | number | boolean | null };
+const scoreIdentity = "COALESCE(s.payload->>'evaluatorAssignmentId',s.payload->>'evaluatorConfigId')";
+
 function scoreGroupQuery(aggregates = "") {
   return `
     SELECT payload->>'name' AS name,payload->>'source' AS source,payload->>'configId' AS "configId",
-           payload->>'evaluatorVersion' AS "evaluatorVersion",count(DISTINCT ordinal)::int AS items,count(*)::int AS scores
+           payload->>'evaluatorVersion' AS "evaluatorVersion",${scoreIdentity} AS "evaluatorIdentity",
+           count(DISTINCT ordinal)::int AS items,count(*)::int AS scores
            ${aggregates}
-    FROM evaluation_run_score WHERE run_id=$1
-    GROUP BY 1,2,3,4 ORDER BY 1,2,3,4`;
+    FROM evaluation_run_score s WHERE run_id=$1
+    GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`;
 }
 
-const unambiguousScoreGroup = `count(*)=count(DISTINCT ordinal)
-  AND count(DISTINCT COALESCE(payload->>'evaluatorAssignmentId',payload->>'evaluatorConfigId',''))=1`;
+const unambiguousScoreGroup = "count(*)=count(DISTINCT ordinal)";
 const scoreGroupSummary = scoreGroupQuery(`,
   CASE WHEN ${unambiguousScoreGroup} AND count(*)=count(*) FILTER (WHERE jsonb_typeof(payload->'value')='number')
     THEN round(avg(CASE WHEN jsonb_typeof(payload->'value')='number' THEN (payload->>'value')::numeric END), 2)::float8
   END AS average,
   CASE WHEN ${unambiguousScoreGroup} AND count(*)=count(*) FILTER (WHERE jsonb_typeof(payload->'value')='boolean')
     THEN count(*) FILTER (WHERE payload->'value'='true'::jsonb)::int
-  END AS "trueCount"`);
+  END AS "trueCount",
+  CASE WHEN count(*)=count(payload->>'dataType') AND count(DISTINCT payload->>'dataType')=1
+    THEN min(payload->>'dataType')
+  END AS "dataType"`);
 export const terminalRuns = [
   "completed",
   "partial",
@@ -626,7 +632,7 @@ export async function evaluationRunDetail(
       [run.snapshot_id, run.id, run.actor_id, run.report_job_id],
     ),
     run.score_mode === "langfuse"
-      ? db.query<ScoreGroup & { items: number; scores: number; average: number | null; trueCount: number | null }>(
+      ? db.query<ScoreGroup & { items: number; scores: number; average: number | null; trueCount: number | null; dataType: string | null }>(
           scoreGroupSummary + " LIMIT $2",
           [run.id, visibleScoreGroupLimit + 1],
         )
@@ -636,6 +642,8 @@ export async function evaluationRunDetail(
   const meta = info.rows[0];
   const success = totals.items.succeeded ?? 0;
   const terminal = terminalRuns.includes(run.status);
+  const projectUrl = meta.endpoint + "/project/" + encodeURIComponent(meta.remote_project_id);
+  const externalChecks = run.score_checklist?.version === externalChecklistVersion ? run.score_checklist.checks : [];
   return {
     id: run.id,
     name: run.name,
@@ -700,7 +708,18 @@ export async function evaluationRunDetail(
       },
       checklistSummary: summarizeChecklist(run.item_count, [...checklistResults.values()]),
     }),
-    scoreGroups: scoreGroups.rows.slice(0, visibleScoreGroupLimit),
+    scoreGroups: scoreGroups.rows.slice(0, visibleScoreGroupLimit).map(group => {
+      const criterion = group.source === "EVAL" && externalChecks.find(check =>
+        check.configId === group.evaluatorIdentity && (!check.evaluatorVersion || check.evaluatorVersion === group.evaluatorVersion));
+      const legacyId = group.evaluatorIdentity && !group.evaluatorIdentity.startsWith(evaluatorAssignmentPrefix) ? group.evaluatorIdentity : null;
+      return {
+        ...group,
+        ...(criterion && criterion.rule !== "received" && { criterion: checklistLabels([criterion])[0] }),
+        ...(group.source === "EVAL" && {
+          evaluatorUrl: projectUrl + "/evals" + (legacyId ? "/" + encodeURIComponent(legacyId) : ""),
+        }),
+      };
+    }),
     moreScoreGroups: scoreGroups.rows.length > visibleScoreGroupLimit,
     scoreAutoReadUntil: scoreAutoReadUntil(run),
     reporting: !terminal
@@ -715,15 +734,32 @@ export async function evaluationRunDetail(
     ...(meta.dataset_id &&
       meta.remote_run_id && {
         langfuseUrl:
-          meta.endpoint +
-          "/project/" +
-          encodeURIComponent(meta.remote_project_id) +
-          "/datasets/" +
+          projectUrl + "/datasets/" +
           encodeURIComponent(meta.dataset_id) +
           "/runs/" +
           encodeURIComponent(meta.remote_run_id),
       }),
   };
+}
+
+export async function evaluationScoreItems(
+  db: Database, projectId: string, runId: string, group: ScoreGroup, offset: number, limit: number,
+) {
+  await getRun(db, projectId, runId);
+  const { rows } = await db.query<{
+    ordinal: number; count: number; value: ItemScoreResult["value"]; total: number;
+  }>(
+    `SELECT s.ordinal,count(*)::int AS count,
+       CASE WHEN count(*)=1 THEN min((s.payload->'value')::text)::jsonb END AS value,
+       count(*) OVER ()::int AS total
+     FROM evaluation_run_score s WHERE s.run_id=$1 AND s.payload->>'name'=$2 AND s.payload->>'source'=$3
+       AND s.payload->>'configId' IS NOT DISTINCT FROM $4
+       AND s.payload->>'evaluatorVersion' IS NOT DISTINCT FROM $5
+       AND ${scoreIdentity} IS NOT DISTINCT FROM $6
+     GROUP BY s.ordinal ORDER BY s.ordinal OFFSET $7 LIMIT $8`,
+    [runId, group.name, group.source, group.configId, group.evaluatorVersion, group.evaluatorIdentity, offset, limit],
+  );
+  return { total: rows[0]?.total ?? 0, items: rows.map(({ total, ...item }) => item) };
 }
 
 export async function evaluationRunItems(
@@ -775,16 +811,17 @@ export async function evaluationRunItems(
        FROM evaluation_run_score s WHERE s.run_id=i.run_id AND s.ordinal=i.ordinal
      ) scores
      CROSS JOIN LATERAL (
-       SELECT COALESCE(jsonb_agg(to_jsonb(result) ORDER BY name,source,"configId","evaluatorVersion"),'[]') AS score_results
+       SELECT COALESCE(jsonb_agg(to_jsonb(result) ORDER BY name,source,"configId","evaluatorVersion","evaluatorIdentity"),'[]') AS score_results
        FROM (
-         SELECT g.name,g.source,g."configId",g."evaluatorVersion",count(*)::int AS count,
+         SELECT g.name,g.source,g."configId",g."evaluatorVersion",g."evaluatorIdentity",count(*)::int AS count,
                 CASE WHEN count(*)=1 THEN min((s.payload->'value')::text)::jsonb END AS value
          FROM evaluation_run_score s JOIN visible_scores g ON
            g.name=s.payload->>'name' AND g.source=s.payload->>'source'
            AND g."configId" IS NOT DISTINCT FROM s.payload->>'configId'
            AND g."evaluatorVersion" IS NOT DISTINCT FROM s.payload->>'evaluatorVersion'
+           AND g."evaluatorIdentity" IS NOT DISTINCT FROM ${scoreIdentity}
          WHERE s.run_id=i.run_id AND s.ordinal=i.ordinal
-         GROUP BY 1,2,3,4
+         GROUP BY 1,2,3,4,5
        ) result
      ) results
      WHERE i.run_id=$1 AND ($6::integer[] IS NULL OR i.ordinal=ANY($6)) ORDER BY i.ordinal OFFSET $2 LIMIT $3`,

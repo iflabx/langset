@@ -1,5 +1,6 @@
 import { useRefreshOnChange } from "@/hooks/use-refresh-on-change";
 import { EvaluationProcess } from "@/components/evaluation-process";
+import { EvaluationScoreDetails, displayScore, scoreGroupKey, scoreGroupLabel, scoreSources, scoreSummaryText, type Score, type ScoreGroup, type ScoreGroupSummary } from "@/components/evaluation-score-details";
 import { ResultText, ResultMetadata, readableQuestion } from "@/components/evaluation-result-content";
 import { RawRecordValue, RecordDisclosure } from "@/components/record-content";
 import { ReadingRecords, RecordDetailSheet, RecordModeControl, useRecordDetail, type RecordMode } from "@/components/record-reader";
@@ -25,7 +26,7 @@ import { Card } from "@/components/ui/card";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import { canRetainReadResult, getSoloVersionRecord, request, type VersionRecord } from "@/services/workspace";
 import { evaluationRunSearch } from "@/lib/evaluation-navigation";
-import { ArrowLeft, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -50,7 +51,6 @@ const pageSize = 20;
 const completedBadgeClassName = "border-chart-2/30 bg-chart-2/10 text-chart-2";
 const scoreCheckDelays = [0, 8_000, 16_000, 32_000, 60_000];
 const scoreCheckInterval = 60_000;
-const scoreFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 const retryableScoreErrors = new Set([
   "evaluation_scores_rate_limited",
   "evaluation_scores_timeout",
@@ -116,7 +116,7 @@ type Detail = {
   scoringCoverage: { scored: number; eligible: number };
   checklist?: { title: string; version: string; collectionOnly?: boolean; checks?: ScoreCriterion[] };
   checklistSummary?: ChecklistSummary;
-  scoreGroups: (ScoreGroup & { items: number; scores: number; average: number | null; trueCount: number | null })[];
+  scoreGroups: ScoreGroupSummary[];
   scoreAutoReadUntil: string | null;
   moreScoreGroups: boolean;
   author: string;
@@ -144,15 +144,6 @@ type Item = {
   linkStatus: string;
   traceStatus: string;
   checklist?: ChecklistResult;
-};
-type Score = {
-  id: string;
-  name: string;
-  value: string | boolean | number;
-  source: "API" | "EVAL" | "ANNOTATION";
-  comment: string | null;
-  configId: string | null;
-  evaluatorVersion: string | null;
 };
 type Answer = {
   draftEvidence?: DraftEvidence | null;
@@ -183,25 +174,6 @@ type DraftEvidence = {
   receipt: { draftId: string; previewId: string; revision: number; added: number; skipped: number; at: string | null; records: Ordinals } | null;
   draft: { id: string; fromRevision: number; toRevision: number | null; expected: Ordinals; controlId: string };
 };
-type ScoreGroup = Pick<Score, "name" | "source" | "configId" | "evaluatorVersion">;
-const scoreSources = { API: "API", EVAL: "评估器", ANNOTATION: "人工" };
-
-function scoreGroupKey(group: ScoreGroup) {
-  return JSON.stringify([group.name, group.source, group.configId, group.evaluatorVersion]);
-}
-
-function scoreGroupLabel(group: ScoreGroup, groups: ScoreGroup[]) {
-  const sameName = groups.some((other) => other.name === group.name && scoreGroupKey(other) !== scoreGroupKey(group));
-  if (!sameName)
-    return group.source === "EVAL" ? group.name : group.name + " · " + scoreSources[group.source];
-  return [
-    group.name,
-    scoreSources[group.source],
-    group.evaluatorVersion && "版本 " + group.evaluatorVersion,
-    group.configId && "配置 " + group.configId,
-  ].filter(Boolean).join(" · ");
-}
-
 function ExternalScoreStatus({ result, status }: { result: ChecklistResult; status: string }) {
   if (status === "pending" || status === "sending") return <>作答完成后核对评分</>;
   const failures = result.checks.filter(check => check.state === "failed");
@@ -212,10 +184,6 @@ function ExternalScoreStatus({ result, status }: { result: ChecklistResult; stat
     {result.reason && <span className="block">{checklistReasons[result.reason]}</span>}
     {issues.map(check => <span key={check.id} className="block">{check.label} · {checklistIssues[check.issue!]}</span>)}
     {missing.length > 0 && <span className="block">尚缺 {missing.join("、")}</span>}</>;
-}
-
-function displayScore(value: Score["value"]) {
-  return typeof value === "boolean" ? (value ? "是" : "否") : String(value);
 }
 
 function scoresOutstanding(run: Detail) {
@@ -235,6 +203,8 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const [sourceOpen, setSourceOpen] = useState(false);
   const [mode, setMode] = useState<RecordMode>("list");
   const previewTrigger = useRef<HTMLElement>(null);
+  const scoreTrigger = useRef<HTMLButtonElement>(null);
+  const [scoreSelection, setScoreSelection] = useState<ScoreGroupSummary>();
   const [runDialog, setRunDialog] = useState<"rerun" | "unsent">();
   const [sending, setSending] = useState(false);
   const returnSearch = Route.useSearch();
@@ -373,6 +343,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const running = active(run.status);
   const succeeded = run.counts["succeeded"] ?? 0;
   const scoreGroups = run.scoreGroups ?? [];
+  const selectedScore = scoreSelection && (scoreGroups.find(group => scoreGroupKey(group) === scoreGroupKey(scoreSelection)) ?? scoreSelection);
   const multipleScores = scoreGroups.length > 1;
   const item = rowNavigation.row;
   const externalScores = run.checklist?.version === "external-scores-v1";
@@ -586,18 +557,20 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           <section aria-label="评分汇总" className="w-full border-t pt-3 text-sm">
             {scoreGroups.length ? (
               <ul className="max-h-48 divide-y overflow-y-auto">
-                {scoreGroups.map((group) => (
-                  <li key={scoreGroupKey(group)} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-1.5">
-                    <span className="min-w-0 break-words font-medium">{scoreGroupLabel(group, scoreGroups)}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">
-                      {group.average != null ? "平均分 " + scoreFormat.format(group.average)
-                        : group.trueCount != null ? "是 " + group.trueCount + "/" + group.items
-                        : "已评分 " + group.items + "/" + run.scoringCoverage.eligible + " 题"}
-                      {(group.average != null || group.trueCount != null) && group.items < run.scoringCoverage.eligible &&
-                        " · 已评 " + group.items + "/" + run.scoringCoverage.eligible + " 题"}
-                    </span>
-                  </li>
-                ))}
+                {scoreGroups.map(group => {
+                  const label = scoreGroupLabel(group, scoreGroups);
+                  const summary = scoreSummaryText(group, run.scoringCoverage.eligible);
+                  return <li key={scoreGroupKey(group)}>
+                    <button type="button" aria-haspopup="dialog" aria-label={`查看 ${label} 详情，${summary}`}
+                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-sm px-1 py-2 text-left hover:bg-accent/50 focus-visible:outline focus-visible:-outline-offset-2"
+                      onClick={event => { scoreTrigger.current = event.currentTarget; setScoreSelection(group); }}>
+                      <span className="min-w-0 break-words font-medium">{label}</span>
+                      <span className="ml-auto flex items-center gap-2 tabular-nums text-muted-foreground">
+                        {summary}<ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+                      </span>
+                    </button>
+                  </li>;
+                })}
               </ul>
             ) : (
               <p className="text-muted-foreground">尚未收到评分</p>
@@ -760,6 +733,10 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           )}
         </div>
       </details>
+      {selectedScore && <EvaluationScoreDetails key={scoreGroupKey(selectedScore)} group={selectedScore}
+        label={scoreGroupLabel(selectedScore, scoreGroups)} path={path} eligible={run.scoringCoverage.eligible}
+        scoreCheckedAt={run.scoreCheckedAt} canExport={canExport} onClose={() => setScoreSelection(undefined)}
+        onRestoreFocus={() => scoreTrigger.current?.focus()} />}
       <RecordDetailSheet open={sourceOpen} onClose={() => setSourceOpen(false)} title="评测来源"
         description={run.source.name + " · " + run.source.label}
         onRestoreFocus={() => previewTrigger.current?.focus()}
@@ -990,7 +967,7 @@ function ItemPreview({
 }) {
   const historicalDraft = run.checklist?.version === "draft-selection-evidence-v1";
   const externalScores = run.checklist?.version === "external-scores-v1";
-  const groups = new Map(scoreGroups.map((group) => [scoreGroupKey(group), { group, scores: [] as Score[] }]));
+  const groups = new Map(scoreGroups.map((group) => [scoreGroupKey(group), { group: group as ScoreGroup | Score, scores: [] as Score[] }]));
   for (const score of answer?.scores ?? []) {
     const key = scoreGroupKey(score);
     const entry = groups.get(key);

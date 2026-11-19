@@ -1646,12 +1646,14 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
   expect(runLinks).toHaveLength(2);
   const originalWrites = [linkAttempts, traceAttempts];
   const firstReconcileRead = scoreReads.length;
-  function addScore(index: number, id: string, value: number, name = "合成评分") {
+  function addScore(index: number, id: string, value: number, name = "合成评分", evaluatorId?: string) {
     const link = runLinks[index];
     remoteScores.push({
       id, value, traceId: link.traceId, observationId: link.observationId,
       datasetRunId: link.datasetRunId, name,
       dataType: "NUMERIC", source: "EVAL", timestamp: stamp,
+      comment: "合成评分理由 " + id,
+      ...(evaluatorId && { metadata: { job_configuration_id: evaluatorId } }),
     });
   }
   addScore(0, "reconcile-zero", 0);
@@ -1698,6 +1700,15 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
       await page.getByText("平均分 0 · 已评 1/2 题", { exact: true }).waitFor();
       expect(await page.getByRole("button", { name: "读取最新评分" }).count()).toBe(0);
       await page.getByRole("cell", { name: "0", exact: true }).waitFor();
+      const scoreSummary = page.getByRole("button", { name: /查看 合成评分 详情/ });
+      await scoreSummary.click();
+      const scoreDetails = page.getByRole("dialog", { name: "合成评分" });
+      await scoreDetails.getByRole("button", { name: /第 1 题，得分 0/ }).click();
+      await scoreDetails.getByText("合成评分理由 reconcile-zero", { exact: true }).waitFor();
+      expect(await scoreDetails.getByRole("link", { name: "在 Langfuse 中查看配置" }).getAttribute("href"))
+        .toBe(endpoint + "/project/" + remoteProjectId + "/evals");
+      await page.keyboard.press("Escape");
+      await expect.poll(() => scoreSummary.evaluate(element => element === document.activeElement)).toBe(true);
     } else {
       await post(url + "/scores/reconcile", {}, headers, 202);
     }
@@ -1754,8 +1765,8 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     await expect.poll(() => runRead(url), { timeout: 10000 }).toMatchObject({
       reported: 2, repairActive: false, scoringCoverage: { scored: 2, eligible: 2 },
       scoreGroups: expect.arrayContaining([
-        { name: "内容完整性", source: "EVAL", configId: null, evaluatorVersion: null, items: 1, scores: 1, average: 0.8, trueCount: null },
-        { name: "合成评分", source: "EVAL", configId: null, evaluatorVersion: null, items: 2, scores: 3, average: null, trueCount: null },
+        expect.objectContaining({ name: "内容完整性", source: "EVAL", configId: null, evaluatorVersion: null, items: 1, scores: 1, average: 0.8, trueCount: null }),
+        expect.objectContaining({ name: "合成评分", source: "EVAL", configId: null, evaluatorVersion: null, items: 2, scores: 3, average: null, trueCount: null }),
       ]),
     });
     expect((await runRead(url + "/items", viewer)).items).toMatchObject([
@@ -1798,6 +1809,26 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
   expect(scoreReads).toHaveLength(readsAtExpiry + 1);
   expect([linkAttempts, traceAttempts]).toEqual(originalWrites);
   expect(targetPosts).toHaveLength(before + 2);
+
+  addScore(0, "duplicate-name-first", 0, "同名评分", "evaluator-first");
+  addScore(1, "duplicate-name-second", 1, "同名评分", "evaluator-second");
+  await post(url + "/scores/refresh", {}, headers, 200);
+  expect(await runRead(url, viewer)).toMatchObject({ scoreGroups: expect.arrayContaining([
+    expect.objectContaining({ name: "同名评分", evaluatorIdentity: "evaluator-first", items: 1, average: 0,
+      evaluatorUrl: endpoint + "/project/" + remoteProjectId + "/evals/evaluator-first" }),
+    expect.objectContaining({ name: "同名评分", evaluatorIdentity: "evaluator-second", items: 1, average: 1 }),
+  ]) });
+  const duplicateScores = url + "/score-items?source=EVAL&name=" + encodeURIComponent("合成评分");
+  expect(await runRead(duplicateScores + "&limit=1&offset=1", viewer))
+    .toEqual({ total: 2, items: [{ ordinal: 2, count: 2, value: null }] });
+  const scoreItems = url + "/score-items?source=EVAL&name=" + encodeURIComponent("同名评分");
+  expect(await runRead(scoreItems + "&evaluatorIdentity=evaluator-first", viewer))
+    .toEqual({ total: 1, items: [{ ordinal: 1, count: 1, value: 0 }] });
+  expect(await runRead(scoreItems + "&evaluatorIdentity=evaluator-second", viewer))
+    .toEqual({ total: 1, items: [{ ordinal: 2, count: 1, value: 1 }] });
+  expect(await runRead(url + "/items/1", viewer, 404)).toMatchObject({
+    error: { code: "evaluation_run_not_found" },
+  });
 }, 60_000);
 
 it("EVAL-06 reads late typed scores from a verified root, preserves duplicate identities, and exports a scoped safe CSV", async () => {

@@ -4,7 +4,7 @@ import type { Database } from "../db/pool.js";
 import { availableVersion } from "./snapshot-source.js";
 import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
 
-const evaluatorAssignmentPrefix = "rule-evaluator:";
+export const evaluatorAssignmentPrefix = "rule-evaluator:";
 export const evaluatorAssignmentKey = (ruleId: string, evaluatorId: string) =>
   evaluatorAssignmentPrefix + sha256(JSON.stringify([ruleId, evaluatorId]));
 

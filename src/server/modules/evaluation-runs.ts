@@ -16,6 +16,7 @@ import {
   evaluationRunAnswer,
   evaluationRunDetail,
   evaluationRunItems,
+  evaluationScoreItems,
   evaluationRunOptions,
   queueEvaluationRepair,
   stopEvaluationRun,
@@ -36,6 +37,13 @@ const page = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   preview: z.enum(["true", "source"]).optional(),
   scoring: z.enum(scoreFilters).optional(),
+});
+const scoreItemPage = page.pick({ offset: true, limit: true }).extend({
+  name: z.string().max(256),
+  source: z.enum(["EVAL", "API", "ANNOTATION"]),
+  configId: z.string().max(200).optional(),
+  evaluatorVersion: z.string().max(200).optional(),
+  evaluatorIdentity: z.string().max(200).optional(),
 });
 const listQuery = z.strictObject({
   projectId: z.string().min(1).max(200).optional(),
@@ -212,6 +220,19 @@ export function registerEvaluationRuns({
     allowed(request, reply, (actorId) =>
       evaluationRunDetail(db, request.params.projectId, request.params.runId, actorId),
     ),
+  );
+  app.get<{ Params: Params; Querystring: unknown }>(
+    detail + "/score-items",
+    guarded,
+    (request, reply) => allowed(request, reply, () => {
+      const input = scoreItemPage.safeParse(request.query);
+      if (!input.success) throw new EvaluationProfileError(422, "evaluation_page_invalid");
+      const { offset, limit, name, source, configId, evaluatorVersion, evaluatorIdentity } = input.data;
+      return evaluationScoreItems(db, request.params.projectId, request.params.runId, {
+        name, source, configId: configId ?? null, evaluatorVersion: evaluatorVersion ?? null,
+        evaluatorIdentity: evaluatorIdentity ?? null,
+      }, offset, limit);
+    }),
   );
   app.get<{ Params: Params; Querystring: unknown }>(
     detail + "/items",
