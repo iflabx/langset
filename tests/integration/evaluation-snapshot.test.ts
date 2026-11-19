@@ -1695,7 +1695,8 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
       })).status()).toBe(200);
       page.setDefaultTimeout(15_000);
       await page.goto("/projects/" + projectId + "/evaluations/" + runId);
-      await page.getByText("已收到 1 条", { exact: true }).waitFor();
+      await page.getByText("平均分 0 · 已评 1/2 题", { exact: true }).waitFor();
+      expect(await page.getByRole("button", { name: "读取最新评分" }).count()).toBe(0);
       await page.getByRole("cell", { name: "0", exact: true }).waitFor();
     } else {
       await post(url + "/scores/reconcile", {}, headers, 202);
@@ -1713,19 +1714,19 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     addScore(1, "reconcile-two", 2);
     beforeScoreReads = scoreReads.length;
     if (page) {
-      await page.getByText("已收到 2 条", { exact: true }).waitFor();
-      await page.getByText("评分完整性尚未确认", { exact: true }).waitFor();
+      await page.getByText("已评分 2/2 题", { exact: true }).waitFor();
+      await page.getByText("尚未指定每题需要哪些评分，无法核对是否收齐", { exact: true }).waitFor();
       addScore(0, "late-second-evaluator", 0.8, "内容完整性");
       await page.getByRole("columnheader", { name: "内容完整性", exact: true }).waitFor({ timeout: 25_000 });
       await page.getByRole("cell", { name: "0.8", exact: true }).waitFor();
-      await page.getByText("已收到 1 条", { exact: true }).waitFor();
-      await page.getByRole("cell", { name: "暂无", exact: true }).waitFor();
-      await page.getByRole("cell", { name: "2 项结果", exact: true }).waitFor();
+      await page.getByText("平均分 0.8 · 已评 1/2 题", { exact: true }).waitFor();
+      await page.getByRole("cell", { name: "尚未收到评分", exact: true }).waitFor();
+      await page.getByRole("cell", { name: "2 条评分记录", exact: true }).waitFor();
       await page.setViewportSize({ width: 390, height: 700 });
       const results = page.getByRole("region", { name: "评测结果表" });
       expect(await results.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.getByRole("button", { name: "查看第 1 条结果" }).click();
+      await page.getByRole("button", { name: "查看第 1 题结果" }).click();
       const panel = page.getByRole("dialog");
       await panel.getByRole("heading", { name: /实际回答|实际对话/u }).waitFor();
       await panel.getByRole("heading", { name: "期望输出", exact: true }).waitFor();
@@ -1734,7 +1735,7 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
       expect(await panel.locator("summary").filter({ hasText: "附加信息（Metadata）" }).evaluate(el => el.parentElement?.hasAttribute("open"))).toBe(true);
       await panel.locator(".overflow-y-auto").evaluate(el => { el.scrollTop = el.scrollHeight; });
       await panel.getByRole("button", { name: "下一条" }).click();
-      await panel.getByRole("heading", { name: "第 2 条结果" }).waitFor();
+      await panel.getByRole("heading", { name: "第 2 题结果" }).waitFor();
       await expect.poll(() => panel.locator(".overflow-y-auto").evaluate(el => el.scrollTop)).toBe(0);
       expect(await panel.locator("details[open]").count()).toBe(0);
       await expect.poll(() => panel.getByRole("button", { name: "下一条" }).isDisabled()).toBe(true);
@@ -1753,8 +1754,8 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     await expect.poll(() => runRead(url), { timeout: 10000 }).toMatchObject({
       reported: 2, repairActive: false, scoringCoverage: { scored: 2, eligible: 2 },
       scoreGroups: expect.arrayContaining([
-        { name: "内容完整性", source: "EVAL", configId: null, evaluatorVersion: null, items: 1, scores: 1 },
-        { name: "合成评分", source: "EVAL", configId: null, evaluatorVersion: null, items: 2, scores: 3 },
+        { name: "内容完整性", source: "EVAL", configId: null, evaluatorVersion: null, items: 1, scores: 1, average: 0.8, trueCount: null },
+        { name: "合成评分", source: "EVAL", configId: null, evaluatorVersion: null, items: 2, scores: 3, average: null, trueCount: null },
       ]),
     });
     expect((await runRead(url + "/items", viewer)).items).toMatchObject([
@@ -1768,13 +1769,19 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     ]);
     expect(await runRead(url + "/items/1")).toMatchObject({previousOrdinal:null,nextOrdinal:2,position:1,reference:"score-only-canary",metadata:[{key:"topic",value:"合成"},{key:"context",value:'["earlier user question"]'}]});
     expect(await runRead(url + "/items/2")).toMatchObject({previousOrdinal:1,nextOrdinal:null,position:2});
-
+    if (page) {
+      await db.query("UPDATE evaluation_run SET ended_at=now()-interval '11 minutes',score_checked_at=now()-interval '2 minutes' WHERE id=$1", [runId]);
+      addScore(1, "late-coverage", 0.2, "内容完整性");
+      await page.reload();
+      await page.getByText("平均分 0.5", { exact: true }).waitFor();
+    }
   } finally {
     await browser?.close();
   }
   expect(scoreReads.slice(beforeScoreReads)).toEqual([
     { page: 1, observations: runLinks.map(link => link.observationId) },
     { page: 1, observations: runLinks.map(link => link.observationId) },
+    ...(browser ? [{ page: 1, observations: runLinks.map(link => link.observationId) }] : []),
   ]);
   const cursor = await db.query(
     "SELECT score_read_offset,score_read_page FROM evaluation_run WHERE id=$1",
@@ -1983,12 +1990,16 @@ it("EVAL-06 reads late typed scores from a verified root, preserves duplicate id
         source: "ANNOTATION",
         items: 1,
         scores: 1,
+        average: null,
+        trueCount: null,
       }),
       expect.objectContaining({
         name: "遵循要求",
         source: "EVAL",
         items: 1,
         scores: 1,
+        average: null,
+        trueCount: 1,
       }),
     ]),
   });

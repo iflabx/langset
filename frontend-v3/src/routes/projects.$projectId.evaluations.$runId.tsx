@@ -49,6 +49,8 @@ type ScoreFilter = "complete" | "waiting" | "passed" | "failed" | "insufficient"
 const pageSize = 20;
 const completedBadgeClassName = "border-chart-2/30 bg-chart-2/10 text-chart-2";
 const scoreCheckDelays = [0, 8_000, 16_000, 32_000, 60_000];
+const scoreCheckInterval = 60_000;
+const scoreFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 const retryableScoreErrors = new Set([
   "evaluation_scores_rate_limited",
   "evaluation_scores_timeout",
@@ -113,7 +115,7 @@ type Detail = {
   scoringCoverage: { scored: number; eligible: number };
   checklist?: { title: string; version: string; collectionOnly?: boolean; checks?: ScoreCriterion[] };
   checklistSummary?: ChecklistSummary;
-  scoreGroups: (ScoreGroup & { items: number; scores: number })[];
+  scoreGroups: (ScoreGroup & { items: number; scores: number; average: number | null; trueCount: number | null })[];
   scoreAutoReadUntil: string | null;
   moreScoreGroups: boolean;
   author: string;
@@ -215,6 +217,12 @@ function displayScore(value: Score["value"]) {
   return typeof value === "boolean" ? (value ? "是" : "否") : String(value);
 }
 
+function scoresOutstanding(run: Detail) {
+  return run.scoringCoverage.scored < run.scoringCoverage.eligible ||
+    (run.checklistSummary?.awaitingScores ?? 0) > 0 ||
+    retryableScoreErrors.has(run.scoreError ?? "");
+}
+
 function RunPage() {
   const { projectId, runId } = Route.useParams();
   return <RunDetail key={runId} projectId={projectId} runId={runId} />;
@@ -245,6 +253,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   }
   const [action, setAction] = useState("");
   const [scoreChecks, setScoreChecks] = useState(0);
+  const [visible, setVisible] = useState(() => !document.hidden);
   const [error, setError] = useState("");
   const access = useProjectAccess(projectId);
   const [processView, setProcessView] = useState(false);
@@ -255,8 +264,12 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
     queryKey: ["evaluation-run", path],
     queryFn: () => request<Detail>(path),
     retry: false,
-    refetchInterval: (query) =>
-      active(query.state.data?.status) || query.state.data?.repairActive ? 1500 : false,
+    refetchInterval: ({ state: { data } }) => {
+      if (active(data?.status) || data?.repairActive) return 1500;
+      if (data?.scoreMode === "langfuse" &&
+          (scoresOutstanding(data) || Date.parse(data.scoreAutoReadUntil ?? "") > Date.now())) return 15_000;
+      return false;
+    },
   });
   const run = (canRetainReadResult(detail.error) ? detail.data : undefined);
   const canExport = access.canRead && access.data?.capabilities.export === true;
@@ -291,26 +304,36 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const { refetch: refetchDetail } = detail;
   const needsScoreCheck = Boolean(
     run && !active(run.status) && run.scoreMode === "langfuse" &&
-    (!run.scoreError || retryableScoreErrors.has(run.scoreError)) &&
-    run.scoringCoverage.eligible > 0 && run.scoreAutoReadUntil &&
-    Date.parse(run.scoreAutoReadUntil) > Date.now(),
+    (!run.scoreError || retryableScoreErrors.has(run.scoreError)) && run.scoringCoverage.eligible > 0,
   );
+  const keepChecking = Boolean(run && scoresOutstanding(run));
+  const autoReadUntil = Date.parse(run?.scoreAutoReadUntil ?? "");
+  const lastScoreCheck = Date.parse(run?.scoreCheckedAt ?? "");
   useEffect(() => {
-    if (!access.canWrite || !needsScoreCheck || run?.repairActive || action ||
-        scoreChecks >= scoreCheckDelays.length) return;
+    const update = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  useEffect(() => {
+    if (!access.canWrite || !visible || !needsScoreCheck || run?.repairActive || action) return;
+    const quickCheck = autoReadUntil > Date.now() && scoreChecks < scoreCheckDelays.length;
+    if (!quickCheck && scoreChecks > 0 && !keepChecking) return;
+    const delay = quickCheck ? scoreCheckDelays[scoreChecks]
+      : Math.max(scoreChecks > 0 ? scoreCheckInterval : 0, (lastScoreCheck || 0) + scoreCheckInterval - Date.now());
     const timer = window.setTimeout(() => {
-      if (!run?.scoreAutoReadUntil || Date.parse(run.scoreAutoReadUntil) <= Date.now()) return;
-      setAction("scores/reconcile");
+      if (document.hidden) return;
+      const kind = autoReadUntil > Date.now() ? "scores/reconcile" : "scores/refresh";
+      setAction(kind);
       setScoreChecks((count) => count + 1);
-      void request(path + "/scores/reconcile", { method: "POST" })
+      void request(path + "/" + kind, { method: "POST" })
         .then(() => refetchDetail())
         .catch(() => undefined)
         .finally(() => setAction(""));
-    }, scoreCheckDelays[scoreChecks]);
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [access.canWrite, action, needsScoreCheck, path, refetchDetail, run?.repairActive, run?.scoreAutoReadUntil, scoreChecks]);
+  }, [access.canWrite, action, autoReadUntil, keepChecking, lastScoreCheck, needsScoreCheck, path, refetchDetail, run?.repairActive, scoreChecks, visible]);
 
-  async function submit(kind: "stop" | "repair" | "scores/refresh") {
+  async function submit(kind: "stop" | "repair") {
     setAction(kind);
     setError("");
     try {
@@ -480,22 +503,6 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
               ? evaluationScoringLabels[run.scoring] ?? "评分状态待核对"
               : run.checklist ? (externalScores ? "Langfuse 评分" : "已冻结评分清单") : "尚未指定每题需要哪些评分，无法核对是否收齐"}
           </span>
-          {access.canWrite &&
-            !active(run.status) &&
-            run.scoreMode === "langfuse" &&
-            run.scoringCoverage.eligible > 0 && (
-              <>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={Boolean(action) || run.repairActive}
-                onClick={() => void submit("scores/refresh")}
-              >
-                {action.startsWith("scores/") ? "正在读取评分…" : "读取最新评分"}
-              </Button>
-              <span className="text-xs">获取 Langfuse 已返回的分数，无需重新作答。</span>
-              </>
-            )}
           {!running && run.reporting !== "complete" && (
             <span>Langfuse {reportLabels[run.reporting] ?? "待核对"}</span>
           )}
@@ -532,14 +539,13 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           </p>
         )}
         {externalScores && run.checklistSummary && <section aria-label="评分进度" className="w-full space-y-2 border-t pt-3 text-sm">
-          <p>每题需要 {run.checklist?.checks?.length} 项评分{run.checklist?.collectionOnly && " · 本次仅记录分数，未设置通过标准。"}</p>
           <div className="flex flex-wrap items-center gap-2">
             <span>收分情况</span>
             {scoreCount("complete", run.checklistSummary.complete, "评分已收齐")}
             {scoreCount("waiting", run.checklistSummary.awaitingScores, "仍缺评分")}
           </div>
           {!run.checklist?.collectionOnly && <>
-            {run.checklist?.checks?.map((check, index) => <p key={index} className="text-muted-foreground">{check.label} · {scoreCriterionText(check)}</p>)}
+            {run.checklist?.checks?.filter(check => check.rule !== "received").map((check, index) => <p key={index} className="text-muted-foreground">{check.label} · {scoreCriterionText(check)}</p>)}
             <div className="flex flex-wrap items-center gap-2">
               <span>通过情况</span>
               {scoreCount("passed", run.checklistSummary.passed, "通过")}
@@ -573,13 +579,19 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           </Button>
         )}
         {run.scoreMode === "langfuse" && (running || run.scoringCoverage.eligible > 0) && (
-          <section aria-label="各项评分进度" className="w-full border-t pt-3 text-sm">
+          <section aria-label="评分汇总" className="w-full border-t pt-3 text-sm">
             {scoreGroups.length ? (
               <ul className="max-h-48 divide-y overflow-y-auto">
                 {scoreGroups.map((group) => (
                   <li key={scoreGroupKey(group)} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-1.5">
                     <span className="min-w-0 break-words font-medium">{scoreGroupLabel(group, scoreGroups)}</span>
-                    <span className="shrink-0 text-muted-foreground">{group.items} 题有评分</span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                      {group.average != null ? "平均分 " + scoreFormat.format(group.average)
+                        : group.trueCount != null ? "是 " + group.trueCount + "/" + group.items
+                        : "已评分 " + group.items + "/" + run.scoringCoverage.eligible + " 题"}
+                      {(group.average != null || group.trueCount != null) && group.items < run.scoringCoverage.eligible &&
+                        " · 已评 " + group.items + "/" + run.scoringCoverage.eligible + " 题"}
+                    </span>
                   </li>
                 ))}
               </ul>

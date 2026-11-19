@@ -63,11 +63,24 @@ type ScoreGroup = {
   evaluatorVersion: string | null;
 };
 type ItemScoreResult = ScoreGroup & { count: number; value: string | number | boolean | null };
-const scoreGroupQuery = `
-  SELECT payload->>'name' AS name,payload->>'source' AS source,payload->>'configId' AS "configId",
-         payload->>'evaluatorVersion' AS "evaluatorVersion",count(DISTINCT ordinal)::int AS items,count(*)::int AS scores
-  FROM evaluation_run_score WHERE run_id=$1
-  GROUP BY 1,2,3,4 ORDER BY 1,2,3,4`;
+function scoreGroupQuery(aggregates = "") {
+  return `
+    SELECT payload->>'name' AS name,payload->>'source' AS source,payload->>'configId' AS "configId",
+           payload->>'evaluatorVersion' AS "evaluatorVersion",count(DISTINCT ordinal)::int AS items,count(*)::int AS scores
+           ${aggregates}
+    FROM evaluation_run_score WHERE run_id=$1
+    GROUP BY 1,2,3,4 ORDER BY 1,2,3,4`;
+}
+
+const unambiguousScoreGroup = `count(*)=count(DISTINCT ordinal)
+  AND count(DISTINCT COALESCE(payload->>'evaluatorAssignmentId',payload->>'evaluatorConfigId',''))=1`;
+const scoreGroupSummary = scoreGroupQuery(`,
+  CASE WHEN ${unambiguousScoreGroup} AND count(*)=count(*) FILTER (WHERE jsonb_typeof(payload->'value')='number')
+    THEN round(avg(CASE WHEN jsonb_typeof(payload->'value')='number' THEN (payload->>'value')::numeric END), 2)::float8
+  END AS average,
+  CASE WHEN ${unambiguousScoreGroup} AND count(*)=count(*) FILTER (WHERE jsonb_typeof(payload->'value')='boolean')
+    THEN count(*) FILTER (WHERE payload->'value'='true'::jsonb)::int
+  END AS "trueCount"`);
 export const terminalRuns = [
   "completed",
   "partial",
@@ -613,8 +626,8 @@ export async function evaluationRunDetail(
       [run.snapshot_id, run.id, run.actor_id, run.report_job_id],
     ),
     run.score_mode === "langfuse"
-      ? db.query<ScoreGroup & { items: number; scores: number }>(
-          scoreGroupQuery + " LIMIT $2",
+      ? db.query<ScoreGroup & { items: number; scores: number; average: number | null; trueCount: number | null }>(
+          scoreGroupSummary + " LIMIT $2",
           [run.id, visibleScoreGroupLimit + 1],
         )
       : { rows: [] },
@@ -750,7 +763,7 @@ export async function evaluationRunItems(
       executed_turns: number;
     }
   >(
-    `WITH visible_scores AS (${scoreGroupQuery} LIMIT $5)
+    `WITH visible_scores AS (${scoreGroupQuery()} LIMIT $5)
      SELECT i.ordinal,i.status,i.error_code,i.send_started_at,i.answer_ref,i.link_status,i.trace_status,i.usage,
        jsonb_array_length(COALESCE(i.turns,'[]'::jsonb)) AS executed_turns,
        CASE WHEN $4 THEN COALESCE(i.question,cr.input->>'question',cr.input::text,(i.external_item->'input')::text) END AS question_preview,
