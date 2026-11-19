@@ -14,12 +14,12 @@ export const checklistSelection = z.union([
   remoteSelection, z.strictObject({ version: z.literal(draftEvidenceVersion) }),
 ]);
 
-const scope = { key: "evaluation_checklist", applies: "draft-selection", excludes: "none" };
+export const draftSelectionScope = { key: "evaluation_checklist", applies: "draft-selection", excludes: "none" };
 function freezeScoreChecklist(selection: z.infer<typeof remoteSelection>) {
   return {
     version: selection.version,
     title: "草稿选取试点",
-    scope,
+    scope: draftSelectionScope,
     rule: { source: "EVAL", pass: [1, true], fail: [0, false] },
     checks: [
       { id: "answer", label: "回答核对", required: true, ...selection.answer },
@@ -30,7 +30,7 @@ function freezeScoreChecklist(selection: z.infer<typeof remoteSelection>) {
 
 function freezeEvidenceChecklist() {
   return {
-    version: draftEvidenceVersion as typeof draftEvidenceVersion, scope, title: "草稿确认与写入证据",
+    version: draftEvidenceVersion as typeof draftEvidenceVersion, scope: draftSelectionScope, title: "草稿确认与写入证据",
     checks: [
       { id: "process", label: "确认与写入顺序", required: true },
       { id: "result", label: "草稿结果", required: true },

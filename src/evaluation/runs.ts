@@ -35,11 +35,11 @@ import {
   type Snapshot,
 } from "./snapshots.js";
 
-import { readStoredChatCase } from "./chat-case.js";
+import { chatMetadataEntries, isStoredChatInput, readStoredChatCase } from "./chat-case.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import { chatFormat, chatTurnLimit } from "./chat-format.js";
-import { checklistApplicability, checklistSelection, freezeChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
+import { checklistApplicability, checklistSelection, draftSelectionScope, freezeChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
 import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
 
 export const evaluationRunJob = "evaluation_run";
@@ -330,13 +330,25 @@ export async function evaluationRunOptions(
   ]);
   const { rows: [shape] } = await db.query<{
     single: number; multi: number; totalTurns: number; runnableSingle: number;
-    hasChat: boolean; prefix: { turns: number; fixture: boolean; tooLong: boolean }[];
+    hasChat: boolean; hasDraftSelection: boolean;
+    prefix: { turns: number; fixture: boolean; tooLong: boolean }[];
   }>(
     `WITH items AS (
        SELECT vm.ordinal, coalesce(cr.input->>'format'=$2,false) AS chat,
          CASE WHEN cr.input->>'format'=$2 AND jsonb_typeof(cr.input->'messages')='array'
            THEN jsonb_array_length(cr.input->'messages') ELSE 1 END AS turns,
          coalesce(cr.input->>'format'=$2 AND cr.metadata->>'execution_mode'='fixture_required',false) AS fixture,
+         CASE WHEN jsonb_typeof(cr.metadata)='object' AND
+             (NOT (cr.metadata ? 'entries') OR (cr.input->>'format'=$2 AND cr.metadata ? ($5::text)))
+           THEN cr.metadata->>($5::text)=$6
+           ELSE (
+             SELECT entry->>'value'=$6 FROM jsonb_array_elements(CASE
+               WHEN jsonb_typeof(cr.metadata)='array' THEN cr.metadata
+               WHEN jsonb_typeof(cr.metadata->'entries')='array' THEN cr.metadata->'entries'
+               ELSE '[]'::jsonb END) WITH ORDINALITY AS metadata(entry,position)
+             WHERE (CASE WHEN cr.input->>'format'=$2 THEN entry->>'key' ELSE btrim(entry->>'key') END)=$5
+             ORDER BY position LIMIT 1
+           ) END AS draft_selection,
          CASE WHEN cr.input->>'format'=$2 AND jsonb_typeof(cr.input->'messages')='array'
            THEN EXISTS(SELECT 1 FROM jsonb_array_elements(cr.input->'messages') m WHERE length(m->>'content')>$4)
            ELSE coalesce(length(cr.input->>'question')>$4,false) END AS too_long
@@ -345,10 +357,11 @@ export async function evaluationRunOptions(
        count(*) FILTER (WHERE turns>1)::int AS multi,
        count(*) FILTER (WHERE turns=1 AND NOT fixture)::int AS "runnableSingle",
        coalesce(bool_or(chat),false) AS "hasChat",
+       coalesce(bool_or(draft_selection),false) AS "hasDraftSelection",
        coalesce(sum(turns) FILTER (WHERE NOT fixture),0)::int AS "totalTurns",
        coalesce(jsonb_agg(jsonb_build_object('turns',turns,'fixture',fixture,'tooLong',too_long) ORDER BY ordinal)
           FILTER (WHERE ordinal<=$3),'[]') AS prefix FROM items`,
-    [scope.versionId, chatFormat, maxEvaluationItems, sessionQuestionLimit],
+    [scope.versionId, chatFormat, maxEvaluationItems, sessionQuestionLimit, draftSelectionScope.key, draftSelectionScope.applies],
   );
   return {
     source,
@@ -509,7 +522,11 @@ export async function admitEvaluationRun(
       try {
         const item = mapVersionEvaluationItem(record, intent.mapping);
         const script = evaluationScript(item, target);
-        if (checklist) applicability.push({ ordinal: record.ordinal, applicable: checklistApplicability(checklist, item.metadata.entries) });
+        if (checklist) {
+          const entries = isStoredChatInput(record.input) && Object.hasOwn(item.metadata, checklist.scope.key)
+            ? chatMetadataEntries(item.metadata) : item.metadata.entries;
+          applicability.push({ ordinal: record.ordinal, applicable: checklistApplicability(checklist, entries) });
+        }
         if (script.skip === "evaluation_chat_format_required") fail("evaluation_chat_format_required", 422);
         if (script.questions)
           runnable += 1;

@@ -52,7 +52,8 @@ type Options = {
   source: { name: string; count: number; evidence: string };
   shape?: {
     single: number; multi: number; totalTurns: number; runnableSingle: number;
-    hasChat: boolean; prefix: { turns: number; fixture: boolean; tooLong: boolean }[];
+    hasChat: boolean; hasDraftSelection?: boolean;
+    prefix: { turns: number; fixture: boolean; tooLong: boolean }[];
   };
   turnsPerItem?: number;
   applications: {
@@ -380,8 +381,10 @@ function RunForm({
       .filter(Boolean)
       .join(" · ")
       .slice(0, 100);
-  const draftEvidenceEnabled = !binding && !unsentOnly && useDraftEvidence;
-  const checklistEnabled = !draftEvidenceEnabled && !binding && readScores && useChecklist;
+  const showPilotOptions = !binding && shape?.hasDraftSelection === true;
+  const showDraftEvidence = showPilotOptions && !unsentOnly;
+  const draftEvidenceEnabled = showDraftEvidence && useDraftEvidence;
+  const checklistEnabled = showPilotOptions && !draftEvidenceEnabled && readScores && useChecklist;
   const scoreId = /^[a-z0-9_.:-]{1,200}$/iu;
   const validChecklist = !checklistEnabled || (
     scoreId.test(answerConfig.trim()) && scoreId.test(processConfig.trim()) &&
@@ -589,7 +592,7 @@ function RunForm({
                 />
               </label>
 
-              {!binding && !unsentOnly && <div className="space-y-1">
+              {showDraftEvidence && <div className="space-y-1">
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox checked={useDraftEvidence} onCheckedChange={(checked) => setUseDraftEvidence(checked === true)} />
                   核对工作草稿的确认与写入证据
@@ -607,7 +610,7 @@ function RunForm({
                 <p className="text-xs text-muted-foreground">
                   仅获取已有分数和理由，不控制 Langfuse 自动评分是否执行。
                 </p>
-                {!binding && readScores && (
+                {showPilotOptions && readScores && (
                   <div className="mt-3 space-y-3 rounded-md border p-3">
                     <label className="flex items-center gap-2">
                       <Checkbox checked={useChecklist} onCheckedChange={(checked) => setUseChecklist(checked === true)} />

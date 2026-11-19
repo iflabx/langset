@@ -4152,3 +4152,41 @@ it("shows missing EV-02 evidence without borrowing another item's answer or acce
   await post(url + "/items/1/draft-evidence", body, viewer, 404);
   expect(await runRead(url + "/items/1")).toHaveProperty("draftEvidence", null);
 });
+
+it("offers draft pilot controls only for published versions with a tagged case", async () => {
+  const ordinary = record("普通问答");
+  ordinary.metadata[0] = { key: "topic", value: "draft-selection" };
+  ordinary.metadata.push({ key: "evaluation_checklist", value: "none" });
+  const ordinaryPath = await publish("普通评测表单", [ordinary]);
+  expect(await runRead(ordinaryPath + "/evaluation-runs")).toMatchObject({
+    shape: { hasDraftSelection: false },
+  });
+
+  const pilot = record("草稿选取专用用例");
+  pilot.metadata.push({ key: "evaluation_checklist", value: "draft-selection" });
+  const pilotPath = await publish("草稿试点评测表单", [ordinary, pilot]);
+  expect(await runRead(pilotPath + "/evaluation-runs")).toMatchObject({
+    shape: { hasDraftSelection: true },
+  });
+
+  const { pending } = await saveChatFile(chatCsv([
+    chatRecord(["标记的聊天用例"], { evaluation_checklist: "draft-selection", entries: [] }),
+  ]));
+  const { collections } = await runRead(projectPath() + "/collections?limit=10&offset=0");
+  const { assets } = await post(projectPath() + "/pending-upload-batches/confirm", {
+    collectionId: collections[0].id, pendingUploadIds: [pending.id], mode: "mapped",
+  }, headers, 201);
+  const draft = await createChatDraft("草稿试点原生聊天用例");
+  await post(draft + "/records", { source: { assetId: assets[0].id, ordinal: 1 } }, headers, 201);
+  const chatPath = await publishChatDraft(draft);
+  expect(await runRead(chatPath + "/evaluation-runs")).toMatchObject({
+    shape: { hasDraftSelection: true },
+  });
+  const { id } = await post(chatPath + "/evaluation-runs", {
+    ...await intent(chatPath, 1), checklist: { version: "draft-selection-evidence-v1" },
+  });
+  await done(id);
+  expect((await runRead(getRun(id) + "/items")).items[0]).toMatchObject({
+    checklist: { applicable: true, reason: "no_draft_evidence" },
+  });
+});
