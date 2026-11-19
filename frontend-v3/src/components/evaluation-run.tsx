@@ -42,7 +42,7 @@ export type ScoreCriterion = { label: string; rule: "received" | "boolean" | "mi
 export function scoreCriterionText(check: ScoreCriterion) {
   if (check.rule === "minimum") return "得分达到 " + check.minimum + " 分算通过";
   if (check.rule === "boolean") return "「是」算作通过";
-  return "收分";
+  return "仅记录分数";
 }
 
 type Preset = {
@@ -132,7 +132,7 @@ export const evaluationExecutionLabels: Record<string, string> = {
   queued: "等待执行",
   running: "执行中",
   stopping: "正在停止",
-  completed: "已完成",
+  completed: "作答完成",
   partial: "部分完成",
   failed: "未完成",
   cancelled: "已取消",
@@ -145,8 +145,8 @@ export const evaluationExecutionLabels: Record<string, string> = {
   not_sent: "未发送",
 };
 export const evaluationScoringLabels: Record<string, string> = {
-  "not-configured": "未读取评分",
-  pending: "待评分",
+  "not-configured": "本次只看回答",
+  pending: "尚未收到评分",
   partial: "部分条目有分数",
   complete: "已收到评分",
   error: "评分读取异常",
@@ -489,7 +489,7 @@ function RunForm({
         )}
         {unsentOnly && (
           <p className="rounded-md border bg-muted/40 p-3 text-sm">
-            仅评测原运行中确认未发送的条目。补测会创建一条关联的新运行，原结果保留。
+            只发送上次确认未发送的题目，沿用上次的评分设置。补测结果将单独保存。
           </p>
         )}
         {frozen && (
@@ -546,7 +546,7 @@ function RunForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {preset && <SelectItem value="original">沿用上次记录</SelectItem>}
+                    {preset && <SelectItem value="original">使用上次的题目</SelectItem>}
                     <SelectItem value="sequential">顺序选取</SelectItem>
                     <SelectItem value="random">{preset ? "重新随机抽样" : "随机抽样"}</SelectItem>
                     <SelectItem value="all">全部记录</SelectItem>
@@ -570,7 +570,7 @@ function RunForm({
               {selection === "random"
                 ? "随机选取不同记录；重试和恢复会沿用本次记录。"
                 : selection === "original"
-                  ? "使用上次评测的固定记录。"
+                  ? "使用上次评测的题目和顺序。"
                   : selection === "all"
                     ? "使用来源中的全部记录。"
                     : "按来源顺序选取前 N 条。"}
@@ -664,12 +664,13 @@ function RunForm({
         </p>
         {!binding && data && !frozen && <section aria-label="本次评分" className="space-y-1 rounded-md border p-3 text-sm">
           <h3 className="font-medium">{unsentOnly ? "沿用原评测设置" : preset ? "本次使用当前版本设置" : "本次评分"}</h3>
+          {preset && !unsentOnly && <p>将重新调用被测应用，评分按当前版本设置。可为本次评测单独选择只看回答。</p>}
           {staleSettings ? <p role="alert">评分连接已更新，请在版本页重新选择评估器。</p>
             : !connection?.readChecked ? <p>请先检查 Langfuse 连接。</p>
-            : !readScores ? <p>本次只看回答。</p>
+            : !readScores ? <p>本次只看回答。LangSet 跳过读取评分，Langfuse 仍按自己的规则运行。</p>
             : summaryChecks?.length ? <ul className="list-disc break-words pl-5">
               {summaryChecks.map((check, index) => <li key={index}>{check.label} · {scoreCriterionText(check)}</li>)}
-            </ul> : <p>将显示 Langfuse 返回的评分，尚未指定每题需要哪些评分。</p>}
+            </ul> : <p>显示 Langfuse 返回的评分，未指定每题必须收到哪几项。</p>}
           {retiredChecklist && <p>原草稿试点已结束，本次补测按普通外部评测运行。</p>}
           {!unsentOnly && "testSetId" in scope && <Link className="text-primary underline-offset-4 hover:underline"
             target="_blank" rel="noopener" to="/projects/$projectId/test-sets/$testSetId"
@@ -692,7 +693,7 @@ function RunForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={(!valid && !frozen) || sending}>
-          {sending ? "正在提交…" : frozen ? "重试提交" : "开始评测 · " + count + "条"}
+          {sending ? "正在提交…" : frozen ? "重试提交" : "开始评测 · " + count + " 题"}
         </Button>
       </DialogFooter>
     </form>

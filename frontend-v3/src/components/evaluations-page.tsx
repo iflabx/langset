@@ -420,14 +420,14 @@ export function EvaluationsPage({
                               : (evaluationExecutionLabels[run.status] ?? "待核对")}
                           </Badge>
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            {evaluationScoringLabels[run.scoring] ?? "待核对"}
-                            {run.scored > 0 && " · " + run.scored + " 条"}
+                            {run.scoring !== "complete" && run.scoring !== "partial" && (evaluationScoringLabels[run.scoring] ?? "待核对")}
+                            {run.scored > 0 && <span className="block">{run.scored} 题已收到至少一项评分</span>}
                           </p>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="block text-xs text-muted-foreground">已结束</span>
+                          <span className="block text-xs text-muted-foreground">执行进度</span>
                           <span className="mono block break-words text-xs">
-                            {run.finished}/{run.count} 条
+                            {run.finished}/{run.count} 题
                           </span>
                         </td>
                         <td className="px-4 py-3">

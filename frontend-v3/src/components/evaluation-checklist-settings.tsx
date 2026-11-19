@@ -28,10 +28,10 @@ export function EvaluationScoringSummary({ scope }: { scope: EvaluationRunScope 
       : summary.data?.scoringStale ? "评分连接已更新，请重新选择评估器"
       : checks?.length ? <>
         <p>每题收 {checks.length} 项评分</p>
-        {checks.filter(check => check.rule !== "received").map((check, index) => (
+        {checks.map((check, index) => (
           <p className="break-words" key={index}>{check.label} · {scoreCriterionText(check)}</p>
         ))}
-      </> : "每题评分未指定"}
+      </> : "显示 Langfuse 返回的评分，未指定每题必须收到哪几项。"}
   </div>;
 }
 
@@ -49,7 +49,7 @@ export function EvaluationChecklistSettings({ scope, title, onClose }: { scope: 
     <DialogContent className="flex max-h-[90dvh] max-w-[calc(100%-2rem)] flex-col overflow-auto sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>{title} · {scope.versionLabel}｜评分设置</DialogTitle>
-        <DialogDescription>每道题需要哪些评分？</DialogDescription>
+        <DialogDescription>每道题要收哪些评分？</DialogDescription>
       </DialogHeader>
       {settings.isPending ? <p role="status" className="text-sm text-muted-foreground">正在读取评分设置…</p>
         : settings.isError ? <div className="space-y-2">
@@ -131,10 +131,11 @@ function ChecklistForm({ path, projectId, settings, saving, onSaving, onClose, o
         <Button type="button" variant="ghost" size="sm" disabled={catalog.isFetching}
           onClick={() => void catalog.refetch()}>刷新列表</Button>
       </div>
+      {data?.source === "history" && <p className="text-xs text-muted-foreground">这里只显示本项目已收到过评分的评估器。新启用的评估器首次返回评分后，在评测结果页读取最新评分，再回来刷新列表。</p>}
       {catalog.isPending && <p role="status">正在读取评估器…</p>}
       {catalog.isError && <p role="alert" className="text-destructive">{evaluationRunError(catalog.error)}</p>}
       {data && !candidates.length && <p className="text-muted-foreground">
-        {data.source === "history" ? "评估器首次返回评分后会出现在这里。" : "当前连接中还没有评估器。"}{" "}
+        {data.source === "history" ? "本项目还没有可选的评估器。" : "当前连接中还没有评估器。"}{" "}
         <Link to="/projects/$projectId/evaluations" params={{ projectId }} className="text-primary underline-offset-4 hover:underline">打开项目评测</Link>
       </p>}
       {options.length > 0 && <ul className="divide-y rounded-md border">

@@ -13,6 +13,7 @@ import {
   evaluationExecutionLabels as labels,
   type EvaluationRunScope,
   type ScoreCriterion,
+  scoreCriterionText,
   evaluationRunError,
   evaluationScoringLabels,
   isActiveEvaluation as active,
@@ -44,6 +45,7 @@ const reportLabels: Record<string, string> = {
   partial: "未全部写入",
   unknown: "待核对",
 };
+type ScoreFilter = "complete" | "waiting" | "passed" | "failed" | "insufficient";
 const pageSize = 20;
 const completedBadgeClassName = "border-chart-2/30 bg-chart-2/10 text-chart-2";
 const scoreCheckDelays = [0, 8_000, 16_000, 32_000, 60_000];
@@ -56,18 +58,19 @@ const retryableScoreErrors = new Set([
 const verdictLabels = {
   passed: "通过", failed: "失败", collected: "已收齐", waiting: "待评分", insufficient: "证据不足", not_applicable: "不适用",
 };
+const externalVerdicts = { ...verdictLabels, failed: "未通过", collected: "评分已收齐", waiting: "仍缺评分", insufficient: "需要核对" };
 const checkLabels = {
   passed: "通过", failed: "失败", received: "已收到", waiting: "尚未收到", ambiguous: "分数或评分器版本待核对",
   unavailable: "缺少证据", not_applicable: "不适用",
 };
 const checklistReasons = {
   unknown_scope: "用例的清单适用性未知。",
-  unverified_trace: "Langfuse 记录尚未核对。",
-  execution_incomplete: "执行未完成，缺少可评分的回答。",
+  unverified_trace: "尚未确认这道题对应哪条 Langfuse 运行记录。",
+  execution_incomplete: "这道题没有完整回答。",
   no_draft_evidence: "尚未取得与本条评测关联的草稿证据。",
 };
 const checklistIssues = {
-  multiple_scores: "收到多条匹配分数",
+  multiple_scores: "同一项收到多条匹配的评分记录",
   version_mismatch: "评分器版本未核验",
   unsupported_value: "分值类型或内容不符合判定规则",
 };
@@ -196,6 +199,12 @@ function scoreGroupLabel(group: ScoreGroup, groups: ScoreGroup[]) {
   ].filter(Boolean).join(" · ");
 }
 
+function ExternalScoreStatus({ result }: { result: ChecklistResult }) {
+  const missing = result.checks.filter(check => check.state === "waiting").map(check => check.label);
+  return <>{externalVerdicts[result.verdict]}{result.applicable === true && `（已收 ${result.received}/${result.required} 项）`}
+    {missing.length > 0 && <span className="block">尚缺 {missing.join("、")}</span>}</>;
+}
+
 function displayScore(value: Score["value"]) {
   return typeof value === "boolean" ? (value ? "是" : "否") : String(value);
 }
@@ -207,7 +216,7 @@ function RunPage() {
 
 function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const [page, setPage] = useState(1);
-  const [scoreFilter, setScoreFilter] = useState<"complete" | "waiting" | "passed" | "failed" | "insufficient">();
+  const [scoreFilter, setScoreFilter] = useState<ScoreFilter>();
   const [sourceOpen, setSourceOpen] = useState(false);
   const [mode, setMode] = useState<RecordMode>("list");
   const previewTrigger = useRef<HTMLElement>(null);
@@ -334,6 +343,13 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const multipleScores = scoreGroups.length > 1;
   const item = rowNavigation.row;
   const externalScores = run.checklist?.version === "external-scores-v1";
+  function scoreCount(filter: ScoreFilter, count: number, label: string) {
+    const text = count + " 题" + label;
+    return count || scoreFilter === filter
+      ? <Button size="sm" variant={scoreFilter === filter ? "secondary" : "outline"} aria-pressed={scoreFilter === filter}
+          onClick={() => { setPage(1); setScoreFilter(current => current === filter ? undefined : filter); }}>{text}</Button>
+      : <span className="self-center px-2 text-muted-foreground">{text}</span>;
+  }
   const totalItems = items.data?.total ?? (scoreFilter ? 0 : run.count);
   const backLabel =
     returnSearch.from === "version" && scope
@@ -449,7 +465,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
             </Button>
           )}
           {scope && access.canWrite && !running && unsent > 0 && (
-            <Button onClick={() => setRunDialog("unsent")}>补测未发送的 {unsent} 条</Button>
+            <Button onClick={() => setRunDialog("unsent")}>补测未发送的 {unsent} 题</Button>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
@@ -466,9 +482,10 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                 variant="ghost"
                 size="sm"
                 disabled={Boolean(action) || run.repairActive}
+                title="获取 Langfuse 已返回的分数，无需重新作答"
                 onClick={() => void submit("scores/refresh")}
               >
-                {action.startsWith("scores/") || run.repairActive ? "正在读取评分…" : "刷新评分"}
+                {action.startsWith("scores/") ? "正在读取评分…" : "读取最新评分"}
               </Button>
             )}
           {!running && run.reporting !== "complete" && (
@@ -481,7 +498,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
               disabled={Boolean(action) || run.repairActive}
               onClick={() => void submit("repair")}
             >
-              {run.repairActive ? "正在核对报告" : "核对并补写记录"}
+              {run.repairActive ? "正在检查运行记录…" : "检查并补写 Langfuse 运行记录"}
             </Button>
           )}
         </div>
@@ -507,24 +524,21 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           </p>
         )}
         {externalScores && run.checklistSummary && <section aria-label="评分进度" className="w-full space-y-2 border-t pt-3 text-sm">
-          <div className="flex flex-wrap gap-2">
-            {([
-              ["complete", run.checklistSummary.complete, "评分已收齐"],
-              ["waiting", run.checklistSummary.awaitingScores, "等待评分"],
-              ...(!run.checklist?.collectionOnly ? [
-                ["passed", run.checklistSummary.passed, "通过"] as const,
-                ["failed", run.checklistSummary.decided - run.checklistSummary.passed, "未通过"] as const,
-              ] : []),
-              ["insufficient", run.checklistSummary.unableToJudge, "暂时无法判断"],
-            ] as const).map(([filter, count, label]) => {
-              const text = count + " 题" + label;
-              return count || scoreFilter === filter
-                ? <Button key={filter} size="sm" variant={scoreFilter === filter ? "secondary" : "outline"}
-                  aria-pressed={scoreFilter === filter}
-                  onClick={() => { setPage(1); setScoreFilter(current => current === filter ? undefined : filter); }}>{text}</Button>
-                : <span key={filter} className="self-center px-2 text-muted-foreground">{text}</span>;
-            })}
+          <p>每题需要 {run.checklist?.checks?.length} 项评分{run.checklist?.collectionOnly && " · 本次仅记录分数，未设置通过标准。"}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>收分情况</span>
+            {scoreCount("complete", run.checklistSummary.complete, "评分已收齐")}
+            {scoreCount("waiting", run.checklistSummary.awaitingScores, "仍缺评分")}
           </div>
+          {!run.checklist?.collectionOnly && <>
+            {run.checklist?.checks?.map((check, index) => <p key={index} className="text-muted-foreground">{check.label} · {scoreCriterionText(check)}</p>)}
+            <div className="flex flex-wrap items-center gap-2">
+              <span>通过情况</span>
+              {scoreCount("passed", run.checklistSummary.passed, "通过")}
+              {scoreCount("failed", run.checklistSummary.decided - run.checklistSummary.passed, "未通过")}
+            </div>
+          </>}
+          {(run.checklistSummary.unableToJudge > 0 || scoreFilter === "insufficient") && scoreCount("insufficient", run.checklistSummary.unableToJudge, "需要核对")}
         </section>}
         {!externalScores && run.checklist && run.checklistSummary && <section aria-label="检查清单" className="space-y-2 border-t pt-3 text-sm">
           <h2 className="font-medium">{run.checklist.version === "draft-selection-evidence-v1"
@@ -557,7 +571,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                 {scoreGroups.map((group) => (
                   <li key={scoreGroupKey(group)} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-1.5">
                     <span className="min-w-0 break-words font-medium">{scoreGroupLabel(group, scoreGroups)}</span>
-                    <span className="shrink-0 text-muted-foreground">已收到 {group.items} 条</span>
+                    <span className="shrink-0 text-muted-foreground">{group.items} 题有评分</span>
                   </li>
                 ))}
               </ul>
@@ -625,9 +639,9 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
             <tbody>
               {readableItems?.items.map((row, index) => {
                 const results = new Map((row.scoreResults ?? []).map((score) => [scoreGroupKey(score), score]));
-                const missing = run.scoreMode === "none" ? "未读取评分"
+                const missing = run.scoreMode === "none" ? "本次只看回答"
                   : row.status !== "succeeded" ? "不适用"
-                  : run.scoreError ? "读取异常" : "暂无";
+                  : run.scoreError ? "评分读取异常" : "尚未收到评分";
                 return (
                   <tr key={row.ordinal} className="group border-t border-border hover:bg-accent/40">
                     <td className={"px-4 py-3 " + (multipleScores ? "lg:sticky lg:left-0 z-10 bg-card group-hover:bg-accent" : "")}>
@@ -653,7 +667,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                       const key = scoreGroupKey(group);
                       const result = results.get(key);
                       return <td key={key} className="px-4 py-3">
-                        {result && result.count > 1 ? result.count + " 项结果"
+                        {result && result.count > 1 ? result.count + " 条评分记录"
                           : result?.value != null ? <span className="line-clamp-2 break-words" title={displayScore(result.value)}>{displayScore(result.value)}</span>
                           : <span className="text-muted-foreground">{missing}</span>}
                       </td>;
@@ -663,7 +677,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                         ? <Badge variant="outline" className={completedBadgeClassName}>已作答</Badge>
                         : labels[row.status] ?? "待核对"}
                       {row.checklist && <p className="mt-1 text-xs text-muted-foreground">
-                        {verdictLabels[row.checklist.verdict]}{row.checklist.applicable === true && " · 已收 " + row.checklist.received + "/" + row.checklist.required}
+                        {externalScores ? <ExternalScoreStatus result={row.checklist} /> : <>{verdictLabels[row.checklist.verdict]}{row.checklist.applicable === true && " · 已收 " + row.checklist.received + "/" + row.checklist.required}</>}
                       </p>}
                       {row.status === "succeeded" &&
                         (row.linkStatus !== "linked" || row.traceStatus !== "verified") && (
@@ -974,8 +988,8 @@ function ItemPreview({
       {item?.checklist && <section aria-label="检查项" className="space-y-2 border-t pt-3">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-medium">{historicalDraft ? "历史试点 · LangSet 项目助手写入" : externalScores ? "本题需要的评分" : "检查项"}</h3>
-          <Badge variant="outline">{externalScores && item.checklist.verdict === "insufficient" ? "暂时无法判断" : externalScores && item.checklist.verdict === "failed" ? "未通过" : verdictLabels[item.checklist.verdict]}</Badge>
-          {item.checklist.applicable === true && <span className="tabular-nums text-muted-foreground">已收 {item.checklist.received}/{item.checklist.required}</span>}
+          {externalScores ? <span><ExternalScoreStatus result={item.checklist} /></span> : <Badge variant="outline">{verdictLabels[item.checklist.verdict]}</Badge>}
+          {!externalScores && item.checklist.applicable === true && <span className="tabular-nums text-muted-foreground">已收 {item.checklist.received}/{item.checklist.required}</span>}
         </div>
         {historicalDraft && <p className="text-xs text-muted-foreground">被测应用作答 · {run.target.name}</p>}
         {run.checklist?.collectionOnly && <p className="text-xs text-muted-foreground">未设置通过标准</p>}
@@ -992,7 +1006,7 @@ function ItemPreview({
             {!externalScores && canExport && check.evaluator && !check.evidence && <dd className="break-words text-xs text-muted-foreground">
               Langfuse · {check.evaluator.id}{check.evaluator.version && " · 版本 " + check.evaluator.version}
             </dd>}
-            {externalScores && check.evidence?.value !== undefined && <dd>实收 {displayScore(check.evidence.value)}</dd>}
+            {externalScores && check.evidence?.value !== undefined && <dd>得分 {displayScore(check.evidence.value)}</dd>}
             {!externalScores && canExport && check.evidence && <dd className="break-words text-xs text-muted-foreground">
               Langfuse · {check.evidence.name} · {check.evidence.evaluatorConfigId}
               {check.evidence.evaluatorVersion && " · 版本 " + check.evidence.evaluatorVersion}
