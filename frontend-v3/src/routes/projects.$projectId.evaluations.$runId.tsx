@@ -53,10 +53,10 @@ const retryableScoreErrors = new Set([
   "evaluation_scores_limit",
 ]);
 const verdictLabels = {
-  passed: "通过", failed: "失败", waiting: "待评分", insufficient: "证据不足", not_applicable: "不适用",
+  passed: "通过", failed: "失败", collected: "已收齐", waiting: "待评分", insufficient: "证据不足", not_applicable: "不适用",
 };
 const checkLabels = {
-  passed: "通过", failed: "失败", waiting: "尚未收到", ambiguous: "分数或评分器版本待核对",
+  passed: "通过", failed: "失败", received: "已收到", waiting: "尚未收到", ambiguous: "分数或评分器版本待核对",
   unavailable: "缺少证据", not_applicable: "不适用",
 };
 const checklistReasons = {
@@ -68,7 +68,7 @@ const checklistReasons = {
 const checklistIssues = {
   multiple_scores: "收到多条匹配分数",
   version_mismatch: "评分器版本未核验",
-  unsupported_value: "分值超出判定规则",
+  unsupported_value: "分值类型或内容不符合判定规则",
 };
 type ChecklistResult = {
   verdict: keyof typeof verdictLabels;
@@ -79,7 +79,9 @@ type ChecklistResult = {
   checks: {
     id: string; label: string; required: boolean; state: keyof typeof checkLabels;
     issue?: keyof typeof checklistIssues;
-    evidence?: { name: string; evaluatorConfigId: string; evaluatorVersion?: string | null };
+    criteria?: { rule: "received" | "boolean" } | { rule: "minimum"; minimum: number };
+    evaluator?: { id: string; version?: string };
+    evidence?: { name: string; evaluatorConfigId: string; evaluatorVersion?: string | null; value?: string | number | boolean };
   }[];
 };
 type ChecklistSummary = {
@@ -104,7 +106,7 @@ type Detail = {
   scoreError: string | null;
   scoreCheckedAt: string | null;
   scoringCoverage: { scored: number; eligible: number };
-  checklist?: { title: string; version: string };
+  checklist?: { title: string; version: string; collectionOnly?: boolean };
   checklistSummary?: ChecklistSummary;
   scoreGroups: (ScoreGroup & { items: number; scores: number })[];
   scoreAutoReadUntil: string | null;
@@ -496,11 +498,17 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           </p>
         )}
         {run.checklist && run.checklistSummary && <section aria-label="检查清单" className="space-y-2 border-t pt-3 text-sm">
-          <h2 className="font-medium">检查清单 · {run.checklist.title}</h2>
+          <h2 className="font-medium">{run.checklist.version === "draft-selection-evidence-v1"
+            ? "历史试点 · LangSet 项目助手写入" : run.checklist.title}</h2>
+          {run.checklist.version === "draft-selection-evidence-v1" && <p className="text-muted-foreground">
+            被测应用作答 · {run.target.name}。确认、回执和草稿结果来自 LangSet 项目助手。
+          </p>}
           <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+            {run.checklist.collectionOnly ? <p>未设置通过标准</p> : <>
             <p>已证通过／计划 <span className="font-medium tabular-nums">{checklistRatio(run.checklistSummary.passed, run.checklistSummary.planned)}</span></p>
             <p>可判定／计划 <span className="font-medium tabular-nums">{checklistRatio(run.checklistSummary.decided, run.checklistSummary.planned)}</span></p>
             <p>通过／可判定 <span className="font-medium tabular-nums">{checklistRatio(run.checklistSummary.passed, run.checklistSummary.decided)}</span></p>
+            </>}
             <p>必评项齐全／已知适用 <span className="font-medium tabular-nums">{checklistRatio(run.checklistSummary.complete, run.checklistSummary.applicable)}</span></p>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -697,7 +705,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         widthPreferenceKey="langset:evaluation-result-width">
         {canExport && <div className="mb-4 flex gap-2" role="group" aria-label="结果视图"><Button variant={!processView ? "secondary" : "ghost"} size="sm" onClick={() => setProcessView(false)}>结果</Button><Button variant={processView ? "secondary" : "ghost"} size="sm" onClick={() => setProcessView(true)}>执行过程</Button></div>}
         {canExport && processView && expanded !== undefined ? <EvaluationProcess key={path + expanded} path={path} ordinal={expanded} initialTurn={processTurn}/> : item ? (
-          <ItemPreview onProcess={(turn) => {setProcessTurn(turn);setProcessView(true);}} scope={scope} ordinal={item.ordinal} item={item} answer={canExport && canRetainReadResult(answer.error) ? answer.data : undefined}
+          <ItemPreview run={run} onProcess={(turn) => {setProcessTurn(turn);setProcessView(true);}} scope={scope} ordinal={item.ordinal} item={item} answer={canExport && canRetainReadResult(answer.error) ? answer.data : undefined}
             answerLoading={canExport && answer.isPending}
             onRetryAnswer={answer.isError ? () => void answer.refetch() : undefined}
             canExport={canExport} scoreGroups={scoreGroups} />
@@ -880,13 +888,14 @@ function ReadingEvaluationItem({ row, path, run, scope, canExport, scoreGroups, 
   showMetadata: boolean;
 }) {
   const answer = useEvaluationAnswer(path, run, row.ordinal, canExport, row.status);
-  return <ItemPreview scope={scope} ordinal={row.ordinal} item={row} answer={canExport && canRetainReadResult(answer.error) ? answer.data : undefined}
+  return <ItemPreview run={run} scope={scope} ordinal={row.ordinal} item={row} answer={canExport && canRetainReadResult(answer.error) ? answer.data : undefined}
     answerLoading={canExport && answer.isPending}
     onRetryAnswer={answer.isError ? () => void answer.refetch() : undefined}
     canExport={canExport} scoreGroups={scoreGroups} showMetadata={showMetadata} />;
 }
 
 function ItemPreview({
+  run,
   scope,
   ordinal,
   answer,
@@ -898,6 +907,7 @@ function ItemPreview({
   showMetadata,
   onProcess,
 }: {
+  run: Detail;
   scope: EvaluationRunScope | undefined;
   ordinal: number;
   answer: Answer | undefined;
@@ -909,6 +919,7 @@ function ItemPreview({
   showMetadata?: boolean | undefined;
   onProcess?: (turn: number) => void;
 }) {
+  const historicalDraft = run.checklist?.version === "draft-selection-evidence-v1";
   const groups = new Map(scoreGroups.map((group) => [scoreGroupKey(group), { group, scores: [] as Score[] }]));
   for (const score of answer?.scores ?? []) {
     const key = scoreGroupKey(score);
@@ -930,10 +941,12 @@ function ItemPreview({
       )}
       {item?.checklist && <section aria-label="检查项" className="space-y-2 border-t pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-medium">检查项</h3>
+          <h3 className="font-medium">{historicalDraft ? "历史试点 · LangSet 项目助手写入" : "检查项"}</h3>
           <Badge variant="outline">{verdictLabels[item.checklist.verdict]}</Badge>
           {item.checklist.applicable === true && <span className="tabular-nums text-muted-foreground">已收 {item.checklist.received}/{item.checklist.required}</span>}
         </div>
+        {historicalDraft && <p className="text-xs text-muted-foreground">被测应用作答 · {run.target.name}</p>}
+        {run.checklist?.collectionOnly && <p className="text-xs text-muted-foreground">未设置通过标准</p>}
         {item.checklist.reason && <p className="text-xs text-muted-foreground">{checklistReasons[item.checklist.reason]}</p>}
         <dl className="divide-y rounded-md border bg-muted/30">
           {item.checklist.checks.map((check) => <div key={check.id} className="space-y-1 p-3">
@@ -941,9 +954,17 @@ function ItemPreview({
             <dd className="break-words text-muted-foreground">
               {check.issue ? checklistIssues[check.issue] : checkLabels[check.state]}
             </dd>
+            {check.criteria && <dd className="text-xs text-muted-foreground">
+              {check.criteria.rule === "minimum" ? "通过下限 " + check.criteria.minimum
+                : check.criteria.rule === "boolean" ? "布尔值为真通过" : "仅检查是否收到"}
+            </dd>}
+            {canExport && check.evaluator && !check.evidence && <dd className="break-words text-xs text-muted-foreground">
+              Langfuse · {check.evaluator.id}{check.evaluator.version && " · 版本 " + check.evaluator.version}
+            </dd>}
             {canExport && check.evidence && <dd className="break-words text-xs text-muted-foreground">
               Langfuse · {check.evidence.name} · {check.evidence.evaluatorConfigId}
               {check.evidence.evaluatorVersion && " · 版本 " + check.evidence.evaluatorVersion}
+              {check.evidence.value !== undefined && " · 实收 " + String(check.evidence.value)}
             </dd>}
           </div>)}
         </dl>

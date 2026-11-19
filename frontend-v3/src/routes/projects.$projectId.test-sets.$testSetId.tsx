@@ -3,6 +3,7 @@ import { RecordBody, RecordPreview, MetadataPreview } from "@/components/record-
 import { ReadingRecords, RecordDetailSheet, RecordModeControl, useRecordDetail, type RecordMode } from "@/components/record-reader";
 import { EvaluationVersionHistory } from "@/components/evaluations-page";
 import { EvaluationRunButton } from "@/components/evaluation-run";
+import { EvaluationChecklistSettings } from "@/components/evaluation-checklist-settings";
 import { SourceInfo } from "@/components/processing-review";
 import { EvaluationSyncDialog, showEvaluationExternalCopies } from "@/components/evaluation-sync";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -77,6 +78,7 @@ export const Route = createFileRoute("/projects/$projectId/test-sets/$testSetId"
 function TestSetDetailPage() {
   const { projectId, testSetId } = Route.useParams();
   const access = useProjectAccess(projectId);
+  const [checklistVersionId, setChecklistVersionId] = useState<string>();
   const { version, evaluationHistory } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [selectedVersionId, setSelectedVersionId] = useState(version);
@@ -291,6 +293,9 @@ function TestSetDetailPage() {
                               if (syncVersionId === data.version.id) event.preventDefault();
                             }}
                           >
+                            {access.canWrite && <DropdownMenuItem onSelect={() => setChecklistVersionId(data.version.id)}>
+                              评测设置
+                            </DropdownMenuItem>}
                             <DropdownMenuItem onSelect={() => setSyncVersionId(data.version.id)}>
                               {access.canWrite ? "同步到 Langfuse" : "查看同步状态"}
                             </DropdownMenuItem>
@@ -393,6 +398,10 @@ function TestSetDetailPage() {
                 drafts={drafts.data ?? []}
                 projectId={projectId}
               />
+              {access.canWrite && checklistVersionId === data.version.id && (
+                <EvaluationChecklistSettings scope={{ projectId, testSetId, versionId: data.version.id, versionLabel: data.version.label }}
+                  onClose={() => setChecklistVersionId(undefined)} />
+              )}
               {access.canRead && (
                 <EvaluationVersionHistory
                   key={data.version.id}

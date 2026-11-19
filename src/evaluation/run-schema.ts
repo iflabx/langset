@@ -1,4 +1,11 @@
 export const evaluationRunSchema = `
+CREATE TABLE IF NOT EXISTS evaluation_checklist_settings (
+  version_id text PRIMARY KEY REFERENCES test_set_version(id) ON DELETE CASCADE,
+  connection_id text NOT NULL REFERENCES evaluation_profile(id) ON DELETE CASCADE,
+  connection_revision int NOT NULL CHECK (connection_revision > 0),
+  revision int NOT NULL CHECK (revision > 0),
+  checks jsonb NOT NULL CHECK (jsonb_typeof(checks) = 'array')
+);
 CREATE TABLE IF NOT EXISTS evaluation_run (
   id text PRIMARY KEY,
   project_id text NOT NULL REFERENCES project(id),

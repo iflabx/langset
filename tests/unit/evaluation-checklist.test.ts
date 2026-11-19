@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { checklistApplicability, checklistResult, freezeChecklist, summarizeChecklist } from "../../src/evaluation/score-checklist.js";
+import { checklistApplicability, checklistResult, freezeChecklist, freezeExternalChecklist, summarizeChecklist } from "../../src/evaluation/score-checklist.js";
 
 it("reports zero and a late required score, without matching scores by name", () => {
   const plan = freezeChecklist({
@@ -40,4 +40,24 @@ it("reports zero and a late required score, without matching scores by name", ()
     { name: "诊断", evaluatorConfigId: "diagnostic", source: "EVAL", value: 0 }] }))
     .toMatchObject({ verdict: "passed", required: 2, received: 2,
       checks: [{ state: "passed" }, { state: "passed" }, { state: "failed", required: false }] });
+});
+
+it("keeps receipt counts separate from the configured pass criteria", () => {
+  const decimal = { name: "综合评测", evaluatorConfigId: "quality", source: "EVAL", value: 0.5 };
+  const boolean = { name: "格式", evaluatorConfigId: "format", source: "EVAL", value: true };
+  const item = { status: "succeeded", traceVerified: true, applicable: true, scores: [decimal] };
+  const quality = { label: "回答", configId: "quality" };
+  const plan = freezeExternalChecklist([{ ...quality, rule: "received" }]);
+  expect(checklistResult(plan, item, true)).toMatchObject({
+    received: 1, verdict: "collected", checks: [{ state: "received", evidence: { value: 0.5 } }],
+  });
+  const format = { label: "格式", configId: "format", rule: "boolean" as const };
+  const threshold = freezeExternalChecklist([{ ...quality, rule: "minimum", minimum: 0.8 }, format]);
+  expect(checklistResult(threshold, item)).toMatchObject({ received: 1, verdict: "failed" });
+  const passing = freezeExternalChecklist([{ ...quality, rule: "minimum", minimum: 0 }, format]);
+  expect(checklistResult(passing, item)).toMatchObject({ received: 1, verdict: "waiting" });
+  expect(checklistResult(passing, { ...item, scores: [{ ...decimal, value: 0 }, boolean] }))
+    .toMatchObject({ received: 2, verdict: "passed" });
+  expect(checklistResult(passing, { ...item, scores: [decimal, { ...boolean, value: 1 }] }))
+    .toMatchObject({ received: 2, verdict: "insufficient", checks: [{ state: "passed" }, { issue: "unsupported_value" }] });
 });

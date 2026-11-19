@@ -35,11 +35,13 @@ import {
   type Snapshot,
 } from "./snapshots.js";
 
-import { chatMetadataEntries, isStoredChatInput, readStoredChatCase } from "./chat-case.js";
+import { readStoredChatCase } from "./chat-case.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import { chatFormat, chatTurnLimit } from "./chat-format.js";
-import { checklistApplicability, checklistSelection, draftSelectionScope, freezeChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
+import { checklistSelection, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
+import { checklistMatchesConnection, readChecklistSettings } from "./checklist-settings.js";
+import { runTransaction } from "./run-transaction.js";
 import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
 
 export const evaluationRunJob = "evaluation_run";
@@ -176,47 +178,7 @@ function fail(code: string, status = 409): never {
   throw new EvaluationProfileError(status, code);
 }
 
-function boundedCheckout(db: Database): Promise<PoolClient> {
-  return new Promise((resolve, reject) => {
-    let expired = false;
-    const timer = setTimeout(() => {
-      expired = true;
-      reject(new EvaluationProfileError(503, "evaluation_trigger_busy"));
-    }, 3_000);
-    void db.connect().then((client) => {
-      clearTimeout(timer);
-      if (expired) client.release();
-      else resolve(client);
-    }, (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-  });
-}
-
-export async function runTransaction<T>(
-  db: Database,
-  work: (client: PoolClient) => Promise<T>,
-  options?: { boundedAdmission: boolean },
-) {
-  const client = await (options?.boundedAdmission ? boundedCheckout(db) : db.connect());
-  try {
-    await client.query("BEGIN");
-    if (options?.boundedAdmission)
-      await client.query("SET LOCAL lock_timeout='1500ms'; SET LOCAL statement_timeout='4s'; SET LOCAL transaction_timeout='8s'");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    if (options?.boundedAdmission && error && typeof error === "object" && "code" in error &&
-        ["55P03", "57014", "25P04"].includes(String(error.code)))
-      throw new EvaluationProfileError(503, "evaluation_trigger_busy");
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+export { runTransaction } from "./run-transaction.js";
 
 export async function getRun(db: Queryable, projectId: string, runId: string) {
   const {
@@ -324,13 +286,14 @@ export async function evaluationRunOptions(
   config: Config,
   scope: EvaluationVersion,
 ) {
-  const [source, options] = await Promise.all([
-    evaluationVersionSource(db, scope),
+  const source = await evaluationVersionSource(db, scope);
+  const [options, settings] = await Promise.all([
     evaluationOptions(db, config, scope.projectId),
+    readChecklistSettings(db, scope.versionId),
   ]);
   const { rows: [shape] } = await db.query<{
     single: number; multi: number; totalTurns: number; runnableSingle: number;
-    hasChat: boolean; hasDraftSelection: boolean;
+    hasChat: boolean;
     prefix: { turns: number; fixture: boolean; tooLong: boolean }[];
   }>(
     `WITH items AS (
@@ -338,17 +301,6 @@ export async function evaluationRunOptions(
          CASE WHEN cr.input->>'format'=$2 AND jsonb_typeof(cr.input->'messages')='array'
            THEN jsonb_array_length(cr.input->'messages') ELSE 1 END AS turns,
          coalesce(cr.input->>'format'=$2 AND cr.metadata->>'execution_mode'='fixture_required',false) AS fixture,
-         CASE WHEN jsonb_typeof(cr.metadata)='object' AND
-             (NOT (cr.metadata ? 'entries') OR (cr.input->>'format'=$2 AND cr.metadata ? ($5::text)))
-           THEN cr.metadata->>($5::text)=$6
-           ELSE (
-             SELECT entry->>'value'=$6 FROM jsonb_array_elements(CASE
-               WHEN jsonb_typeof(cr.metadata)='array' THEN cr.metadata
-               WHEN jsonb_typeof(cr.metadata->'entries')='array' THEN cr.metadata->'entries'
-               ELSE '[]'::jsonb END) WITH ORDINALITY AS metadata(entry,position)
-             WHERE (CASE WHEN cr.input->>'format'=$2 THEN entry->>'key' ELSE btrim(entry->>'key') END)=$5
-             ORDER BY position LIMIT 1
-           ) END AS draft_selection,
          CASE WHEN cr.input->>'format'=$2 AND jsonb_typeof(cr.input->'messages')='array'
            THEN EXISTS(SELECT 1 FROM jsonb_array_elements(cr.input->'messages') m WHERE length(m->>'content')>$4)
            ELSE coalesce(length(cr.input->>'question')>$4,false) END AS too_long
@@ -357,16 +309,24 @@ export async function evaluationRunOptions(
        count(*) FILTER (WHERE turns>1)::int AS multi,
        count(*) FILTER (WHERE turns=1 AND NOT fixture)::int AS "runnableSingle",
        coalesce(bool_or(chat),false) AS "hasChat",
-       coalesce(bool_or(draft_selection),false) AS "hasDraftSelection",
        coalesce(sum(turns) FILTER (WHERE NOT fixture),0)::int AS "totalTurns",
        coalesce(jsonb_agg(jsonb_build_object('turns',turns,'fixture',fixture,'tooLong',too_long) ORDER BY ordinal)
           FILTER (WHERE ordinal<=$3),'[]') AS prefix FROM items`,
-    [scope.versionId, chatFormat, maxEvaluationItems, sessionQuestionLimit, draftSelectionScope.key, draftSelectionScope.applies],
+    [scope.versionId, chatFormat, maxEvaluationItems, sessionQuestionLimit],
   );
   return {
     source,
     shape,
     ...options,
+    ...(options.connection?.readChecked && settings?.checks.length &&
+      checklistMatchesConnection(settings, options.connection) && {
+        requiredScores: {
+          revision: settings.revision,
+          connectionId: options.connection.id,
+          connectionRevision: options.connection.revision,
+          labels: settings.checks.map(check => check.label),
+        },
+      }),
     maxItems: maxEvaluationItems,
     limitMinutes: 120,
     turnsPerItem: shape.multi ? chatTurnLimit : 1,
@@ -401,6 +361,8 @@ export async function admitEvaluationRun(
       fail("evaluation_run_not_found", 404);
     const existing = await findEvaluationRequest(client, scope.projectId, requestKey, intentHash);
     if (existing) return existing;
+    if (intent.checklist && intent.checklist.version !== externalChecklistVersion)
+      fail("evaluation_pilot_retired", 410);
     if (
       intent.mapping.questionMode !== "text" ||
       intent.mapping.historyMetadataKey
@@ -450,6 +412,22 @@ export async function admitEvaluationRun(
     )
       fail("evaluation_parent_invalid");
 
+    let checklist: ScoreChecklist | undefined;
+    if (intent.unsentOnly) {
+      if (intent.checklist) fail("evaluation_run_invalid", 422);
+      if (parent?.score_checklist?.version === externalChecklistVersion) {
+        if (parent.connection_id !== connection.id || parent.connection_revision !== connection.revision)
+          fail("evaluation_score_connection_changed");
+        checklist = parent.score_checklist;
+      }
+    } else if (intent.checklist) {
+      const settings = await readChecklistSettings(client, scope.versionId);
+      if (!settings?.checks.length || settings.revision !== intent.checklist.revision ||
+        !checklistMatchesConnection(settings, connection))
+        fail("evaluation_checklist_changed");
+      checklist = freezeExternalChecklist(settings.checks);
+    }
+
     let snapshotId = intent.snapshotId;
     if (snapshotId) {
       const {
@@ -482,16 +460,15 @@ export async function admitEvaluationRun(
       snapshotId = snapshot.id;
     }
 
-    const checklist = intent.checklist ? freezeChecklist(intent.checklist) : undefined;
     const runId = await enqueueEvaluationRun(client, {
       projectId: scope.projectId, scope, source, target, connection, snapshotId,
       parentId: parent?.id, requestKey, intentHash, actorId, name: intent.name,
-      count: intent.count, scoreMode: intent.scoreMode,
+      count: intent.count, scoreMode: checklist ? "langfuse" : intent.scoreMode,
       ...(checklist && { checklist }),
     });
     const frozen = await client.query(
-      `INSERT INTO evaluation_run_item(run_id,ordinal,case_id,case_revision_id)
-       SELECT $1,v.ordinal,v.case_id,v.case_revision_id FROM resolve_version_members($2) v
+      `INSERT INTO evaluation_run_item(run_id,ordinal,case_id,case_revision_id,checklist_applicable)
+       SELECT $1,v.ordinal,v.case_id,v.case_revision_id,$7::boolean FROM resolve_version_members($2) v
        WHERE ($3::text IS NULL OR EXISTS (
          SELECT 1 FROM evaluation_run_item original WHERE original.run_id=$3 AND original.ordinal=v.ordinal
            AND original.case_id=v.case_id AND original.case_revision_id=v.case_revision_id
@@ -506,6 +483,7 @@ export async function admitEvaluationRun(
         intent.count,
         Boolean(intent.unsentOnly),
         intent.selection === "random" && !intent.unsentOnly,
+        checklist ? true : null,
       ],
     );
     if (frozen.rowCount !== intent.count) fail("evaluation_preview_changed");
@@ -517,16 +495,10 @@ export async function admitEvaluationRun(
       [runId],
     );
     let runnable = 0;
-    const applicability: { ordinal: number; applicable: boolean | null }[] = [];
     for (const record of selected.rows) {
       try {
         const item = mapVersionEvaluationItem(record, intent.mapping);
         const script = evaluationScript(item, target);
-        if (checklist) {
-          const entries = isStoredChatInput(record.input) && Object.hasOwn(item.metadata, checklist.scope.key)
-            ? chatMetadataEntries(item.metadata) : item.metadata.entries;
-          applicability.push({ ordinal: record.ordinal, applicable: checklistApplicability(checklist, entries) });
-        }
         if (script.skip === "evaluation_chat_format_required") fail("evaluation_chat_format_required", 422);
         if (script.questions)
           runnable += 1;
@@ -537,12 +509,6 @@ export async function admitEvaluationRun(
       }
     }
     if (!runnable) fail("evaluation_no_runnable_items", 422);
-    if (checklist) await client.query(
-      `UPDATE evaluation_run_item i SET checklist_applicable=a.applicable
-       FROM jsonb_to_recordset($2::jsonb) AS a(ordinal integer, applicable boolean)
-       WHERE i.run_id=$1 AND i.ordinal=a.ordinal`,
-      [runId, JSON.stringify(applicability)],
-    );
     await auditEvaluationRun(
       client,
       scope.projectId,
@@ -703,7 +669,13 @@ export async function evaluationRunDetail(
     scoreCheckedAt: run.score_checked_at,
     scoringCoverage: { scored: totals.scored, eligible: success },
     ...(run.score_checklist && checklistResults && checklistResults.size > 0 && {
-      checklist: { title: run.score_checklist.title, version: run.score_checklist.version },
+      checklist: {
+        title: run.score_checklist.title,
+        version: run.score_checklist.version,
+        ...(run.score_checklist.version === externalChecklistVersion && {
+          collectionOnly: run.score_checklist.checks.every(check => check.rule === "received"),
+        }),
+      },
       checklistSummary: summarizeChecklist(run.item_count, [...checklistResults.values()]),
     }),
     scoreGroups: scoreGroups.rows.slice(0, visibleScoreGroupLimit),

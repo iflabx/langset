@@ -34,11 +34,10 @@ export type EvaluationRunScope = {
 };
 export type ExternalEvaluationScope = { projectId: string; bindingId: string; versionLabel: string };
 type Mapping = { questionMode: "text" | "json-object"; historyMetadataKey?: string };
-type ChecklistSelection = {
-  version: "draft-selection-v1";
-  answer: { configId: string; evaluatorVersion?: string };
-  process: { configId: string; evaluatorVersion?: string };
-} | { version: "draft-selection-evidence-v1" };
+export function evaluationVersionPath(scope: EvaluationRunScope) {
+  return "/api/projects/" + encodeURIComponent(scope.projectId) +
+    "/solo-test-sets/" + encodeURIComponent(scope.testSetId) + "/versions/" + encodeURIComponent(scope.versionId);
+}
 type Preset = {
   id: string;
   target: { id: string };
@@ -47,12 +46,13 @@ type Preset = {
   name: string;
   mapping: Mapping;
   scoreMode: "none" | "langfuse";
+  checklist?: { title: string; version: string };
 };
 type Options = {
   source: { name: string; count: number; evidence: string };
   shape?: {
     single: number; multi: number; totalTurns: number; runnableSingle: number;
-    hasChat: boolean; hasDraftSelection?: boolean;
+    hasChat: boolean;
     prefix: { turns: number; fixture: boolean; tooLong: boolean }[];
   };
   turnsPerItem?: number;
@@ -66,6 +66,7 @@ type Options = {
     protocol?: "dify" | "session-http";
   }[];
   connection: { id: string; revision: number; readChecked: boolean } | null;
+  requiredScores?: { revision: number; labels: string[]; connectionId: string; connectionRevision: number };
   bindingRevision?: number;
   maxItems: number;
   limitMinutes: number;
@@ -86,7 +87,7 @@ type LocalSubmission = {
   parentRunId?: string;
   unsentOnly?: true;
   scoreMode?: "langfuse";
-  checklist?: ChecklistSelection;
+  checklist?: { version: "external-scores-v1"; revision: number };
 };
 type ExternalSubmission = {
   bindingId: string; bindingRevision: number; sourceHash: string; targetProfileId: string; targetRevision: number;
@@ -161,6 +162,9 @@ const errors: Record<string, string> = {
     "所选记录中存在空问题或无法评测的内容，请核对问题、期望输出和 Metadata。尚未开始评测。",
   evaluation_input_unsupported:
     "所选记录或原运行配置需要结构化输入或历史对话，当前应用仅支持单轮文本，尚未开始评测。",
+  evaluation_checklist_invalid: "请填写检查项名称和不同的评分器 ID，并核对版本或数值下限。",
+  evaluation_checklist_changed: "必评项设置或评分连接已变更。请重新读取并核对。",
+  evaluation_pilot_retired: "草稿试点已结束。请用当前表单重新发起外部评测。",
   evaluation_preview_changed: "运行配置已变更，请刷新并核对后重试。",
   evaluation_request_conflict: "这次提交与之前的配置不同，请重新打开表单。",
   evaluation_run_limit: "条目数超出本次运行范围。",
@@ -305,13 +309,7 @@ function RunForm({
   const versionId = "versionId" in scope ? scope.versionId : undefined;
   const path = "bindingId" in scope
     ? "/api/projects/" + encodeURIComponent(projectId) + "/evaluation-bindings/" + encodeURIComponent(scope.bindingId)
-    :
-    "/api/projects/" +
-    encodeURIComponent(projectId) +
-    "/solo-test-sets/" +
-    encodeURIComponent(scope.testSetId) +
-    "/versions/" +
-    encodeURIComponent(scope.versionId);
+    : evaluationVersionPath(scope);
   const navigate = useNavigate();
   const returnIndex = useRouterState({
     select: ({ location }) =>
@@ -328,12 +326,7 @@ function RunForm({
   });
   const [name, setName] = useState(preset?.name ?? "");
   const [readScores, setReadScores] = useState(preset?.scoreMode === "langfuse");
-  const [useChecklist, setUseChecklist] = useState(false);
-  const [useDraftEvidence, setUseDraftEvidence] = useState(false);
-  const [answerConfig, setAnswerConfig] = useState("");
-  const [processConfig, setProcessConfig] = useState("");
-  const [answerVersion, setAnswerVersion] = useState("");
-  const [processVersion, setProcessVersion] = useState("");
+  const [selectedScores, setSelectedScores] = useState<Options["requiredScores"]>();
   const [target, setTarget] = useState(preset?.target.id ?? "");
   const [selection, setSelection] = useState<"sequential" | "random" | "all" | "original">(
     preset ? "original" : "sequential",
@@ -381,17 +374,14 @@ function RunForm({
       .filter(Boolean)
       .join(" · ")
       .slice(0, 100);
-  const showPilotOptions = !binding && shape?.hasDraftSelection === true;
-  const showDraftEvidence = showPilotOptions && !unsentOnly;
-  const draftEvidenceEnabled = showDraftEvidence && useDraftEvidence;
-  const checklistEnabled = showPilotOptions && !draftEvidenceEnabled && readScores && useChecklist;
-  const scoreId = /^[a-z0-9_.:-]{1,200}$/iu;
-  const validChecklist = !checklistEnabled || (
-    scoreId.test(answerConfig.trim()) && scoreId.test(processConfig.trim()) &&
-    answerConfig.trim() !== processConfig.trim() &&
-    (!answerVersion.trim() || scoreId.test(answerVersion.trim())) &&
-    (!processVersion.trim() || scoreId.test(processVersion.trim()))
+  const requiredScores = !binding && !unsentOnly && readScores ? data?.requiredScores : undefined;
+  const checklistChanged = selectedScores !== undefined && (
+    selectedScores.revision !== requiredScores?.revision ||
+    selectedScores.connectionId !== requiredScores.connectionId ||
+    selectedScores.connectionRevision !== requiredScores.connectionRevision
   );
+  const inheritedChecklist = unsentOnly && preset?.checklist?.version === "external-scores-v1";
+  const retiredChecklist = unsentOnly && preset?.checklist && !inheritedChecklist;
   const valid = Boolean(
     data &&
     application &&
@@ -400,7 +390,7 @@ function RunForm({
     Number.isInteger(count) &&
     count > 0 &&
     count <= max &&
-    !incompatible && validChecklist && (!draftEvidenceEnabled || count === 1) &&
+    !incompatible && !checklistChanged &&
     (!binding || (data.bindingRevision && (!exactTurnEstimate || estimatedTurns > 0))),
   );
 
@@ -431,15 +421,10 @@ function RunForm({
         count,
         mapping: unsentOnly ? preset!.mapping : newMapping,
         selection,
-        ...(readScores && !draftEvidenceEnabled && { scoreMode: "langfuse" }),
+        ...((readScores || inheritedChecklist) && { scoreMode: "langfuse" }),
         ...(unsentOnly ? { snapshotId: preset!.snapshotId } : { synchronize: true }),
-        ...(draftEvidenceEnabled && { checklist: { version: "draft-selection-evidence-v1" } }),
-        ...(checklistEnabled && {
-          checklist: {
-            version: "draft-selection-v1",
-            answer: { configId: answerConfig.trim(), ...(answerVersion.trim() && { evaluatorVersion: answerVersion.trim() }) },
-            process: { configId: processConfig.trim(), ...(processVersion.trim() && { evaluatorVersion: processVersion.trim() }) },
-          },
+        ...(selectedScores && {
+          checklist: { version: "external-scores-v1", revision: selectedScores.revision },
         }),
         ...(preset && { parentRunId: preset.id }),
         ...(unsentOnly && { unsentOnly: true }),
@@ -472,6 +457,9 @@ function RunForm({
         setFrozen(undefined);
       }
       setError(evaluationRunError(cause));
+      if (status === 409 || status === 410) {
+        void config.refetch();
+      }
     } finally {
       pending.current = false;
       onSendingChange(false);
@@ -520,7 +508,7 @@ function RunForm({
               <span id="evaluation-target">被测应用</span>
               <Select
                 value={selectedTarget}
-                onValueChange={setTarget}
+                onValueChange={(id) => { setTarget(id); setSelectedScores(undefined); }}
                 disabled={sending || unsentOnly || !data?.applications.length}
               >
                 <SelectTrigger aria-labelledby="evaluation-target">
@@ -592,43 +580,39 @@ function RunForm({
                 />
               </label>
 
-              {showDraftEvidence && <div className="space-y-1">
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={useDraftEvidence} onCheckedChange={(checked) => setUseDraftEvidence(checked === true)} />
-                  核对工作草稿的确认与写入证据
-                </label>
-                {useDraftEvidence && <p className="text-xs text-muted-foreground">试点使用一条标为 draft-selection 的用例。确认前需关联待确认操作。</p>}
-              </div>}
-              {!draftEvidenceEnabled && <div className="space-y-1">
+              <div className="space-y-1">
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox
-                    checked={readScores}
-                    onCheckedChange={(checked) => setReadScores(checked === true)}
+                    checked={Boolean(inheritedChecklist || readScores)}
+                    disabled={inheritedChecklist}
+                    onCheckedChange={(checked) => {
+                      setReadScores(checked === true);
+                      if (!checked) setSelectedScores(undefined);
+                    }}
                   />
                   获取已有评分（Langfuse）
                 </label>
                 <p className="text-xs text-muted-foreground">
                   仅获取已有分数和理由，不控制 Langfuse 自动评分是否执行。
                 </p>
-                {showPilotOptions && readScores && (
-                  <div className="mt-3 space-y-3 rounded-md border p-3">
+                {inheritedChecklist && <p className="text-xs text-muted-foreground">补测沿用原运行已冻结的必评项。</p>}
+                {retiredChecklist && <p className="text-xs text-muted-foreground">原草稿试点已结束，本次补测按普通外部评测运行。</p>}
+                {(requiredScores || selectedScores) && (
+                  <div className="mt-3 space-y-2 rounded-md border p-3">
                     <label className="flex items-center gap-2">
-                      <Checkbox checked={useChecklist} onCheckedChange={(checked) => setUseChecklist(checked === true)} />
-                      使用草稿选取试点清单
+                      <Checkbox checked={selectedScores !== undefined}
+                        onCheckedChange={checked => setSelectedScores(checked ? requiredScores : undefined)} />
+                      核对必评项
                     </label>
-                    {useChecklist && <>
-                      <p className="text-xs text-muted-foreground">使用两项独立的 Langfuse 评估器。用例 Metadata 填入 evaluation_checklist = draft-selection。</p>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <label className="block space-y-1"><span>回答核对评估器 ID</span><Input value={answerConfig} onChange={(event) => setAnswerConfig(event.target.value)} maxLength={200} /></label>
-                        <label className="block space-y-1"><span>回答评分器版本（选填）</span><Input value={answerVersion} onChange={(event) => setAnswerVersion(event.target.value)} maxLength={200} /></label>
-                        <label className="block space-y-1"><span>确认过程核对评估器 ID</span><Input value={processConfig} onChange={(event) => setProcessConfig(event.target.value)} maxLength={200} /></label>
-                        <label className="block space-y-1"><span>过程评分器版本（选填）</span><Input value={processVersion} onChange={(event) => setProcessVersion(event.target.value)} maxLength={200} /></label>
-                      </div>
-                      {!validChecklist && <p className="text-xs text-muted-foreground">填写两个不同的评估器 ID。ID 和版本可使用字母、数字、点、下划线、冒号或短横线。</p>}
-                    </>}
+                    {checklistChanged && <p role="status" className="text-xs text-destructive">
+                      必评项设置已变更。请取消原选择，再核对当前设置。
+                    </p>}
+                    {selectedScores && <ul className="list-disc break-words pl-6 text-xs text-muted-foreground">
+                      {selectedScores.labels.map((label, index) => <li key={index}>{label}</li>)}
+                    </ul>}
                   </div>
                 )}
-              </div>}
+              </div>
             </details>
           </fieldset>
         )}

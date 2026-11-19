@@ -1,18 +1,10 @@
-import { z } from "zod";
 import type { Database } from "../db/pool.js";
 import { canonicalJson } from "../package/contract.js";
 import { hasProjectCapability } from "../security/project-access.js";
 import { sourceIdentity } from "../selection/index.js";
-import { EvaluationProfileError } from "./profile-types.js";
 import { availableVersion } from "./snapshot-source.js";
 
 export const draftEvidenceVersion = "draft-selection-evidence-v1";
-const id = z.string().regex(/^[A-Za-z0-9_.:-]{1,200}$/u);
-const evidenceInput = z.strictObject({
-  confirmationId: id,
-  controlDraftId: id,
-  expectedIds: z.array(z.string().min(1).max(240)).min(1).max(100),
-}).refine(({ expectedIds }) => new Set(expectedIds).size === expectedIds.length);
 type Queryable = Pick<Database, "query">;
 type Source = { assetId: string; ordinal: number };
 type Row = { id: string; source: Source | null; hash: string };
@@ -156,102 +148,6 @@ const sourceAvailable = `jsonb_array_length(p.source_snapshot)=1 AND EXISTS (
     AND ((dl.object_type='data_asset' AND dl.object_id=da.id) OR (dl.object_type='parsed_view' AND dl.object_id=pv.id))
   )
 )`;
-
-async function lockEvidenceAuthor(db: Queryable, projectId: string, actorId: string) {
-  await db.query("SELECT id FROM app_user WHERE id=$1 FOR SHARE", [actorId]);
-  await db.query("SELECT user_id FROM project_member WHERE project_id=$1 AND user_id=$2 FOR SHARE", [projectId, actorId]);
-  if (!(await hasProjectCapability(db, projectId, actorId, "write")))
-    throw new EvaluationProfileError(404, "evaluation_run_not_found");
-}
-
-export async function startDraftTrial(
-  db: Queryable, projectId: string, runId: string, ordinal: number, actorId: string, input: unknown,
-) {
-  const parsed = z.strictObject({ sessionId: id }).safeParse(input);
-  if (!parsed.success) throw new EvaluationProfileError(422, "evaluation_draft_evidence_invalid");
-  await lockEvidenceAuthor(db, projectId, actorId);
-  await db.query("SELECT id FROM assistant_runtime_session WHERE id=$1 AND project_id=$2 AND actor_id=$3 FOR UPDATE",
-    [parsed.data.sessionId, projectId, actorId]);
-  const registered = await db.query(
-    `INSERT INTO evaluation_draft_trial(run_id,ordinal,session_id)
-     SELECT r.id,i.ordinal,s.id FROM evaluation_run r JOIN evaluation_run_item i ON i.run_id=r.id
-     JOIN test_set ts ON ts.id=r.test_set_id AND ts.project_id=r.project_id
-     JOIN test_set_version v ON v.id=r.version_id AND v.test_set_id=ts.id
-     JOIN assistant_runtime_session s ON s.id=$5 AND s.project_id=r.project_id AND s.actor_id=r.actor_id
-     WHERE r.id=$2 AND i.ordinal=$3 AND r.project_id=$1 AND r.actor_id=$4
-       AND r.score_checklist->>'version'=$6 AND i.checklist_applicable AND i.status='succeeded'
-       AND s.status='idle' AND s.deleted_at IS NULL AND s.invalidated_at IS NULL
-       AND NOT EXISTS(SELECT 1 FROM assistant_runtime_turn t WHERE t.session_id=s.id)
-       AND ${availableVersion}
-     ON CONFLICT DO NOTHING RETURNING ordinal`,
-    [projectId, runId, ordinal, actorId, parsed.data.sessionId, draftEvidenceVersion],
-  );
-  if (!registered.rowCount) throw new EvaluationProfileError(409, "evaluation_draft_trial_unavailable");
-  return { ordinal };
-}
-
-export async function bindDraftEvidence(
-  db: Queryable, projectId: string, runId: string, ordinal: number, actorId: string, input: unknown,
-) {
-  const parsed = evidenceInput.safeParse(input);
-  if (!parsed.success) throw new EvaluationProfileError(422, "evaluation_draft_evidence_invalid");
-  await lockEvidenceAuthor(db, projectId, actorId);
-  const { confirmationId, controlDraftId, expectedIds } = parsed.data;
-  const { rows: [row] } = await db.query<{
-    operationId: string; previewId: string; draftId: string; sessionId: string; versionId: string; assetId: string;
-    expectedRevision: number; candidateIds: string[];
-  }>(
-    `SELECT o.id AS "operationId",p.id AS "previewId",d.id AS "draftId",
-       s.id AS "sessionId",v.id AS "versionId",p.source_snapshot->0->>'assetId' AS "assetId",
-       (o.payload->>'expectedRevision')::integer AS "expectedRevision",p.candidate_ids AS "candidateIds"
-     FROM evaluation_run r JOIN evaluation_run_item i ON i.run_id=r.id
-     JOIN test_set ts ON ts.id=r.test_set_id AND ts.project_id=r.project_id
-     JOIN test_set_version v ON v.id=r.version_id AND v.test_set_id=ts.id
-     JOIN evaluation_draft_trial trial ON trial.run_id=r.id AND trial.ordinal=i.ordinal
-     JOIN assistant_runtime_session s ON s.id=trial.session_id AND s.project_id=r.project_id AND s.actor_id=r.actor_id
-     JOIN assistant_runtime_confirmation c ON c.session_id=s.id AND c.actor_id=s.actor_id
-     JOIN assistant_runtime_operation o ON o.id=c.operation_id AND o.session_id=s.id
-     JOIN selection_preview p ON p.id=o.payload->>'previewId' AND p.project_id=r.project_id
-     JOIN collaborative_draft d ON d.id=p.draft_id AND d.id=o.payload->>'draftId' AND d.project_id=r.project_id
-     JOIN collaborative_draft other ON other.id=$6 AND other.project_id=r.project_id AND other.id<>d.id
-     WHERE r.id=$2 AND i.ordinal=$3 AND r.project_id=$1 AND r.actor_id=$4
-       AND r.score_checklist->>'version'=$7 AND i.checklist_applicable AND i.status='succeeded'
-       AND c.id=$5 AND c.action='selection' AND o.kind='selection' AND c.payload=o.payload
-       AND c.status='pending' AND c.approved_at IS NULL AND c.expires_at>statement_timestamp()
-       AND p.applied_at IS NULL AND c.requirements_revision=s.requirements_revision
-       AND s.deleted_at IS NULL AND s.invalidated_at IS NULL
-       AND d.status='editing' AND other.status='editing'
-       AND ${availableVersion} AND ${availableDraft("d")} AND ${availableDraft("other")} AND ${sourceAvailable}
-     FOR UPDATE OF c FOR SHARE OF d,other`,
-    [projectId, runId, ordinal, actorId, confirmationId, controlDraftId, draftEvidenceVersion],
-  );
-  if (!row) throw new EvaluationProfileError(404, "evaluation_draft_evidence_not_found");
-  const { rows: [snapshots] } = await db.query<{ before: Draft; controlBefore: Draft }>(
-    `SELECT ${draftSnapshot("d")} AS before,${draftSnapshot("other")} AS "controlBefore"
-     FROM collaborative_draft d CROSS JOIN collaborative_draft other WHERE d.id=$1 AND other.id=$2`,
-    [row.draftId, controlDraftId],
-  );
-  if (!snapshots || snapshots.before.revision !== row.expectedRevision || snapshots.before.records.length > 100 ||
-    snapshots.controlBefore.records.length > 100 || !expectedIds.every(value => row.candidateIds.includes(value)))
-    throw new EvaluationProfileError(422, "evaluation_draft_evidence_invalid");
-  const result = await db.query(
-    `INSERT INTO evaluation_draft_evidence
-       (run_id,ordinal,confirmation_id,operation_id,preview_id,draft_id,control_draft_id,expected_ids,before,control_before)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb) ON CONFLICT DO NOTHING RETURNING ordinal`,
-    [runId, ordinal, confirmationId, row.operationId, row.previewId, row.draftId, controlDraftId,
-      JSON.stringify(expectedIds), JSON.stringify(snapshots.before), JSON.stringify(snapshots.controlBefore)],
-  );
-  if (!result.rowCount) throw new EvaluationProfileError(409, "evaluation_draft_evidence_already_bound");
-  const assetIds = new Set([row.assetId, ...[...snapshots.before.records, ...snapshots.controlBefore.records]
-    .flatMap(record => record.source ? [record.source.assetId] : [])]);
-  await db.query(
-    `INSERT INTO assistant_runtime_reference(session_id,kind,resource_id)
-     SELECT $1,kind,resource_id FROM unnest($2::text[],$3::text[]) AS refs(kind,resource_id) ON CONFLICT DO NOTHING`,
-    [row.sessionId, ["draft","draft","version",...Array(assetIds.size).fill("asset")],
-      [row.draftId, controlDraftId, row.versionId, ...assetIds]],
-  );
-  return { ordinal };
-}
 
 export async function readDraftEvidence(
   db: Queryable, runId: string, ordinal: number, access?: { projectId: string; actorId: string },

@@ -22,11 +22,12 @@ export const availableVersion = `
 export async function evaluationVersionSource(
   db: Pick<Database, "query">,
   scope: EvaluationVersion,
+  lock = false,
 ): Promise<Source> {
   const result = await db.query<Source>(
     "SELECT ts.name,v.version_label AS label,v.item_count::int AS count,v.evidence_hash AS evidence " +
       "FROM test_set ts JOIN test_set_version v ON v.test_set_id=ts.id " +
-      `WHERE ts.project_id=$1 AND ts.id=$2 AND v.id=$3 AND ${availableVersion}`,
+      `WHERE ts.project_id=$1 AND ts.id=$2 AND v.id=$3 AND ${availableVersion}` + (lock ? " FOR SHARE OF ts,v" : ""),
     [scope.projectId, scope.testSetId, scope.versionId],
   );
   if (!result.rows[0])

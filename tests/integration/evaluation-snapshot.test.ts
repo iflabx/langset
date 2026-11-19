@@ -4067,19 +4067,35 @@ it.runIf(Boolean(browserOrigin))("background refresh preserves raw, version and 
   } finally { await browser.close(); }
 }, 180000);
 
+async function putChecklist(path: string, payload: object, actor = headers, status = 200) {
+  const response = await app.inject({ method: "PUT", url: path, headers: actor, payload });
+  expect(response.statusCode, response.body).toBe(status);
+  return response.json();
+}
+
 it("freezes the score checklist and reconciles required scores without resending the application request", async () => {
   const row = record("EV-01 合成问题", "评测参考答案");
-  row.metadata.push({ key: "evaluation_checklist", value: "draft-selection" });
-  const path = await publish("EV-01 检查清单", [row]);
-  const checklist = {
-    version: "draft-selection-v1",
-    answer: { configId: "ev01-answer" },
-    process: { configId: "ev01-process", evaluatorVersion: "2" },
-  };
+  const path = await publish("外部评测必评项", [row]);
+  const settings = path + "/evaluation-runs/checklist";
+  const initial = await runRead(settings);
+  expect(initial).toMatchObject({ revision: 0, checks: [] });
+  const checks = [
+    { label: "答案质量", configId: "ev01-answer", rule: "minimum", minimum: 0.8 },
+    { label: "回答格式", configId: "ev01-process", evaluatorVersion: "2", rule: "received" },
+  ];
+  const input = { revision: 0, connection: initial.connection, checks };
+  await putChecklist(settings, input, viewer, 404);
+  await putChecklist(settings, { ...input, checks: [checks[0], checks[0]] }, headers, 422);
+  await putChecklist(settings, { ...input, connection: { ...input.connection, revision: input.connection.revision + 1 } }, headers, 409);
+  await putChecklist(settings, input);
+  expect(await runRead(path + "/evaluation-runs")).toMatchObject({
+    requiredScores: { revision: 1, labels: ["答案质量", "回答格式"] },
+  });
+  const checklist = { version: "external-scores-v1", revision: 1 };
   const intentBody = { ...await intent(path, 1), scoreMode: "langfuse", checklist };
   const { id } = await post(path + "/evaluation-runs", intentBody);
   const run = await done(id);
-  expect(run).toMatchObject({ status: "completed", reported: 1, checklist: { version: "draft-selection-v1" } });
+  expect(run).toMatchObject({ status: "completed", reported: 1, checklist: { version: "external-scores-v1" } });
   const link = links.find((value) => value.runName === run.runName)!;
   const url = getRun(id);
   expect(await runRead(url + "/items/1")).toMatchObject({ reference: "评测参考答案" });
@@ -4099,7 +4115,7 @@ it("freezes the score checklist and reconciles required scores without resending
   await post(url + "/scores/refresh", {}, headers, 200);
   expect((await runRead(url + "/items", viewer)).items[0]).toMatchObject({
     checklist: { required: 2, received: 1, verdict: "failed",
-      checks: [{ id: "answer", state: "failed" }, { id: "process", state: "waiting" }] },
+      checks: [{ id: "required-1", state: "failed" }, { id: "required-2", state: "waiting" }] },
   });
   remoteScores.push({ ...score, id: "ev01-late", configId: null, value: 1,
     metadata: { evaluatorVersion: "2", job_configuration_id: "ev01-process" } });
@@ -4108,14 +4124,30 @@ it("freezes the score checklist and reconciles required scores without resending
   expect((await runRead(url + "/items")).items[0]).toMatchObject({ scoreCount: 3, checklist: { received: 2, verdict: "failed" } });
   expect(await runRead(url)).toMatchObject({ checklistSummary: { planned: 1, decided: 1, passed: 0, applicable: 1, complete: 1 } });
   expect(targetPosts).toHaveLength(before);
-  await post(path + "/evaluation-runs", { ...intentBody, checklist: { ...checklist, process: { configId: "different" } } }, headers, 409);
-  const next = await post(path + "/evaluation-runs", {
-    ...await intent(path, 1), scoreMode: "langfuse",
-    checklist: { ...checklist, process: { configId: "different" } },
-  });
+  const updated = await putChecklist(settings, { ...input, revision: 1, checks: [checks[1]] });
+  expect(updated).toMatchObject({ revision: 2, checks: [checks[1]] });
+  await putChecklist(settings, { ...input, revision: 1 }, headers, 409);
+  expect(await post(path + "/evaluation-runs", intentBody)).toMatchObject({ id });
+  await post(path + "/evaluation-runs", { ...intentBody, checklist: { ...checklist, revision: 2 } }, headers, 409);
+  const fresh = { ...await intent(path, 1), scoreMode: "langfuse", checklist };
+  await post(path + "/evaluation-runs", fresh, headers, 409);
+  const next = await post(path + "/evaluation-runs", { ...fresh, checklist: { ...checklist, revision: 2 } });
+  await putChecklist(settings, { ...input, revision: 2, checks: [] });
+  expect(await runRead(path + "/evaluation-runs")).not.toHaveProperty("requiredScores");
   await done(next.id);
   expect((await runRead(url + "/items")).items[0].checklist.received).toBe(2);
   expect((await runRead(getRun(next.id) + "/items")).items[0].checklist.received).toBe(0);
+  // A terminal parent can contain an item the worker never sent.
+  const childSource = await runRead(getRun(next.id));
+  await db.query("UPDATE evaluation_run_item SET status='not_sent',send_started_at=NULL WHERE run_id=$1", [next.id]);
+  const retry = await intent(path, 1, { parentRunId: next.id, snapshotId: childSource.snapshotId, unsentOnly: true });
+  await db.query("UPDATE evaluation_run SET connection_revision=connection_revision+1 WHERE id=$1", [next.id]);
+  expect(await post(path + "/evaluation-runs", retry, headers, 409)).toMatchObject({
+    error: { code: "evaluation_score_connection_changed" },
+  });
+  await db.query("UPDATE evaluation_run SET connection_revision=connection_revision-1 WHERE id=$1", [next.id]);
+  const child = await post(path + "/evaluation-runs", retry);
+  expect(await done(child.id)).toMatchObject({ checklist: { version: "external-scores-v1", collectionOnly: true } });
   await db.query(
     `WITH created AS (
        INSERT INTO deletion_event(id,project_id,target_type,target_id,status,preview_hash,closure,initiated_by)
@@ -4126,67 +4158,52 @@ it("freezes the score checklist and reconciles required scores without resending
     [randomUUID(), projectId, run.source.versionId],
   );
   expect(await runRead(url)).not.toHaveProperty("checklistSummary");
+  await putChecklist(settings, { ...input, revision: 3 }, headers, 409);
   const locked = (await runRead(url + "/items")).items[0];
   expect(locked).not.toHaveProperty("checklist");
   expect(locked.scoreCount).toBe(3);
 });
 
-it("shows missing EV-02 evidence without borrowing another item's answer or accepting a nonexistent confirmation", async () => {
-  const row = record("EV-02 私有隔离用例");
+it("retires draft pilots and preserves idempotent replay and old details", async () => {
+  const row = record("历史草稿试点");
   row.metadata.push({ key: "evaluation_checklist", value: "draft-selection" });
-  const path = await publish("EV-02 草稿证据", [row]);
-  const { id } = await post(path + "/evaluation-runs", {
-    ...await intent(path, 1), checklist: { version: "draft-selection-evidence-v1" },
+  const path = await publish("历史草稿试点", [row]);
+  expect(await runRead(path + "/evaluation-runs")).not.toHaveProperty("requiredScores");
+  const body = await intent(path, 1);
+  const legacy = { ...body, checklist: { version: "draft-selection-evidence-v1" } };
+  const targetRequests = targetPosts.length;
+  expect(await post(path + "/evaluation-runs", legacy, headers, 410)).toMatchObject({
+    error: { code: "evaluation_pilot_retired" },
   });
-  expect(await done(id)).toMatchObject({
-    status: "completed", checklistSummary: { planned: 1, insufficient: 1, decided: 0 },
-  });
+  await post(path + "/evaluation-runs", {
+    ...body, scoreMode: "langfuse", checklist: {
+      version: "draft-selection-v1", answer: { configId: "one" }, process: { configId: "two" },
+    },
+  }, headers, 410);
+  expect(targetPosts).toHaveLength(targetRequests);
+  const { id } = await post(path + "/evaluation-runs", body);
+  expect(await done(id)).toMatchObject({ status: "completed" });
   const url = getRun(id);
-  expect((await runRead(url + "/items", viewer)).items[0]).toMatchObject({
-    status: "succeeded", checklist: { verdict: "insufficient", reason: "no_draft_evidence" },
-  });
+  // Model an already-accepted historical request without reopening the old admission route.
+  const run = await runRead(url);
+  const { canonicalJson, sha256 } = await import("../../src/package/contract.js");
+  const { freezeChecklist } = await import("../../src/evaluation/score-checklist.js");
+  const { requestKey: _key, ...legacyIntent } = legacy;
+  const hash = sha256(canonicalJson({
+    projectId, testSetId: run.source.testSetId, versionId: run.source.versionId, ...legacyIntent,
+  }));
+  await db.query("UPDATE evaluation_run SET score_checklist=$2,intent_hash=$3 WHERE id=$1",
+    [id, freezeChecklist({ version: "draft-selection-evidence-v1" }), hash]);
+  await db.query("UPDATE evaluation_run_item SET checklist_applicable=true WHERE run_id=$1", [id]);
+  const beforeReplay = targetPosts.length;
+  expect(await post(path + "/evaluation-runs", legacy)).toMatchObject({ id });
+  await post(path + "/evaluation-runs", { ...legacy, name: "不同的意图" }, headers, 409);
+  expect(targetPosts).toHaveLength(beforeReplay);
+  expect(await runRead(url)).toMatchObject({ checklistSummary: { planned: 1, insufficient: 1, decided: 0 } });
   expect(await runRead(url + "/items/1")).toHaveProperty("draftEvidence", null);
   expect(await runRead(url + "/items/1", viewer)).not.toHaveProperty("draftEvidence");
-  const body = { confirmationId: "different-item", controlDraftId: "other-draft", expectedIds: ['["source",17]'] };
-  await post(url + "/items/1/draft-evidence", body, headers, 404);
-  await post(url + "/items/1/draft-evidence", body, viewer, 404);
-  expect(await runRead(url + "/items/1")).toHaveProperty("draftEvidence", null);
-});
-
-it("offers draft pilot controls only for published versions with a tagged case", async () => {
-  const ordinary = record("普通问答");
-  ordinary.metadata[0] = { key: "topic", value: "draft-selection" };
-  ordinary.metadata.push({ key: "evaluation_checklist", value: "none" });
-  const ordinaryPath = await publish("普通评测表单", [ordinary]);
-  expect(await runRead(ordinaryPath + "/evaluation-runs")).toMatchObject({
-    shape: { hasDraftSelection: false },
-  });
-
-  const pilot = record("草稿选取专用用例");
-  pilot.metadata.push({ key: "evaluation_checklist", value: "draft-selection" });
-  const pilotPath = await publish("草稿试点评测表单", [ordinary, pilot]);
-  expect(await runRead(pilotPath + "/evaluation-runs")).toMatchObject({
-    shape: { hasDraftSelection: true },
-  });
-
-  const { pending } = await saveChatFile(chatCsv([
-    chatRecord(["标记的聊天用例"], { evaluation_checklist: "draft-selection", entries: [] }),
-  ]));
-  const { collections } = await runRead(projectPath() + "/collections?limit=10&offset=0");
-  const { assets } = await post(projectPath() + "/pending-upload-batches/confirm", {
-    collectionId: collections[0].id, pendingUploadIds: [pending.id], mode: "mapped",
-  }, headers, 201);
-  const draft = await createChatDraft("草稿试点原生聊天用例");
-  await post(draft + "/records", { source: { assetId: assets[0].id, ordinal: 1 } }, headers, 201);
-  const chatPath = await publishChatDraft(draft);
-  expect(await runRead(chatPath + "/evaluation-runs")).toMatchObject({
-    shape: { hasDraftSelection: true },
-  });
-  const { id } = await post(chatPath + "/evaluation-runs", {
-    ...await intent(chatPath, 1), checklist: { version: "draft-selection-evidence-v1" },
-  });
-  await done(id);
-  expect((await runRead(getRun(id) + "/items")).items[0]).toMatchObject({
-    checklist: { applicable: true, reason: "no_draft_evidence" },
-  });
+  for (const action of ["draft-trial", "draft-evidence"]) {
+    await post(url + "/items/1/" + action, {}, headers, 410);
+    await post(url + "/items/1/" + action, {}, viewer, 404);
+  }
 });

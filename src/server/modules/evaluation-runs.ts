@@ -1,5 +1,5 @@
 import { evaluationRunProcess } from "../../evaluation/run-process.js";
-import { bindDraftEvidence, startDraftTrial } from "../../evaluation/draft-evidence.js";
+import { evaluationChecklistSettings, saveChecklistSettings } from "../../evaluation/checklist-settings.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { evaluationRunCsv } from "../../evaluation/run-export.js";
@@ -17,7 +17,6 @@ import {
   evaluationRunItems,
   evaluationRunOptions,
   queueEvaluationRepair,
-  runTransaction,
   stopEvaluationRun,
 } from "../../evaluation/runs.js";
 import { hasProjectCapability } from "../../security/project-access.js";
@@ -180,6 +179,12 @@ export function registerEvaluationRuns({
       evaluationRunOptions(db, config, request.params),
     ),
   );
+  app.get<{ Params: Params }>(admission + "/checklist", guarded, (request, reply) =>
+    allowed(request, reply, actor => evaluationChecklistSettings(db, config, request.params, actor)),
+  );
+  app.put<{ Params: Params; Body: unknown }>(admission + "/checklist", guarded, (request, reply) =>
+    allowed(request, reply, actor => saveChecklistSettings(db, config, request.params, actor, request.body)),
+  );
   app.post<{ Params: Params; Body: unknown }>(
     admission,
     guarded,
@@ -265,14 +270,10 @@ export function registerEvaluationRuns({
       return evaluationRunProcess(db, config, request.params.projectId, request.params.runId, input.data, query.data.turn);
     }, true),
   );
-  for (const [suffix, save] of [["draft-trial", startDraftTrial], ["draft-evidence", bindDraftEvidence]] as const) {
+  for (const suffix of ["draft-trial", "draft-evidence"]) {
     app.post<{ Params: Params }>(detail + "/items/:ordinal/" + suffix, guarded, (request, reply) =>
-      allowed(request, reply, (actor) => {
-        const item = ordinal.safeParse(request.params.ordinal);
-        if (!item.success) throw new EvaluationProfileError(422, "evaluation_item_not_found");
-        return runTransaction(db, client => save(
-          client, request.params.projectId, request.params.runId, item.data, actor, request.body,
-        ));
+      allowed(request, reply, async () => {
+        throw new EvaluationProfileError(410, "evaluation_pilot_retired");
       }),
     );
   }
