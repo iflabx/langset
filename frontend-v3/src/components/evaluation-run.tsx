@@ -38,6 +38,13 @@ export function evaluationVersionPath(scope: EvaluationRunScope) {
   return "/api/projects/" + encodeURIComponent(scope.projectId) +
     "/solo-test-sets/" + encodeURIComponent(scope.testSetId) + "/versions/" + encodeURIComponent(scope.versionId);
 }
+export type ScoreCriterion = { label: string; rule: "received" | "boolean" | "minimum"; minimum?: number };
+export function scoreCriterionText(check: ScoreCriterion) {
+  if (check.rule === "minimum") return "得分达到 " + check.minimum + " 分算通过";
+  if (check.rule === "boolean") return "「是」算作通过";
+  return "收分";
+}
+
 type Preset = {
   id: string;
   target: { id: string };
@@ -46,7 +53,7 @@ type Preset = {
   name: string;
   mapping: Mapping;
   scoreMode: "none" | "langfuse";
-  checklist?: { title: string; version: string };
+  checklist?: { title: string; version: string; checks?: ScoreCriterion[] };
 };
 type Options = {
   source: { name: string; count: number; evidence: string };
@@ -66,7 +73,9 @@ type Options = {
     protocol?: "dify" | "session-http";
   }[];
   connection: { id: string; revision: number; readChecked: boolean } | null;
-  requiredScores?: { revision: number; labels: string[]; connectionId: string; connectionRevision: number };
+  scoringRevision?: number;
+  scoringStale?: boolean;
+  requiredScores?: { revision: number; checks: ScoreCriterion[] };
   bindingRevision?: number;
   maxItems: number;
   limitMinutes: number;
@@ -88,6 +97,7 @@ type LocalSubmission = {
   unsentOnly?: true;
   scoreMode?: "langfuse";
   checklist?: { version: "external-scores-v1"; revision: number };
+  scoringRevision?: number;
 };
 type ExternalSubmission = {
   bindingId: string; bindingRevision: number; sourceHash: string; targetProfileId: string; targetRevision: number;
@@ -162,8 +172,8 @@ const errors: Record<string, string> = {
     "所选记录中存在空问题或无法评测的内容，请核对问题、期望输出和 Metadata。尚未开始评测。",
   evaluation_input_unsupported:
     "所选记录或原运行配置需要结构化输入或历史对话，当前应用仅支持单轮文本，尚未开始评测。",
-  evaluation_checklist_invalid: "请填写检查项名称和不同的评分器 ID，并核对版本或数值下限。",
-  evaluation_checklist_changed: "必评项设置或评分连接已变更。请重新读取并核对。",
+  evaluation_checklist_invalid: "请核对所选评估器及及格线。",
+  evaluation_checklist_changed: "评分设置或连接已变更。请核对本次评分摘要后再开始。",
   evaluation_pilot_retired: "草稿试点已结束。请用当前表单重新发起外部评测。",
   evaluation_preview_changed: "运行配置已变更，请刷新并核对后重试。",
   evaluation_request_conflict: "这次提交与之前的配置不同，请重新打开表单。",
@@ -206,6 +216,7 @@ const errors: Record<string, string> = {
   evaluation_scores_limit: "已达到本次评分读取上限，已保留读到的分数。",
   evaluation_scores_fetch_failed: "暂时无法读取 Langfuse 评分，请检查连接后重试。",
   evaluation_score_connection_changed: "Langfuse 连接已变更，无法继续读取原运行的评分。",
+  evaluation_catalog_unauthorized: "当前 Langfuse 连接无权读取评估器列表。请到项目设置检查连接权限。",
   evaluation_scores_protocol: "Langfuse 返回了无法识别的评分数据。",
   evaluation_scores_unavailable: "此评测当前不可读取评分。",
 };
@@ -323,10 +334,12 @@ function RunForm({
     queryFn: () => request<Options>(path + "/evaluation-runs"),
     retry: false,
     staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const [name, setName] = useState(preset?.name ?? "");
-  const [readScores, setReadScores] = useState(preset?.scoreMode === "langfuse");
-  const [selectedScores, setSelectedScores] = useState<Options["requiredScores"]>();
+  const [readLinkedScores, setReadLinkedScores] = useState(preset?.scoreMode === "langfuse");
+  const [answersOnly, setAnswersOnly] = useState(false);
   const [target, setTarget] = useState(preset?.target.id ?? "");
   const [selection, setSelection] = useState<"sequential" | "random" | "all" | "original">(
     preset ? "original" : "sequential",
@@ -374,14 +387,12 @@ function RunForm({
       .filter(Boolean)
       .join(" · ")
       .slice(0, 100);
+  const readScores = binding ? readLinkedScores
+    : unsentOnly ? preset?.scoreMode === "langfuse" : !answersOnly && Boolean(connection?.readChecked);
   const requiredScores = !binding && !unsentOnly && readScores ? data?.requiredScores : undefined;
-  const checklistChanged = selectedScores !== undefined && (
-    selectedScores.revision !== requiredScores?.revision ||
-    selectedScores.connectionId !== requiredScores.connectionId ||
-    selectedScores.connectionRevision !== requiredScores.connectionRevision
-  );
-  const inheritedChecklist = unsentOnly && preset?.checklist?.version === "external-scores-v1";
-  const retiredChecklist = unsentOnly && preset?.checklist && !inheritedChecklist;
+  const summaryChecks = unsentOnly ? preset?.checklist?.checks : requiredScores?.checks;
+  const staleSettings = !binding && !unsentOnly && !answersOnly && data?.scoringStale;
+  const retiredChecklist = unsentOnly && preset?.checklist && preset.checklist.version !== "external-scores-v1";
   const valid = Boolean(
     data &&
     application &&
@@ -390,7 +401,7 @@ function RunForm({
     Number.isInteger(count) &&
     count > 0 &&
     count <= max &&
-    !incompatible && !checklistChanged &&
+    !incompatible && !staleSettings && !config.isFetching &&
     (!binding || (data.bindingRevision && (!exactTurnEstimate || estimatedTurns > 0))),
   );
 
@@ -421,11 +432,12 @@ function RunForm({
         count,
         mapping: unsentOnly ? preset!.mapping : newMapping,
         selection,
-        ...((readScores || inheritedChecklist) && { scoreMode: "langfuse" }),
+        ...(readScores && { scoreMode: "langfuse" }),
         ...(unsentOnly ? { snapshotId: preset!.snapshotId } : { synchronize: true }),
-        ...(selectedScores && {
-          checklist: { version: "external-scores-v1", revision: selectedScores.revision },
+        ...(requiredScores && {
+          checklist: { version: "external-scores-v1", revision: requiredScores.revision },
         }),
+        ...(!unsentOnly && readScores && { scoringRevision: data.scoringRevision }),
         ...(preset && { parentRunId: preset.id }),
         ...(unsentOnly && { unsentOnly: true }),
         requestKey: createRequestId(),
@@ -508,7 +520,7 @@ function RunForm({
               <span id="evaluation-target">被测应用</span>
               <Select
                 value={selectedTarget}
-                onValueChange={(id) => { setTarget(id); setSelectedScores(undefined); }}
+                onValueChange={setTarget}
                 disabled={sending || unsentOnly || !data?.applications.length}
               >
                 <SelectTrigger aria-labelledby="evaluation-target">
@@ -580,39 +592,14 @@ function RunForm({
                 />
               </label>
 
-              <div className="space-y-1">
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={Boolean(inheritedChecklist || readScores)}
-                    disabled={inheritedChecklist}
-                    onCheckedChange={(checked) => {
-                      setReadScores(checked === true);
-                      if (!checked) setSelectedScores(undefined);
-                    }}
-                  />
-                  获取已有评分（Langfuse）
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  仅获取已有分数和理由，不控制 Langfuse 自动评分是否执行。
-                </p>
-                {inheritedChecklist && <p className="text-xs text-muted-foreground">补测沿用原运行已冻结的必评项。</p>}
-                {retiredChecklist && <p className="text-xs text-muted-foreground">原草稿试点已结束，本次补测按普通外部评测运行。</p>}
-                {(requiredScores || selectedScores) && (
-                  <div className="mt-3 space-y-2 rounded-md border p-3">
-                    <label className="flex items-center gap-2">
-                      <Checkbox checked={selectedScores !== undefined}
-                        onCheckedChange={checked => setSelectedScores(checked ? requiredScores : undefined)} />
-                      核对必评项
-                    </label>
-                    {checklistChanged && <p role="status" className="text-xs text-destructive">
-                      必评项设置已变更。请取消原选择，再核对当前设置。
-                    </p>}
-                    {selectedScores && <ul className="list-disc break-words pl-6 text-xs text-muted-foreground">
-                      {selectedScores.labels.map((label, index) => <li key={index}>{label}</li>)}
-                    </ul>}
-                  </div>
-                )}
-              </div>
+              {binding && <label className="flex items-center gap-2">
+                <Checkbox checked={readLinkedScores} onCheckedChange={checked => setReadLinkedScores(checked === true)} />
+                获取已有评分（Langfuse）
+              </label>}
+              {!binding && !unsentOnly && <label className="flex items-center gap-2">
+                <Checkbox checked={answersOnly} onCheckedChange={checked => setAnswersOnly(checked === true)} />
+                本次只看回答
+              </label>}
             </details>
           </fieldset>
         )}
@@ -675,6 +662,23 @@ function RunForm({
           {binding ? "使用只读的外部数据集快照，结果记录至已绑定的 Langfuse。"
             : "结果记录至项目配置的 Langfuse，所需数据会自动同步。"}
         </p>
+        {!binding && data && !frozen && <section aria-label="本次评分" className="space-y-1 rounded-md border p-3 text-sm">
+          <h3 className="font-medium">{unsentOnly ? "沿用原评测设置" : preset ? "本次使用当前版本设置" : "本次评分"}</h3>
+          {staleSettings ? <p role="alert">评分连接已更新，请在版本页重新选择评估器。</p>
+            : !connection?.readChecked ? <p>请先检查 Langfuse 连接。</p>
+            : !readScores ? <p>本次只看回答。</p>
+            : summaryChecks?.length ? <ul className="list-disc break-words pl-5">
+              {summaryChecks.map((check, index) => <li key={index}>{check.label} · {scoreCriterionText(check)}</li>)}
+            </ul> : <p>将显示 Langfuse 返回的评分，尚未指定每题需要哪些评分。</p>}
+          {retiredChecklist && <p>原草稿试点已结束，本次补测按普通外部评测运行。</p>}
+          {!unsentOnly && "testSetId" in scope && <Link className="text-primary underline-offset-4 hover:underline"
+            target="_blank" rel="noopener" to="/projects/$projectId/test-sets/$testSetId"
+            params={{ projectId, testSetId: scope.testSetId }} search={{ version: scope.versionId, scoring: true }}>
+            打开版本评分设置
+          </Link>}
+          {!unsentOnly && !binding && <Button variant="ghost" size="sm" type="button" disabled={config.isFetching || sending || Boolean(frozen)}
+            onClick={() => void config.refetch()}>刷新设置</Button>}
+        </section>}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

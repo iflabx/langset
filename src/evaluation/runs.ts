@@ -39,8 +39,8 @@ import { readStoredChatCase } from "./chat-case.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import { chatFormat, chatTurnLimit } from "./chat-format.js";
-import { checklistSelection, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
-import { checklistMatchesConnection, readChecklistSettings } from "./checklist-settings.js";
+import { matchesScoreFilter, type ScoreFilter, checklistSelection, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
+import { checklistLabels, checklistMatchesConnection, readChecklistSettings } from "./checklist-settings.js";
 import { runTransaction } from "./run-transaction.js";
 import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
 
@@ -162,6 +162,7 @@ const inputSchema = z
     snapshotId: id.optional(),
     scoreMode: z.literal("langfuse").optional(),
     checklist: checklistSelection.optional(),
+    scoringRevision: z.number().int().nonnegative().optional(),
     synchronize: z.literal(true).optional(),
     parentRunId: id.optional(),
     unsentOnly: z.literal(true).optional(),
@@ -318,6 +319,8 @@ export async function evaluationRunOptions(
     source,
     shape,
     ...options,
+    scoringRevision: settings?.revision ?? 0,
+    scoringStale: Boolean(settings?.checks.length && !checklistMatchesConnection(settings, options.connection)),
     ...(options.connection?.readChecked && settings?.checks.length &&
       checklistMatchesConnection(settings, options.connection) && {
         requiredScores: {
@@ -325,6 +328,7 @@ export async function evaluationRunOptions(
           connectionId: options.connection.id,
           connectionRevision: options.connection.revision,
           labels: settings.checks.map(check => check.label),
+          checks: checklistLabels(settings.checks),
         },
       }),
     maxItems: maxEvaluationItems,
@@ -415,18 +419,22 @@ export async function admitEvaluationRun(
     let checklist: ScoreChecklist | undefined;
     if (intent.unsentOnly) {
       if (intent.checklist) fail("evaluation_run_invalid", 422);
-      if (parent?.score_checklist?.version === externalChecklistVersion) {
-        if (parent.connection_id !== connection.id || parent.connection_revision !== connection.revision)
-          fail("evaluation_score_connection_changed");
-        checklist = parent.score_checklist;
-      }
-    } else if (intent.checklist) {
+      if (parent?.score_checklist?.version === externalChecklistVersion) checklist = parent.score_checklist;
+    } else if (intent.checklist || intent.scoringRevision !== undefined) {
       const settings = await readChecklistSettings(client, scope.versionId);
-      if (!settings?.checks.length || settings.revision !== intent.checklist.revision ||
-        !checklistMatchesConnection(settings, connection))
+      if (intent.scoringRevision !== undefined && (settings?.revision ?? 0) !== intent.scoringRevision)
         fail("evaluation_checklist_changed");
-      checklist = freezeExternalChecklist(settings.checks);
+      if (intent.checklist) {
+        if (!settings?.checks.length || settings.revision !== intent.checklist.revision ||
+          !checklistMatchesConnection(settings, connection))
+          fail("evaluation_checklist_changed");
+        checklist = freezeExternalChecklist(settings.checks);
+      }
     }
+    const scoreMode = intent.unsentOnly ? parent?.score_mode : intent.scoreMode;
+    if (intent.unsentOnly && scoreMode === "langfuse" &&
+      (parent!.connection_id !== connection.id || parent!.connection_revision !== connection.revision))
+      fail("evaluation_score_connection_changed");
 
     let snapshotId = intent.snapshotId;
     if (snapshotId) {
@@ -463,7 +471,7 @@ export async function admitEvaluationRun(
     const runId = await enqueueEvaluationRun(client, {
       projectId: scope.projectId, scope, source, target, connection, snapshotId,
       parentId: parent?.id, requestKey, intentHash, actorId, name: intent.name,
-      count: intent.count, scoreMode: checklist ? "langfuse" : intent.scoreMode,
+      count: intent.count, scoreMode: checklist || scoreMode === "langfuse" ? "langfuse" : undefined,
       ...(checklist && { checklist }),
     });
     const frozen = await client.query(
@@ -674,6 +682,7 @@ export async function evaluationRunDetail(
         version: run.score_checklist.version,
         ...(run.score_checklist.version === externalChecklistVersion && {
           collectionOnly: run.score_checklist.checks.every(check => check.rule === "received"),
+          checks: checklistLabels(run.score_checklist.checks),
         }),
       },
       checklistSummary: summarizeChecklist(run.item_count, [...checklistResults.values()]),
@@ -712,6 +721,7 @@ export async function evaluationRunItems(
   offset: number,
   limit: number,
   preview?: { artifacts: ArtifactRepository | undefined },
+  filter?: ScoreFilter,
 ) {
   const run = await getRun(db, projectId, runId);
   const version = runVersion(run);
@@ -728,6 +738,9 @@ export async function evaluationRunItems(
       preview = undefined;
     }
   }
+  const filtered = filter && run.score_checklist?.version === externalChecklistVersion
+    ? await readChecklistResults(db, run.id, run.score_checklist, undefined, false, { projectId, actorId }) : undefined;
+  const ordinals = filter && (filtered ? [...filtered].filter(([, item]) => matchesScoreFilter(item, filter)).map(([ordinal]) => ordinal) : []);
   const { rows } = await db.query<
     RunItem & {
       score_count: number;
@@ -761,8 +774,8 @@ export async function evaluationRunItems(
          GROUP BY 1,2,3,4
        ) result
      ) results
-     WHERE i.run_id=$1 ORDER BY i.ordinal OFFSET $2 LIMIT $3`,
-    [runId, offset, limit, Boolean(preview), visibleScoreGroupLimit],
+     WHERE i.run_id=$1 AND ($6::integer[] IS NULL OR i.ordinal=ANY($6)) ORDER BY i.ordinal OFFSET $2 LIMIT $3`,
+    [runId, offset, limit, Boolean(preview), visibleScoreGroupLimit, ordinals ?? null],
   );
   const checklistResults = run.score_checklist && rows.length
     ? await readChecklistResults(db, run.id, run.score_checklist, rows.map((row) => row.ordinal), Boolean(preview?.artifacts), { projectId, actorId })
@@ -795,7 +808,7 @@ export async function evaluationRunItems(
       }),
     })),
   );
-  return { total: run.item_count, items };
+  return { total: ordinals?.length ?? run.item_count, items };
 }
 
 export async function evaluationRunAnswer(

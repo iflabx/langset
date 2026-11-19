@@ -1,46 +1,71 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { evaluationRunError, evaluationVersionPath, type EvaluationRunScope } from "@/components/evaluation-run";
+import { Link } from "@tanstack/react-router";
+import { evaluationRunError, evaluationVersionPath, scoreCriterionText, type EvaluationRunScope, type ScoreCriterion } from "@/components/evaluation-run";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { request } from "@/services/workspace";
 
-type Rule = "received" | "boolean" | "minimum";
-type Check = { label: string; configId: string; evaluatorVersion?: string; rule: Rule; minimum?: number };
-type Settings = { revision: number; connection: { id: string; revision: number } | null; stale: boolean; checks: Check[] };
+type Check = ScoreCriterion & { configId: string; evaluatorVersion?: string };
+type Candidate = { id: string; label: string; type: "NUMERIC" | "BOOLEAN" | "CATEGORICAL" | null;
+  ruleName?: string; enabled?: boolean; partial?: boolean; unavailable?: boolean };
+type Connection = { id: string; revision: number };
+type Settings = { revision: number; connection: Connection | null; stale: boolean; checks: Check[]; previousLabels?: ScoreCriterion[] };
+type Catalog = { source: "directory" | "history"; connection: Connection; candidates: Candidate[] };
 
-export function EvaluationChecklistSettings({ scope, onClose }: { scope: EvaluationRunScope; onClose: () => void }) {
-  const path = evaluationVersionPath(scope) + "/evaluation-runs";
+export function EvaluationScoringSummary({ scope }: { scope: EvaluationRunScope }) {
+  const path = evaluationVersionPath(scope);
+  const summary = useQuery({
+    queryKey: ["evaluation-run-options", path],
+    queryFn: () => request<{ requiredScores?: { checks: ScoreCriterion[] }; scoringStale?: boolean }>(path + "/evaluation-runs"),
+    retry: false,
+  });
+  const checks = summary.data?.requiredScores?.checks;
+  return <div className="space-y-0.5 text-xs text-muted-foreground">
+    {summary.isPending ? "正在读取评分设置…" : summary.isError ? "暂时无法读取评分设置"
+      : summary.data?.scoringStale ? "评分连接已更新，请重新选择评估器"
+      : checks?.length ? <>
+        <p>每题收 {checks.length} 项评分</p>
+        {checks.filter(check => check.rule !== "received").map((check, index) => (
+          <p className="break-words" key={index}>{check.label} · {scoreCriterionText(check)}</p>
+        ))}
+      </> : "每题评分未指定"}
+  </div>;
+}
+
+export function EvaluationChecklistSettings({ scope, title, onClose }: { scope: EvaluationRunScope; title: string; onClose: () => void }) {
+  const versionPath = evaluationVersionPath(scope);
+  const path = versionPath + "/evaluation-runs/checklist";
   const cache = useQueryClient();
   const [saving, setSaving] = useState(false);
   const settings = useQuery({
     queryKey: ["evaluation-checklist", path],
-    queryFn: () => request<Settings>(path + "/checklist"),
-    staleTime: 0,
-    retry: false,
+    queryFn: () => request<Settings>(path),
+    staleTime: 0, retry: false, refetchOnWindowFocus: false,
   });
   return <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}>
     <DialogContent className="flex max-h-[90dvh] max-w-[calc(100%-2rem)] flex-col overflow-auto sm:max-w-xl">
       <DialogHeader>
-        <DialogTitle>评测设置 · 必评项</DialogTitle>
-        <DialogDescription>{scope.versionLabel} · 选择本版本评测时需要收到的 Langfuse 评分</DialogDescription>
+        <DialogTitle>{title} · {scope.versionLabel}｜评分设置</DialogTitle>
+        <DialogDescription>每道题需要哪些评分？</DialogDescription>
       </DialogHeader>
-      {settings.isPending ? <p role="status" className="text-sm text-muted-foreground">正在读取必评项…</p>
+      {settings.isPending ? <p role="status" className="text-sm text-muted-foreground">正在读取评分设置…</p>
         : settings.isError ? <div className="space-y-2">
           <p role="alert" className="text-sm text-destructive">{evaluationRunError(settings.error)}</p>
           <Button variant="outline" onClick={() => void settings.refetch()}>重新读取</Button>
         </div>
-        : <ChecklistForm key={JSON.stringify([settings.data.revision, settings.data.connection])} settings={settings.data}
-          saving={saving} onSaving={setSaving} onClose={onClose} onReload={() => void settings.refetch()}
-          save={async (checks) => {
-            await request(path + "/checklist", {
+        : <ChecklistForm key={JSON.stringify([settings.data.revision, settings.data.connection])}
+          path={path} projectId={scope.projectId} settings={settings.data} saving={saving}
+          onSaving={setSaving} onClose={onClose} onReload={() => void settings.refetch()}
+          save={async checks => {
+            await request(path, {
               method: "PUT", headers: { "content-type": "application/json" },
               body: JSON.stringify({ revision: settings.data.revision, connection: settings.data.connection, checks }),
             });
             await Promise.all([
-              cache.invalidateQueries({ queryKey: ["evaluation-run-options", evaluationVersionPath(scope)] }),
+              cache.invalidateQueries({ queryKey: ["evaluation-run-options", versionPath] }),
               cache.invalidateQueries({ queryKey: ["evaluation-checklist", path] }),
             ]);
             onClose();
@@ -49,31 +74,41 @@ export function EvaluationChecklistSettings({ scope, onClose }: { scope: Evaluat
   </Dialog>;
 }
 
-function ChecklistForm({ settings, saving, onSaving, onClose, onReload, save }: {
-  settings: Settings; saving: boolean; onSaving: (saving: boolean) => void;
-  onClose: () => void; onReload: () => void; save: (checks: Check[]) => Promise<void>;
+function ChecklistForm({ path, projectId, settings, saving, onSaving, onClose, onReload, save }: {
+  path: string; projectId: string; settings: Settings; saving: boolean;
+  onSaving: (value: boolean) => void; onClose: () => void; onReload: () => void;
+  save: (checks: Check[]) => Promise<void>;
 }) {
-  const nextKey = useRef(settings.checks.length);
-  const [rows, setRows] = useState(() => settings.checks.map((check, key) => ({
-    key, label: check.label, configId: check.configId, evaluatorVersion: check.evaluatorVersion ?? "",
-    rule: check.rule, minimum: check.minimum === undefined ? "" : String(check.minimum),
+  type Row = Omit<Check, "minimum"> & { minimum?: string };
+  const [rows, setRows] = useState<Row[]>(() => settings.checks.map(({ minimum, ...check }) => ({
+    ...check, ...(minimum !== undefined && { minimum: String(minimum) }),
   })));
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
-  type Row = typeof rows[number];
-  function update(key: number, change: Partial<Row>) {
-    setRows(current => current.map(row => row.key === key ? { ...row, ...change } : row));
+  const catalog = useQuery({
+    queryKey: ["evaluation-checklist-candidates", path, settings.connection],
+    queryFn: () => request<Catalog>(path + "/candidates"),
+    enabled: Boolean(settings.connection), staleTime: 0, retry: false, refetchOnWindowFocus: false,
+  });
+  const data = !catalog.isError && catalog.data && catalog.data.connection.id === settings.connection?.id &&
+    catalog.data.connection.revision === settings.connection?.revision ? catalog.data : undefined;
+  const candidates = data?.candidates ?? [];
+  const missing = rows.filter(row => !candidates.some(candidate => candidate.id === row.configId));
+  const options: Candidate[] = [...candidates, ...missing.map(row => ({
+    id: row.configId, label: row.label, type: null, unavailable: true,
+  }))];
+
+  function update(configId: string, change: Partial<Row>) {
+    setRows(current => current.map(row => row.configId === configId ? { ...row, ...change } : row));
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving || !settings.connection || conflict) return;
-    setError(undefined);
+    setError("");
     onSaving(true);
     try {
-      await save(rows.map(({ label, configId, evaluatorVersion, rule, minimum }) => ({
-        label: label.trim(), configId: configId.trim(), rule,
-        ...(evaluatorVersion.trim() && { evaluatorVersion: evaluatorVersion.trim() }),
-        ...(rule === "minimum" && { minimum: Number(minimum) }),
+      await save(rows.map(({ minimum, ...check }) => ({
+        ...check, ...(check.rule === "minimum" && { minimum: Number(minimum) }),
       })));
     } catch (cause) {
       setConflict((cause as { status?: number }).status === 409);
@@ -84,41 +119,82 @@ function ChecklistForm({ settings, saving, onSaving, onClose, onReload, save }: 
   }
   return <form onSubmit={submit} className="space-y-4 text-sm">
     {!settings.connection && <p className="text-muted-foreground">请先在项目设置中检查 Langfuse 连接。</p>}
-    {settings.stale && <p className="text-muted-foreground">评分连接已更新。请填写当前连接中的评估器。</p>}
+    {settings.stale && <div className="space-y-1">
+      <p>评分连接已更新，请重新选择评估器。</p>
+      {settings.previousLabels?.map((check, index) => <p className="text-muted-foreground" key={index}>
+        原设置 · {check.label} · {scoreCriterionText(check)}
+      </p>)}
+    </div>}
     {settings.connection && <fieldset disabled={saving || conflict} className="space-y-3">
-      <p className="text-muted-foreground">填写 Langfuse 的评估器配置 ID。保存空列表会关闭本版本的必评项。</p>
-      {rows.map((row, index) => <fieldset key={row.key} className="space-y-2 rounded-md border p-3">
-        <legend className="px-1 font-medium">必评项 {index + 1}</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="space-y-1"><span>检查项名称</span><Input required maxLength={80} value={row.label} onChange={e => update(row.key, { label: e.target.value })} /></label>
-          <label className="space-y-1"><span>评估器配置 ID</span><Input required maxLength={200} value={row.configId} onChange={e => update(row.key, { configId: e.target.value })} /></label>
-          <label className="space-y-1"><span>评估器版本（选填）</span><Input maxLength={200} value={row.evaluatorVersion} onChange={e => update(row.key, { evaluatorVersion: e.target.value })} /></label>
-          <div className="space-y-1">
-            <label htmlFor={"check-rule-" + row.key}>判定方式</label>
-            <Select disabled={saving || conflict} value={row.rule} onValueChange={value => update(row.key, { rule: value as Rule })}>
-              <SelectTrigger id={"check-rule-" + row.key}><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="received">仅检查是否收到</SelectItem>
-                <SelectItem value="boolean">布尔值为真通过</SelectItem>
-                <SelectItem value="minimum">数值达到下限通过</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {row.rule === "minimum" && <label className="space-y-1"><span>通过下限</span><Input type="number" step="any" required value={row.minimum} onChange={e => update(row.key, { minimum: e.target.value })} /></label>}
-        </div>
-        <Button type="button" variant="ghost" size="sm" aria-label={"移除必评项 " + (index + 1)}
-          onClick={() => setRows(current => current.filter(check => check.key !== row.key))}>移除</Button>
-      </fieldset>)}
-      <Button type="button" variant="outline" size="sm" disabled={rows.length >= 12} onClick={() => {
-        const key = nextKey.current++;
-        setRows(current => [...current, { key, label: "", configId: "", evaluatorVersion: "", rule: "received", minimum: "" }]);
-      }}>添加必评项</Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground">{data?.source === "history" ? "本项目已收到过评分的评估器" : "Langfuse 评估器"}</p>
+        <Button type="button" variant="ghost" size="sm" disabled={catalog.isFetching}
+          onClick={() => void catalog.refetch()}>刷新列表</Button>
+      </div>
+      {catalog.isPending && <p role="status">正在读取评估器…</p>}
+      {catalog.isError && <p role="alert" className="text-destructive">{evaluationRunError(catalog.error)}</p>}
+      {data && !candidates.length && <p className="text-muted-foreground">
+        {data.source === "history" ? "评估器首次返回评分后会出现在这里。" : "当前连接中还没有评估器。"}{" "}
+        <Link to="/projects/$projectId/evaluations" params={{ projectId }} className="text-primary underline-offset-4 hover:underline">打开项目评测</Link>
+      </p>}
+      {options.length > 0 && <ul className="divide-y rounded-md border">
+        {options.map((candidate, index) => {
+          const row = rows.find(value => value.configId === candidate.id);
+          const sameName = options.some(other => other.id !== candidate.id && other.label === candidate.label &&
+            other.ruleName === candidate.ruleName);
+          const hint = [candidate.ruleName, candidate.enabled === false && "规则已停用",
+            candidate.partial && "仅对部分匹配题目评分",
+            candidate.unavailable && (row ? "来源待核对" : "暂时无法核对评分来源")].filter(Boolean).join(" · ");
+          return <li className="space-y-2 p-3" key={candidate.id}>
+            <label className="flex items-start gap-2">
+              <Checkbox checked={Boolean(row)} className="mt-0.5"
+                disabled={!row && (Boolean(candidate.unavailable) || rows.length >= 12)}
+                onCheckedChange={checked => setRows(current => checked
+                  ? [...current, { configId: candidate.id, label: candidate.label, rule: "received" }]
+                  : current.filter(value => value.configId !== candidate.id))} />
+              <span className="min-w-0 break-words">
+                {row?.label ?? candidate.label}
+                {sameName && <span className="text-muted-foreground"> · 来源 {index + 1}</span>}
+                {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+              </span>
+            </label>
+            {row && <div className="space-y-2 pl-6">
+              {candidate.type === "NUMERIC" && !candidate.unavailable && <label className="flex items-center gap-2">
+                <Checkbox checked={row.rule === "minimum"}
+                  onCheckedChange={checked => update(row.configId, { rule: checked ? "minimum" : "received" })} />
+                为这项评分设置及格线
+              </label>}
+              {candidate.type === "BOOLEAN" && !candidate.unavailable && <label className="flex items-center gap-2">
+                <Checkbox checked={row.rule === "boolean"}
+                  onCheckedChange={checked => update(row.configId, { rule: checked ? "boolean" : "received" })} />
+                把「是」算作通过
+              </label>}
+              {row.rule === "minimum" && candidate.type === "NUMERIC" && !candidate.unavailable && <label className="flex flex-wrap items-center gap-2">
+                得分达到 <Input className="w-28" aria-label="及格线" type="number" step="any" required
+                  value={row.minimum ?? ""} onChange={event => update(row.configId, { minimum: event.target.value })} />
+                分就算通过（含该分数）
+              </label>}
+              {(candidate.unavailable || (candidate.type !== "NUMERIC" && candidate.type !== "BOOLEAN") ||
+                (row.rule === "minimum" && candidate.type !== "NUMERIC") ||
+                (row.rule === "boolean" && candidate.type !== "BOOLEAN")) && (
+                row.rule === "received" ? <p className="text-xs text-muted-foreground">当前仅收分，评分类型或来源待核对。</p>
+                  : <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-muted-foreground">原设置 · {scoreCriterionText({ ...row, minimum: Number(row.minimum) })}</span>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => update(row.configId, { rule: "received" })}>改为只收分</Button>
+                  </div>
+              )}
+            </div>}
+          </li>;
+        })}
+      </ul>}
+      {rows.length > 0 ? <p className="text-muted-foreground">每题都会核对所选评分。触发评分的条件在 Langfuse 中设置。</p>
+        : <p className="text-muted-foreground">保存后仍可获取已有评分，每题需要收哪些分将不作要求。</p>}
     </fieldset>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {conflict && <Button type="button" variant="outline" onClick={onReload}>重新读取</Button>}
     <DialogFooter>
       <Button type="button" variant="outline" disabled={saving} onClick={onClose}>取消</Button>
-      <Button type="submit" disabled={saving || conflict || !settings.connection}>{saving ? "保存中…" : "保存必评项"}</Button>
+      <Button type="submit" disabled={saving || conflict || !settings.connection}>{saving ? "保存中…" : "保存设置"}</Button>
     </DialogFooter>
   </form>;
 }

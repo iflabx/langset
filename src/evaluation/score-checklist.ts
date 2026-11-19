@@ -1,7 +1,12 @@
+import { sha256 } from "../package/contract.js";
 import { z } from "zod";
 import type { Database } from "../db/pool.js";
 import { availableVersion } from "./snapshot-source.js";
 import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
+
+const evaluatorAssignmentPrefix = "rule-evaluator:";
+export const evaluatorAssignmentKey = (ruleId: string, evaluatorId: string) =>
+  evaluatorAssignmentPrefix + sha256(JSON.stringify([ruleId, evaluatorId]));
 
 const scoreId = z.string().trim().regex(/^[a-z0-9_.:-]{1,200}$/iu);
 const scorer = z.strictObject({ configId: scoreId, evaluatorVersion: scoreId.optional() });
@@ -75,6 +80,7 @@ export function freezeChecklist(selection: z.infer<typeof legacyChecklistSelecti
 type Score = {
   name: string;
   evaluatorConfigId: string | null;
+  evaluatorAssignmentId?: string | null;
   evaluatorVersion?: string | null;
   source: string;
   value: unknown;
@@ -94,7 +100,8 @@ export function checklistResult(plan: ScorePlan, item: Item, exposeNames = false
   const checks = plan.checks.map((check) => {
     const needsPass = !("rule" in check) || check.rule !== "received";
     const candidates = applicable === true && item.status === "succeeded" && item.traceVerified
-      ? item.scores.filter((score) => score.source === ("rule" in plan ? plan.rule.source : "EVAL") && score.evaluatorConfigId === check.configId)
+      ? item.scores.filter(score => score.source === ("rule" in plan ? plan.rule.source : "EVAL") &&
+        (check.configId.startsWith(evaluatorAssignmentPrefix) ? score.evaluatorAssignmentId : score.evaluatorConfigId) === check.configId)
       : [];
     const matches = candidates.filter((score) =>
       !check.evaluatorVersion || score.evaluatorVersion === check.evaluatorVersion);
@@ -132,7 +139,8 @@ export function checklistResult(plan: ScorePlan, item: Item, exposeNames = false
     : applicable === false ? undefined
     : item.status === "succeeded" ? (!item.traceVerified ? "unverified_trace" : undefined)
     : item.status === "pending" || item.status === "sending" ? undefined : "execution_incomplete";
-  return checklistVerdict(applicable, checks, reason);
+  return { ...checklistVerdict(applicable, checks, reason),
+    awaitingScores: item.status === "succeeded" && checks.some(check => check.required && check.state === "waiting") };
 }
 
 function checklistVerdict<T extends { required: boolean; received: boolean; state: CheckState }>(
@@ -164,12 +172,25 @@ function evidenceResult(plan: EvidencePlan, item: Item, evidence: Awaited<Return
 
 export type ChecklistResult = ReturnType<typeof checklistResult> | ReturnType<typeof evidenceResult>;
 
+export const scoreFilters = ["complete", "waiting", "passed", "failed", "insufficient"] as const;
+export type ScoreFilter = typeof scoreFilters[number];
+
+export function matchesScoreFilter(item: ChecklistResult, filter: ScoreFilter) {
+  if (filter === "complete") return item.applicable === true && item.required > 0 && item.required === item.received;
+  if (filter === "waiting") return "awaitingScores" in item && item.awaitingScores;
+  if (filter === "insufficient") return item.verdict === "insufficient" ||
+    item.checks.some(check => check.required && (check.state === "ambiguous" || check.state === "unavailable"));
+  return item.verdict === filter;
+}
+
 export function summarizeChecklist(planned: number, results: ChecklistResult[]) {
   const passed = results.filter((item) => item.verdict === "passed").length;
   const failed = results.filter((item) => item.verdict === "failed").length;
   const applicable = results.filter((item) => item.applicable === true);
   return {
     planned, passed, decided: passed + failed,
+    awaitingScores: results.filter(item => matchesScoreFilter(item, "waiting")).length,
+    unableToJudge: results.filter(item => matchesScoreFilter(item, "insufficient")).length,
     complete: applicable.filter((item) => item.required > 0 && item.required === item.received).length,
     applicable: applicable.length,
     unknown: results.filter((item) => item.applicable === null).length,
@@ -189,9 +210,11 @@ export async function readChecklistResults(
        i.checklist_applicable AS applicable,
        coalesce((
          SELECT jsonb_agg(jsonb_build_object('name',s.payload->'name','source',s.payload->'source',
-           'evaluatorConfigId',s.payload->'evaluatorConfigId','evaluatorVersion',s.payload->'evaluatorVersion','value',s.payload->'value'))
+           'evaluatorConfigId',s.payload->'evaluatorConfigId','evaluatorAssignmentId',s.payload->'evaluatorAssignmentId',
+           'evaluatorVersion',s.payload->'evaluatorVersion','value',s.payload->'value'))
          FROM evaluation_run_score s
-         WHERE s.run_id=i.run_id AND s.ordinal=i.ordinal AND s.payload->>'evaluatorConfigId'=ANY($2::text[])
+         WHERE s.run_id=i.run_id AND s.ordinal=i.ordinal AND
+           (s.payload->>'evaluatorConfigId'=ANY($2::text[]) OR s.payload->>'evaluatorAssignmentId'=ANY($2::text[]))
        ),'[]'::jsonb) AS scores
      FROM evaluation_run_item i JOIN evaluation_run r ON r.id=i.run_id
      JOIN test_set ts ON ts.id=r.test_set_id AND ts.project_id=r.project_id

@@ -1,3 +1,4 @@
+import { evaluatorAssignmentKey } from "./score-checklist.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Config } from "../config.js";
@@ -32,6 +33,8 @@ const score = z.object({
   metadata: z.object({
     evaluatorVersion: id.optional().catch(undefined),
     job_configuration_id: id.optional().catch(undefined),
+    evaluation_rule_id: id.optional().catch(undefined),
+    evaluator_id: id.optional().catch(undefined),
   }).nullish().catch(null),
 });
 const scorePage = z.object({
@@ -58,6 +61,7 @@ type Score = {
   comment: string | null;
   configId: string | null;
   evaluatorConfigId?: string;
+  evaluatorAssignmentId?: string;
   evaluatorVersion: string | null;
   timestamp: string;
   updatedAt: string;
@@ -224,6 +228,9 @@ export async function refreshEvaluationScores(
             continue;
           const evaluatorConfigId = entry.source === "EVAL"
             ? safeId(entry.metadata?.job_configuration_id) : null;
+          // Langfuse v4 includes both identifiers in EVAL score execution metadata.
+          const ruleId = safeId(entry.metadata?.evaluation_rule_id);
+          const evaluatorId = entry.source === "EVAL" ? safeId(entry.metadata?.evaluator_id) : null;
           found.set(entry.id, {
             id: entry.id,
             ordinal: item.ordinal,
@@ -237,6 +244,7 @@ export async function refreshEvaluationScores(
                 : redactEvaluationText(entry.comment, secrets),
             configId: safeId(entry.configId),
             ...(evaluatorConfigId && { evaluatorConfigId }),
+            ...(ruleId && evaluatorId && { evaluatorAssignmentId: evaluatorAssignmentKey(ruleId, evaluatorId) }),
             evaluatorVersion: safeId(entry.metadata?.evaluatorVersion),
             timestamp: entry.timestamp,
             updatedAt,

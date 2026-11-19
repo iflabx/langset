@@ -12,6 +12,7 @@ import {
   EvaluationRunDialog,
   evaluationExecutionLabels as labels,
   type EvaluationRunScope,
+  type ScoreCriterion,
   evaluationRunError,
   evaluationScoringLabels,
   isActiveEvaluation as active,
@@ -87,6 +88,7 @@ type ChecklistResult = {
 type ChecklistSummary = {
   planned: number; passed: number; decided: number; complete: number; applicable: number;
   unknown: number; waiting: number; insufficient: number; notApplicable: number;
+  awaitingScores: number; unableToJudge: number;
 };
 type Detail = {
   id: string;
@@ -106,7 +108,7 @@ type Detail = {
   scoreError: string | null;
   scoreCheckedAt: string | null;
   scoringCoverage: { scored: number; eligible: number };
-  checklist?: { title: string; version: string; collectionOnly?: boolean };
+  checklist?: { title: string; version: string; collectionOnly?: boolean; checks?: ScoreCriterion[] };
   checklistSummary?: ChecklistSummary;
   scoreGroups: (ScoreGroup & { items: number; scores: number })[];
   scoreAutoReadUntil: string | null;
@@ -205,6 +207,7 @@ function RunPage() {
 
 function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const [page, setPage] = useState(1);
+  const [scoreFilter, setScoreFilter] = useState<"complete" | "waiting" | "passed" | "failed" | "insufficient">();
   const [sourceOpen, setSourceOpen] = useState(false);
   const [mode, setMode] = useState<RecordMode>("list");
   const previewTrigger = useRef<HTMLElement>(null);
@@ -243,7 +246,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const run = (canRetainReadResult(detail.error) ? detail.data : undefined);
   const canExport = access.canRead && access.data?.capabilities.export === true;
   const items = useQuery({
-    queryKey: ["evaluation-run-items", path, page, canExport],
+    queryKey: ["evaluation-run-items", path, page, canExport, scoreFilter],
     enabled: Boolean(run) && access.canRead,
     queryFn: ({ signal }) =>
       request<{ total: number; items: Item[] }>(
@@ -252,14 +255,18 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           (page - 1) * pageSize +
           "&limit=" +
           pageSize +
-          (canExport ? "&preview=true" : "&preview=source"),
+          (canExport ? "&preview=true" : "&preview=source") + (scoreFilter ? "&scoring=" + scoreFilter : ""),
         { signal },
       ),
     retry: false,
     refetchInterval: active(run?.status) || run?.repairActive ? 3000 : false,
   });
-  useRefreshOnChange(path + ":" + page + ":" + canExport, JSON.stringify([run?.status, run?.reported, run?.scoreCheckedAt, run?.scoringCoverage.scored]), items.refetch, items.isPending);
-  const readableItems = (canRetainReadResult(items.error) ? items.data : undefined);
+  useRefreshOnChange(path + ":" + page + ":" + canExport + ":" + scoreFilter, JSON.stringify([run?.status, run?.reported, run?.scoreCheckedAt, run?.scoringCoverage.scored]), items.refetch, items.isPending);
+  const readableItems = canRetainReadResult(items.error) ? items.data : undefined;
+  const filteredTotal = scoreFilter ? readableItems?.total : undefined;
+  useEffect(() => {
+    if (filteredTotal !== undefined) setPage(current => Math.min(current, Math.max(1, Math.ceil(filteredTotal / pageSize))));
+  }, [filteredTotal]);
   const offset = (page - 1) * pageSize;
   const rowNavigation = useRecordDetail({ rowKey: (row) => row.ordinal, rows: readableItems?.items ?? [], offset, total: items.data?.total ?? run?.count ?? 0,
     pageSize, onPageChange: setPage, pending: items.isPending || !canRetainReadResult(items.error), mode });
@@ -326,6 +333,8 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const scoreGroups = run.scoreGroups ?? [];
   const multipleScores = scoreGroups.length > 1;
   const item = rowNavigation.row;
+  const externalScores = run.checklist?.version === "external-scores-v1";
+  const totalItems = items.data?.total ?? (scoreFilter ? 0 : run.count);
   const backLabel =
     returnSearch.from === "version" && scope
       ? "返回测试集版本"
@@ -427,7 +436,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
               {stopped ? "已停止" : (labels[run.status] ?? "状态待核对")}
             </Badge>
             <span className="text-sm">
-              已取得答案 {succeeded} / {run.count} 条
+              {externalScores ? succeeded + " 题已回答 · 共 " + run.count + " 题" : <>已取得答案 {succeeded} / {run.count} 条</>}
             </span>
           </div>
           {access.canWrite && running && (
@@ -447,7 +456,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           <span>
             {run.scoreMode !== "langfuse" || (!running && run.scoringCoverage.eligible === 0)
               ? evaluationScoringLabels[run.scoring] ?? "评分状态待核对"
-              : run.checklist ? "已冻结评分清单" : "评分完整性尚未确认"}
+              : run.checklist ? (externalScores ? "Langfuse 评分" : "已冻结评分清单") : "尚未指定每题需要哪些评分，无法核对是否收齐"}
           </span>
           {access.canWrite &&
             !active(run.status) &&
@@ -497,7 +506,27 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
             {evaluationRunError(run.scoreError)}
           </p>
         )}
-        {run.checklist && run.checklistSummary && <section aria-label="检查清单" className="space-y-2 border-t pt-3 text-sm">
+        {externalScores && run.checklistSummary && <section aria-label="评分进度" className="w-full space-y-2 border-t pt-3 text-sm">
+          <div className="flex flex-wrap gap-2">
+            {([
+              ["complete", run.checklistSummary.complete, "评分已收齐"],
+              ["waiting", run.checklistSummary.awaitingScores, "等待评分"],
+              ...(!run.checklist?.collectionOnly ? [
+                ["passed", run.checklistSummary.passed, "通过"] as const,
+                ["failed", run.checklistSummary.decided - run.checklistSummary.passed, "未通过"] as const,
+              ] : []),
+              ["insufficient", run.checklistSummary.unableToJudge, "暂时无法判断"],
+            ] as const).map(([filter, count, label]) => {
+              const text = count + " 题" + label;
+              return count || scoreFilter === filter
+                ? <Button key={filter} size="sm" variant={scoreFilter === filter ? "secondary" : "outline"}
+                  aria-pressed={scoreFilter === filter}
+                  onClick={() => { setPage(1); setScoreFilter(current => current === filter ? undefined : filter); }}>{text}</Button>
+                : <span key={filter} className="self-center px-2 text-muted-foreground">{text}</span>;
+            })}
+          </div>
+        </section>}
+        {!externalScores && run.checklist && run.checklistSummary && <section aria-label="检查清单" className="space-y-2 border-t pt-3 text-sm">
           <h2 className="font-medium">{run.checklist.version === "draft-selection-evidence-v1"
             ? "历史试点 · LangSet 项目助手写入" : run.checklist.title}</h2>
           {run.checklist.version === "draft-selection-evidence-v1" && <p className="text-muted-foreground">
@@ -546,8 +575,9 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           </p>
         )}
       </Card>
-      <div className="flex justify-start">
+      <div className="flex flex-wrap items-center gap-2">
         <RecordModeControl mode={mode} onChange={setMode} />
+        {scoreFilter && <Button variant="ghost" size="sm" onClick={() => { setPage(1); setScoreFilter(undefined); }}>查看全部题目</Button>}
       </div>
       <QueryFeedback busy={detail.isFetching || items.isFetching} error={detail.error || (readableItems && items.error)} onRetry={() => { void detail.refetch(); void items.refetch(); }} />
       <div ref={rowNavigation.region} tabIndex={-1}>
@@ -663,10 +693,11 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         )}
       </Card>}
       </div>
+      {scoreFilter && readableItems?.total === 0 && <p className="text-sm text-muted-foreground">当前没有符合此状态的题目。</p>}
       <Pagination
-        total={run.count}
+        total={totalItems}
         current={page}
-        pages={Math.ceil(run.count / pageSize)}
+        pages={Math.ceil(totalItems / pageSize)}
         unit="条"
         onChange={setPage}
       />
@@ -920,6 +951,7 @@ function ItemPreview({
   onProcess?: (turn: number) => void;
 }) {
   const historicalDraft = run.checklist?.version === "draft-selection-evidence-v1";
+  const externalScores = run.checklist?.version === "external-scores-v1";
   const groups = new Map(scoreGroups.map((group) => [scoreGroupKey(group), { group, scores: [] as Score[] }]));
   for (const score of answer?.scores ?? []) {
     const key = scoreGroupKey(score);
@@ -941,8 +973,8 @@ function ItemPreview({
       )}
       {item?.checklist && <section aria-label="检查项" className="space-y-2 border-t pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-medium">{historicalDraft ? "历史试点 · LangSet 项目助手写入" : "检查项"}</h3>
-          <Badge variant="outline">{verdictLabels[item.checklist.verdict]}</Badge>
+          <h3 className="font-medium">{historicalDraft ? "历史试点 · LangSet 项目助手写入" : externalScores ? "本题需要的评分" : "检查项"}</h3>
+          <Badge variant="outline">{externalScores && item.checklist.verdict === "insufficient" ? "暂时无法判断" : externalScores && item.checklist.verdict === "failed" ? "未通过" : verdictLabels[item.checklist.verdict]}</Badge>
           {item.checklist.applicable === true && <span className="tabular-nums text-muted-foreground">已收 {item.checklist.received}/{item.checklist.required}</span>}
         </div>
         {historicalDraft && <p className="text-xs text-muted-foreground">被测应用作答 · {run.target.name}</p>}
@@ -950,18 +982,18 @@ function ItemPreview({
         {item.checklist.reason && <p className="text-xs text-muted-foreground">{checklistReasons[item.checklist.reason]}</p>}
         <dl className="divide-y rounded-md border bg-muted/30">
           {item.checklist.checks.map((check) => <div key={check.id} className="space-y-1 p-3">
-            <dt className="font-medium">{check.label} <span className="text-xs font-normal text-muted-foreground">· {check.required ? "必评" : "诊断"}</span></dt>
+            <dt className="font-medium">{check.label} {!externalScores && <span className="text-xs font-normal text-muted-foreground">· {check.required ? "必评" : "诊断"}</span>}</dt>
             <dd className="break-words text-muted-foreground">
-              {check.issue ? checklistIssues[check.issue] : checkLabels[check.state]}
+              {check.issue ? checklistIssues[check.issue] : externalScores && check.state === "failed" ? "未通过" : checkLabels[check.state]}
             </dd>
-            {check.criteria && <dd className="text-xs text-muted-foreground">
-              {check.criteria.rule === "minimum" ? "通过下限 " + check.criteria.minimum
-                : check.criteria.rule === "boolean" ? "布尔值为真通过" : "仅检查是否收到"}
+            {check.criteria && check.criteria.rule !== "received" && <dd className="text-xs text-muted-foreground">
+              {check.criteria.rule === "minimum" ? "得分达到 " + check.criteria.minimum + " 分算通过" : "「是」算作通过"}
             </dd>}
-            {canExport && check.evaluator && !check.evidence && <dd className="break-words text-xs text-muted-foreground">
+            {!externalScores && canExport && check.evaluator && !check.evidence && <dd className="break-words text-xs text-muted-foreground">
               Langfuse · {check.evaluator.id}{check.evaluator.version && " · 版本 " + check.evaluator.version}
             </dd>}
-            {canExport && check.evidence && <dd className="break-words text-xs text-muted-foreground">
+            {externalScores && check.evidence?.value !== undefined && <dd>实收 {displayScore(check.evidence.value)}</dd>}
+            {!externalScores && canExport && check.evidence && <dd className="break-words text-xs text-muted-foreground">
               Langfuse · {check.evidence.name} · {check.evidence.evaluatorConfigId}
               {check.evidence.evaluatorVersion && " · 版本 " + check.evidence.evaluatorVersion}
               {check.evidence.value !== undefined && " · 实收 " + String(check.evidence.value)}

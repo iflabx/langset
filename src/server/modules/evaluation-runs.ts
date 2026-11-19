@@ -1,6 +1,7 @@
 import { evaluationRunProcess } from "../../evaluation/run-process.js";
-import { evaluationChecklistSettings, saveChecklistSettings } from "../../evaluation/checklist-settings.js";
+import { evaluationChecklistSettings, evaluationChecklistCandidates, saveChecklistSettings } from "../../evaluation/checklist-settings.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { scoreFilters } from "../../evaluation/score-checklist.js";
 import { z } from "zod";
 import { evaluationRunCsv } from "../../evaluation/run-export.js";
 import {
@@ -34,6 +35,7 @@ const page = z.strictObject({
   offset: z.coerce.number().int().min(0).max(1000).default(0),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   preview: z.enum(["true", "source"]).optional(),
+  scoring: z.enum(scoreFilters).optional(),
 });
 const listQuery = z.strictObject({
   projectId: z.string().min(1).max(200).optional(),
@@ -182,6 +184,9 @@ export function registerEvaluationRuns({
   app.get<{ Params: Params }>(admission + "/checklist", guarded, (request, reply) =>
     allowed(request, reply, actor => evaluationChecklistSettings(db, config, request.params, actor)),
   );
+  app.get<{ Params: Params }>(admission + "/checklist/candidates", guarded, (request, reply) =>
+    allowed(request, reply, actor => evaluationChecklistCandidates(db, config, request.params, actor)),
+  );
   app.put<{ Params: Params; Body: unknown }>(admission + "/checklist", guarded, (request, reply) =>
     allowed(request, reply, actor => saveChecklistSettings(db, config, request.params, actor, request.body)),
   );
@@ -232,6 +237,7 @@ export function registerEvaluationRuns({
                     input.data.preview === "true" ? artifacts : undefined,
                 }
               : undefined,
+            input.data.scoring,
           );
         },
         input.success && input.data.preview === "true",

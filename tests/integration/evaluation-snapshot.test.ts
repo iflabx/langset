@@ -101,6 +101,7 @@ let observationReads = 0;
 let waitForTarget: ((question: string) => Promise<void>) | undefined;
 let pausedSnapshotRead: (() => Promise<void>) | undefined;
 let externalBrokenPage: string | undefined;
+let evaluatorDirectoryStatus = 404;
 const webhookPath = "/api/evaluation/remote-trigger";
 const webhookOrigin = "https://evaluation.example.test";
 let endpoint: string;
@@ -235,6 +236,20 @@ function fakeLangfuse() {
         { successes: batch.map(({ id }) => ({ id, status: 201 })), errors: [] },
         207,
       );
+    }
+    if (path === "/api/public/v2/evaluators" || path === "/api/public/v2/evaluation-rules") {
+      if (evaluatorDirectoryStatus !== 200) return send({}, evaluatorDirectoryStatus);
+      if (path.endsWith("/evaluators")) {
+        const second = url.searchParams.get("cursor") === "page-2";
+        return send({ data: [{ id: second ? "judge-b" : "judge-a", name: "同名评估器",
+          outputDefinition: { dataType: second ? "BOOLEAN" : "NUMERIC" } }],
+          meta: second ? {} : { cursor: "page-2" } });
+      }
+      return send({ data: [
+        { id: "rule-a", name: "数值规则", enabled: true, sampling: 0.5, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-a" }] },
+        { id: "rule-b", name: "布尔规则", enabled: false, sampling: 1, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-b" }] },
+        { id: "rule-ambiguous", name: "共同规则", enabled: true, sampling: 1, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-a" }, { evaluatorId: "judge-b" }] },
+      ], meta: {} });
     }
     if (path === "/api/public/v2/scores" && request.method === "GET") {
       const observations = (url.searchParams.get("observationId") ?? "").split(
@@ -4079,9 +4094,23 @@ it("freezes the score checklist and reconciles required scores without resending
   const settings = path + "/evaluation-runs/checklist";
   const initial = await runRead(settings);
   expect(initial).toMatchObject({ revision: 0, checks: [] });
+  expect(await runRead(settings + "/candidates", viewer, 404)).toHaveProperty("error");
+  const history = await post(path + "/evaluation-runs", { ...await intent(path, 1), scoreMode: "langfuse" });
+  const historyRun = await done(history.id);
+  const historyLink = links.find(value => value.runName === historyRun.runName)!;
+  for (const [id, name] of [["ev01-answer", "答案质量"], ["ev01-process", "回答格式"]]) {
+    remoteScores.push({ id, name, traceId: historyLink.traceId, observationId: historyLink.observationId,
+      datasetRunId: historyLink.datasetRunId, dataType: "NUMERIC", source: "EVAL", value: 0, timestamp: stamp,
+      metadata: { job_configuration_id: id } });
+  }
+  await post(getRun(history.id) + "/scores/refresh", {}, headers, 200);
+  expect(await runRead(settings + "/candidates")).toMatchObject({ source: "history", candidates: expect.arrayContaining([
+    { id: "ev01-answer", label: "答案质量", type: "NUMERIC" },
+    { id: "ev01-process", label: "回答格式", type: "NUMERIC" },
+  ]) });
   const checks = [
     { label: "答案质量", configId: "ev01-answer", rule: "minimum", minimum: 0.8 },
-    { label: "回答格式", configId: "ev01-process", evaluatorVersion: "2", rule: "received" },
+    { label: "回答格式", configId: "ev01-process", rule: "received" },
   ];
   const input = { revision: 0, connection: initial.connection, checks };
   await putChecklist(settings, input, viewer, 404);
@@ -4092,7 +4121,8 @@ it("freezes the score checklist and reconciles required scores without resending
     requiredScores: { revision: 1, labels: ["答案质量", "回答格式"] },
   });
   const checklist = { version: "external-scores-v1", revision: 1 };
-  const intentBody = { ...await intent(path, 1), scoreMode: "langfuse", checklist };
+  await post(path + "/evaluation-runs", { ...await intent(path, 1), scoreMode: "langfuse", scoringRevision: 0 }, headers, 409);
+  const intentBody = { ...await intent(path, 1), scoreMode: "langfuse", checklist, scoringRevision: 1 };
   const { id } = await post(path + "/evaluation-runs", intentBody);
   const run = await done(id);
   expect(run).toMatchObject({ status: "completed", reported: 1, checklist: { version: "external-scores-v1" } });
@@ -4117,6 +4147,9 @@ it("freezes the score checklist and reconciles required scores without resending
     checklist: { required: 2, received: 1, verdict: "failed",
       checks: [{ id: "required-1", state: "failed" }, { id: "required-2", state: "waiting" }] },
   });
+  expect(await runRead(url + "/items?scoring=failed&limit=1")).toMatchObject({ total: 1, items: [{ ordinal: 1 }] });
+  expect(await runRead(url + "/items?scoring=waiting&limit=1")).toMatchObject({ total: 1, items: [{ ordinal: 1 }] });
+  expect(await runRead(url + "/items?scoring=complete&limit=1")).toMatchObject({ total: 0, items: [] });
   remoteScores.push({ ...score, id: "ev01-late", configId: null, value: 1,
     metadata: { evaluatorVersion: "2", job_configuration_id: "ev01-process" } });
   await post(url + "/scores/refresh", {}, headers, 200);
@@ -4124,6 +4157,8 @@ it("freezes the score checklist and reconciles required scores without resending
   expect((await runRead(url + "/items")).items[0]).toMatchObject({ scoreCount: 3, checklist: { received: 2, verdict: "failed" } });
   expect(await runRead(url)).toMatchObject({ checklistSummary: { planned: 1, decided: 1, passed: 0, applicable: 1, complete: 1 } });
   expect(targetPosts).toHaveLength(before);
+  expect(await runRead(url + "/items?scoring=waiting&limit=1")).toMatchObject({ total: 0, items: [] });
+  expect(await runRead(url + "/items?scoring=complete&limit=1")).toMatchObject({ total: 1, items: [{ ordinal: 1 }] });
   const updated = await putChecklist(settings, { ...input, revision: 1, checks: [checks[1]] });
   expect(updated).toMatchObject({ revision: 2, checks: [checks[1]] });
   await putChecklist(settings, { ...input, revision: 1 }, headers, 409);
@@ -4162,6 +4197,50 @@ it("freezes the score checklist and reconciles required scores without resending
   const locked = (await runRead(url + "/items")).items[0];
   expect(locked).not.toHaveProperty("checklist");
   expect(locked.scoreCount).toBe(3);
+});
+
+it("lists the paginated scoring directory and verifies the chosen identity and type", async () => {
+  const path = await publish("评分器目录", [record("目录查询")]);
+  const settings = path + "/evaluation-runs/checklist";
+  const initial = await runRead(settings);
+  const input = { revision: 0, connection: initial.connection };
+  const { evaluatorAssignmentKey } = await import("../../src/evaluation/score-checklist.js");
+  const ruleA = evaluatorAssignmentKey("rule-a", "judge-a");
+  const ruleB = evaluatorAssignmentKey("rule-b", "judge-b");
+  const sharedB = evaluatorAssignmentKey("rule-ambiguous", "judge-b");
+  evaluatorDirectoryStatus = 200;
+  try {
+    expect(await runRead(settings + "/candidates")).toMatchObject({ source: "directory", candidates: [
+      { id: ruleA, type: "NUMERIC", enabled: true, partial: true },
+      { id: evaluatorAssignmentKey("rule-ambiguous", "judge-a"), type: "NUMERIC" },
+      { id: ruleB, type: "BOOLEAN", enabled: false },
+      { id: sharedB, type: "BOOLEAN" },
+    ] });
+    await putChecklist(settings, { ...input, checks: [{ configId: ruleA, label: "同名评估器", rule: "boolean" }] }, headers, 422);
+    await putChecklist(settings, { ...input, checks: [{ configId: "unlisted", label: "同名评估器", rule: "received" }] }, headers, 422);
+    const saved = await putChecklist(settings, { ...input, checks: [{ configId: sharedB, label: "自填名称", rule: "boolean" }] });
+    expect(saved.checks).toEqual([{ configId: sharedB, label: "同名评估器", rule: "boolean" }]);
+    const { id } = await post(path + "/evaluation-runs", { ...await intent(path, 1), scoreMode: "langfuse",
+      checklist: { version: "external-scores-v1", revision: 1 } });
+    const run = await done(id);
+    const link = links.find(value => value.runName === run.runName)!;
+    const score = { traceId: link.traceId, observationId: link.observationId, datasetRunId: link.datasetRunId,
+      name: "同名评估器", dataType: "BOOLEAN", source: "EVAL", timestamp: stamp, value: 1 };
+    remoteScores.push({ ...score, id: "same-rule-other-evaluator",
+      metadata: { job_configuration_id: "rule-ambiguous", evaluation_rule_id: "rule-ambiguous", evaluator_id: "judge-a" } });
+    const url = getRun(id);
+    await post(url + "/scores/refresh", {}, headers, 200);
+    expect(await runRead(url + "/items?scoring=waiting")).toMatchObject({ total: 1 });
+    remoteScores.push({ ...score, id: "selected-rule-and-evaluator",
+      metadata: { job_configuration_id: "rule-ambiguous", evaluation_rule_id: "rule-ambiguous", evaluator_id: "judge-b" } });
+    await post(url + "/scores/refresh", {}, headers, 200);
+    expect(await runRead(url + "/items?scoring=passed")).toMatchObject({ total: 1 });
+    evaluatorDirectoryStatus = 403;
+    expect(await runRead(settings + "/candidates", headers, 502)).toMatchObject({ error: { code: "evaluation_catalog_unauthorized" } });
+    expect((await runRead(settings)).checks).toEqual(saved.checks);
+  } finally {
+    evaluatorDirectoryStatus = 404;
+  }
 });
 
 it("retires draft pilots and preserves idempotent replay and old details", async () => {
