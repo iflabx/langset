@@ -47,15 +47,18 @@ export function scoreGroupKey(group: ScoreGroup | Score) {
 }
 
 export function scoreGroupLabel(group: ScoreGroup | Score, groups: (ScoreGroup | Score)[]) {
-  const sameName = groups.some(other => other.name === group.name && scoreGroupKey(other) !== scoreGroupKey(group));
-  if (!sameName) return group.source === "EVAL" ? group.name : group.name + " · " + scoreSources[group.source];
+  const sameName = groups.filter(other => other.name === group.name && scoreGroupKey(other) !== scoreGroupKey(group));
+  if (!sameName.length) return group.source === "EVAL" ? group.name : group.name + " · " + scoreSources[group.source];
   const identity = evaluatorIdentity(group);
+  const suffix = identity?.slice(-8);
+  const needsFullIdentity = suffix && sameName.some(other =>
+    evaluatorIdentity(other) !== identity && evaluatorIdentity(other)?.endsWith(suffix));
   return [
     group.name,
     scoreSources[group.source],
     group.evaluatorVersion && "版本 " + group.evaluatorVersion,
     group.configId && "配置 " + group.configId,
-    identity && "来源 " + identity.slice(-8),
+    identity && "来源 " + (needsFullIdentity ? identity : suffix),
   ].filter(Boolean).join(" · ");
 }
 
@@ -159,7 +162,7 @@ export function EvaluationScoreDetails({
             {group.criterion && <p>本次通过标准 · {scoreCriterionText(group.criterion)}</p>}
             {group.evaluatorVersion && <p className="break-words">评估器版本 · {group.evaluatorVersion}</p>}
             {group.evaluatorUrl && <>
-              <p className="text-muted-foreground">提示词、评分模型和运行规则可在 Langfuse 查看当前配置。</p>
+              <p className="text-muted-foreground">可在 Langfuse 查看当前配置中的提示词、评分模型和运行规则。</p>
               <Button variant="outline" size="sm" asChild>
                 <a href={group.evaluatorUrl} target="_blank" rel="noreferrer">在 Langfuse 中查看配置 <ExternalLink aria-hidden="true" /></a>
               </Button>

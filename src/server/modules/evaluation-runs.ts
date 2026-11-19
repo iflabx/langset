@@ -39,7 +39,7 @@ const page = z.strictObject({
   scoring: z.enum(scoreFilters).optional(),
 });
 const scoreItemPage = page.pick({ offset: true, limit: true }).extend({
-  name: z.string().max(256),
+  name: z.string().max(2048),
   source: z.enum(["EVAL", "API", "ANNOTATION"]),
   configId: z.string().max(200).optional(),
   evaluatorVersion: z.string().max(200).optional(),

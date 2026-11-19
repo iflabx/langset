@@ -1826,10 +1826,15 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     .toEqual({ total: 1, items: [{ ordinal: 1, count: 1, value: 0 }] });
   expect(await runRead(scoreItems + "&evaluatorIdentity=evaluator-second", viewer))
     .toEqual({ total: 1, items: [{ ordinal: 2, count: 1, value: 1 }] });
-  expect(await runRead(url + "/items/1", viewer, 404)).toMatchObject({
-    error: { code: "evaluation_run_not_found" },
+  const other = await post("/api/projects", { name: "评分详情权限隔离" }, headers, 201);
+  await runRead(scoreItems.replace(projectId, other.project.id), headers, 404);
+  await runRead(scoreItems.replace(projectId, other.project.id), viewer, 404);
+  expect(await runRead(url + "/items/1", viewer)).toMatchObject({
+    scores: expect.arrayContaining([expect.objectContaining({
+      id: "duplicate-name-first", comment: "合成评分理由 duplicate-name-first",
+    })]),
   });
-}, 60_000);
+}, 75_000);
 
 it("EVAL-06 reads late typed scores from a verified root, preserves duplicate identities, and exports a scoped safe CSV", async () => {
   const rawQuestion = '="中文，带引号"\n下一行';
