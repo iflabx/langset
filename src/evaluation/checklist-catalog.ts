@@ -35,7 +35,7 @@ const rule = z.object({
 });
 const page = z.object({ data: z.array(z.unknown()).max(100), meta: z.object({ cursor: z.string().min(1).max(4096).nullish() }) });
 
-async function directory<T>(connection: Connection, resource: string, item: z.ZodType<T>, signal: AbortSignal) {
+export async function readEvaluationDirectory<T>(connection: Connection, resource: string, item: z.ZodType<T>, signal: AbortSignal) {
   const entries: T[] = [];
   const seen = new Set<string>();
   let cursor: string | undefined;
@@ -67,8 +67,8 @@ export async function checklistCatalog(db: Pick<Database, "query">, projectId: s
   let evaluators;
   let rules;
   try {
-    evaluators = await directory(connection, "evaluators", evaluator, signal);
-    rules = await directory(connection, "evaluation-rules", rule, signal);
+    evaluators = await readEvaluationDirectory(connection, "evaluators", evaluator, signal);
+    rules = await readEvaluationDirectory(connection, "evaluation-rules", rule, signal);
   } catch (error) {
     if (!(error instanceof EvaluationHttpError && (error.status === 404 || error.status === 405))) {
       if (error instanceof EvaluationProfileError) throw error;

@@ -1,7 +1,9 @@
+import { ScoreRulesPanel } from "./score-rules-panel";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, ExternalLink } from "lucide-react";
-import { scoreCriterionText, type ScoreCriterion } from "@/components/evaluation-run";
+import { ChevronRight } from "lucide-react";
+import { type ScoreCriterion } from "@/components/evaluation-run";
 import { readableQuestion, ResultText } from "@/components/evaluation-result-content";
 import { RecordDetailSheet } from "@/components/record-reader";
 import { RecordDisclosure } from "@/components/record-content";
@@ -76,11 +78,12 @@ export function scoreSummaryText(group: ScoreGroupSummary, eligible: number) {
 }
 
 const previewCount = 5;
-const scoreTypes = { NUMERIC: "数值评分", BOOLEAN: "是／否", CATEGORICAL: "分类评分" };
+
 
 export function EvaluationScoreDetails({
-  group, label, path, eligible, scoreCheckedAt, canExport, onClose, onRestoreFocus,
+  group, label, path, initialTab, eligible, scoreCheckedAt, canExport, onClose, onRestoreFocus,
 }: {
+  initialTab: "rules" | "results";
   group: ScoreGroupSummary;
   label: string;
   path: string;
@@ -90,18 +93,23 @@ export function EvaluationScoreDetails({
   onClose: () => void;
   onRestoreFocus: () => void;
 }) {
+  const [tab, setTab] = useState<string>(initialTab);
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<number>();
   const params = new URLSearchParams({
-    name: group.name, source: group.source, offset: String(page * previewCount), limit: String(previewCount),
+    name: group.name, source: group.source,
   });
   if (group.configId !== null) params.set("configId", group.configId);
   if (group.evaluatorVersion !== null) params.set("evaluatorVersion", group.evaluatorVersion);
   if (group.evaluatorIdentity !== null) params.set("evaluatorIdentity", group.evaluatorIdentity);
+  const rulesUrl = path + "/score-rules?" + params;
+  params.set("offset", String(page * previewCount));
+  params.set("limit", String(previewCount));
   const url = path + "/score-items?" + params;
   const items = useQuery({
     queryKey: ["evaluation-score-items", url],
     queryFn: ({ signal }) => request<{ items: ScoreItem[]; total: number }>(url, { signal }),
+    enabled: tab === "results",
     retry: false,
   });
   useRefreshOnChange(url, scoreCheckedAt ?? "", items.refetch, items.isPending);
@@ -110,7 +118,11 @@ export function EvaluationScoreDetails({
     <RecordDetailSheet open onClose={onClose} title={label}
       description={group.source === "EVAL" ? "Langfuse 自动评分" : "Langfuse · " + scoreSources[group.source]}
       onRestoreFocus={onRestoreFocus} widthPreferenceKey="langset:evaluation-score-width" initialWidth={520}>
-      <div className="space-y-5 text-sm">
+      <Tabs value={tab} onValueChange={setTab} className="text-sm">
+        <div className="sticky -top-5 z-10 bg-background pb-3"><TabsList aria-label="评分详情">
+          <TabsTrigger value="results">评分结果</TabsTrigger><TabsTrigger value="rules">评分规则</TabsTrigger>
+        </TabsList></div>
+        <TabsContent value="results">
         <section aria-label="本次评分" className="space-y-3">
           <div>
             <h3 className="font-medium">本次评分</h3>
@@ -155,21 +167,9 @@ export function EvaluationScoreDetails({
             </div>
           )}
         </section>
-        {(group.criterion || group.dataType || group.evaluatorVersion || group.evaluatorUrl) && (
-          <section aria-label="评分配置" className="space-y-2 border-t pt-4">
-            <h3 className="font-medium">评分配置</h3>
-            {group.dataType && <p>评分类型 · {scoreTypes[group.dataType]}</p>}
-            {group.criterion && <p>本次通过标准 · {scoreCriterionText(group.criterion)}</p>}
-            {group.evaluatorVersion && <p className="break-words">评估器版本 · {group.evaluatorVersion}</p>}
-            {group.evaluatorUrl && <>
-              <p className="text-muted-foreground">可在 Langfuse 查看当前配置中的提示词、评分模型和运行规则。</p>
-              <Button variant="outline" size="sm" asChild>
-                <a href={group.evaluatorUrl} target="_blank" rel="noreferrer">在 Langfuse 中查看配置 <ExternalLink aria-hidden="true" /></a>
-              </Button>
-            </>}
-          </section>
-        )}
-      </div>
+        </TabsContent>
+        <TabsContent value="rules"><ScoreRulesPanel url={rulesUrl} group={group} /></TabsContent>
+      </Tabs>
     </RecordDetailSheet>
   );
 }

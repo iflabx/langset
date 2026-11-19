@@ -204,6 +204,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const [mode, setMode] = useState<RecordMode>("list");
   const previewTrigger = useRef<HTMLElement>(null);
   const scoreTrigger = useRef<HTMLButtonElement>(null);
+  const [scoreTab, setScoreTab] = useState<"rules" | "results">("results");
   const [scoreSelection, setScoreSelection] = useState<ScoreGroupSummary>();
   const [runDialog, setRunDialog] = useState<"rerun" | "unsent">();
   const [sending, setSending] = useState(false);
@@ -560,14 +561,19 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                 {scoreGroups.map(group => {
                   const label = scoreGroupLabel(group, scoreGroups);
                   const summary = scoreSummaryText(group, run.scoringCoverage.eligible);
-                  return <li key={scoreGroupKey(group)}>
-                    <button type="button" aria-haspopup="dialog" aria-label={`查看 ${label} 详情，${summary}`}
-                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-sm px-1 py-2 text-left hover:bg-accent/50 focus-visible:outline focus-visible:-outline-offset-2"
-                      onClick={event => { scoreTrigger.current = event.currentTarget; setScoreSelection(group); }}>
-                      <span className="min-w-0 break-words font-medium">{label}</span>
-                      <span className="ml-auto flex items-center gap-2 tabular-nums text-muted-foreground">
-                        {summary}<ChevronRight className="size-4 shrink-0" aria-hidden="true" />
-                      </span>
+                  function openScore(tab: "rules" | "results", button: HTMLButtonElement) {
+                    scoreTrigger.current = button;
+                    setScoreTab(tab);
+                    setScoreSelection(group);
+                  }
+                  return <li key={scoreGroupKey(group)} className="flex items-center justify-between gap-3 py-1">
+                    <button type="button" aria-haspopup="dialog" aria-label={label + "，查看评分规则"}
+                      className="min-w-0 break-words rounded-sm px-1 py-2 text-left font-medium hover:underline focus-visible:outline"
+                      onClick={e => openScore("rules", e.currentTarget)}>{label}</button>
+                    <button type="button" aria-haspopup="dialog" aria-label={label + "，" + summary + "，查看评分结果"}
+                      className="flex shrink-0 items-center gap-1 rounded-sm px-1 py-2 text-muted-foreground tabular-nums hover:underline focus-visible:outline"
+                      onClick={e => openScore("results", e.currentTarget)}>
+                      {summary}<ChevronRight className="size-4" aria-hidden="true" />
                     </button>
                   </li>;
                 })}
@@ -733,7 +739,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           )}
         </div>
       </details>
-      {selectedScore && <EvaluationScoreDetails key={scoreGroupKey(selectedScore)} group={selectedScore}
+      {selectedScore && <EvaluationScoreDetails key={scoreGroupKey(selectedScore)} group={selectedScore} initialTab={scoreTab}
         label={scoreGroupLabel(selectedScore, scoreGroups)} path={path} eligible={run.scoringCoverage.eligible}
         scoreCheckedAt={run.scoreCheckedAt} canExport={canExport} onClose={() => setScoreSelection(undefined)}
         onRestoreFocus={() => scoreTrigger.current?.focus()} />}

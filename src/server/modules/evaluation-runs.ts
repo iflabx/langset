@@ -1,3 +1,5 @@
+import { readScoreRules } from "../../evaluation/score-rules.js";
+import { openEvaluationLangfuse } from "../../evaluation/profiles.js";
 import { evaluationRunProcess } from "../../evaluation/run-process.js";
 import { evaluationChecklistSettings, evaluationChecklistCandidates, saveChecklistSettings } from "../../evaluation/checklist-settings.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -220,6 +222,23 @@ export function registerEvaluationRuns({
     allowed(request, reply, (actorId) =>
       evaluationRunDetail(db, request.params.projectId, request.params.runId, actorId),
     ),
+  );
+  app.get<{ Params: Params }>(detail + "/score-rules", guarded, (request, reply) =>
+    allowed(request, reply, async actor => {
+      const q = scoreItemPage.omit({ offset: true, limit: true }).safeParse(request.query);
+      if (!q.success) throw new EvaluationProfileError(422, "evaluation_page_invalid");
+      const { projectId, runId } = request.params;
+      const run = await evaluationRunDetail(db, projectId, runId, actor);
+      const group = run.scoreGroups.find(g => g.name === q.data.name && g.source === q.data.source
+        && g.configId === (q.data.configId ?? null) && g.evaluatorIdentity === (q.data.evaluatorIdentity ?? null)
+        && g.evaluatorVersion === (q.data.evaluatorVersion ?? null));
+      if (!group) throw new EvaluationProfileError(404, "evaluation_run_not_found");
+      const connection = await openEvaluationLangfuse(db, config, projectId);
+      if (run.connection.id !== connection.id || run.connection.revision !== connection.revision)
+        return { status: "changed" };
+      try { return await readScoreRules(connection, group); }
+      catch { throw new EvaluationProfileError(502, "evaluation_scores_fetch_failed"); }
+    }),
   );
   app.get<{ Params: Params; Querystring: unknown }>(
     detail + "/score-items",

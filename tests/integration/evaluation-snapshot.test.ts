@@ -251,6 +251,11 @@ function fakeLangfuse() {
         { id: "rule-ambiguous", name: "共同规则", enabled: true, sampling: 1, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-a" }, { evaluatorId: "judge-b" }] },
       ], meta: {} });
     }
+    if (path === "/api/public/v2/evaluators/judge-a") return send({
+      id: "judge-a", type: "llm_as_judge", version: 3, prompt: [{ role: "system", content: "检查回答是否引用材料" }],
+      outputDefinition: { dataType: "NUMERIC", minValue: 0, maxValue: 1, scoreValueInstructions: "按引用完整度给分" },
+      modelConfig: null, variableMapping: [{ variable: "answer", source: "output" }],
+    });
     if (path === "/api/public/v2/scores" && request.method === "GET") {
       const observations = (url.searchParams.get("observationId") ?? "").split(
         ",",
@@ -1700,13 +1705,15 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
       await page.getByText("平均分 0 · 已评 1/2 题", { exact: true }).waitFor();
       expect(await page.getByRole("button", { name: "读取最新评分" }).count()).toBe(0);
       await page.getByRole("cell", { name: "0", exact: true }).waitFor();
-      const scoreSummary = page.getByRole("button", { name: /查看 合成评分 详情/ });
+      const scoreSummary = page.getByRole("button", { name: /合成评分，平均分.*查看评分结果/ });
       await scoreSummary.click();
       const scoreDetails = page.getByRole("dialog", { name: "合成评分" });
       await scoreDetails.getByRole("button", { name: /第 1 题，得分 0/ }).click();
       await scoreDetails.getByText("合成评分理由 reconcile-zero", { exact: true }).waitFor();
-      expect(await scoreDetails.getByRole("link", { name: "在 Langfuse 中查看配置" }).getAttribute("href"))
-        .toBe(endpoint + "/project/" + remoteProjectId + "/evals");
+      await scoreDetails.getByRole("tab", { name: "评分规则" }).click();
+      await scoreDetails.getByText("数值评分", { exact: true }).waitFor();
+      await scoreDetails.getByRole("tab", { name: "评分结果" }).click();
+      await scoreDetails.getByText("合成评分理由 reconcile-zero", { exact: true }).waitFor();
       await page.keyboard.press("Escape");
       await expect.poll(() => scoreSummary.evaluate(element => element === document.activeElement)).toBe(true);
     } else {
@@ -1826,7 +1833,21 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     .toEqual({ total: 1, items: [{ ordinal: 1, count: 1, value: 0 }] });
   expect(await runRead(scoreItems + "&evaluatorIdentity=evaluator-second", viewer))
     .toEqual({ total: 1, items: [{ ordinal: 2, count: 1, value: 1 }] });
+  addScore(0, "rule-detail", 1, "同名评分", "rule-a");
+  await post(url + "/scores/refresh", {}, headers, 200);
+  const configUrl = url + "/score-rules?source=EVAL&name=" + encodeURIComponent("同名评分") + "&evaluatorIdentity=rule-a";
+  expect(await runRead(configUrl, viewer)).toMatchObject({ status: "unsupported" });
+  try {
+    evaluatorDirectoryStatus = 200;
+    expect(await runRead(configUrl, viewer)).toMatchObject({ status: "available", exact: false,
+      standard: { min: 0, max: 1, instructions: "按引用完整度给分" }, prompt: [{ role: "system", content: "检查回答是否引用材料" }],
+      inputs: ["answer · 应用回答"], rule: { sampling: 0.5 }, model: "跟随 Langfuse 项目默认模型" });
+    await runRead(configUrl.replace("rule-a", "judge-b"), viewer, 404);
+    evaluatorDirectoryStatus = 403;
+    await runRead(configUrl, viewer, 502);
+  } finally { evaluatorDirectoryStatus = 404; }
   const other = await post("/api/projects", { name: "评分详情权限隔离" }, headers, 201);
+  await runRead(configUrl.replace(projectId, other.project.id), viewer, 404);
   await runRead(scoreItems.replace(projectId, other.project.id), headers, 404);
   await runRead(scoreItems.replace(projectId, other.project.id), viewer, 404);
   expect(await runRead(url + "/items/1", viewer)).toMatchObject({
