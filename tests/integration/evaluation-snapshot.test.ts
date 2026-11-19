@@ -251,6 +251,11 @@ function fakeLangfuse() {
         { id: "rule-ambiguous", name: "共同规则", enabled: true, sampling: 1, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-a" }, { evaluatorId: "judge-b" }] },
       ], meta: {} });
     }
+    if (path === "/api/public/v2/evaluators/judge-a/versions") return send({ data: [{
+      id: "ver-2", type: "llm_as_judge", version: 2, prompt: [{ role: "system", content: "历史评分提示词" }],
+      outputDefinition: { dataType: "NUMERIC", minValue: 0, maxValue: 1, scoreValueInstructions: "按引用完整度给分" },
+      modelConfig: null,
+    }], meta: {} });
     if (path === "/api/public/v2/evaluators/judge-a") return send({
       id: "judge-a", type: "llm_as_judge", version: 3, prompt: [{ role: "system", content: "检查回答是否引用材料" }],
       outputDefinition: { dataType: "NUMERIC", minValue: 0, maxValue: 1, scoreValueInstructions: "按引用完整度给分" },
@@ -1651,14 +1656,14 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
   expect(runLinks).toHaveLength(2);
   const originalWrites = [linkAttempts, traceAttempts];
   const firstReconcileRead = scoreReads.length;
-  function addScore(index: number, id: string, value: number, name = "合成评分", evaluatorId?: string) {
+  function addScore(index: number, id: string, value: number, name = "合成评分", evaluatorId?: string, versionId?: string) {
     const link = runLinks[index];
     remoteScores.push({
       id, value, traceId: link.traceId, observationId: link.observationId,
       datasetRunId: link.datasetRunId, name,
       dataType: "NUMERIC", source: "EVAL", timestamp: stamp,
       comment: "合成评分理由 " + id,
-      ...(evaluatorId && { metadata: { job_configuration_id: evaluatorId } }),
+      ...(evaluatorId && { metadata: { job_configuration_id: evaluatorId, evaluator_version_id: versionId } }),
     });
   }
   addScore(0, "reconcile-zero", 0);
@@ -1833,14 +1838,14 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     .toEqual({ total: 1, items: [{ ordinal: 1, count: 1, value: 0 }] });
   expect(await runRead(scoreItems + "&evaluatorIdentity=evaluator-second", viewer))
     .toEqual({ total: 1, items: [{ ordinal: 2, count: 1, value: 1 }] });
-  addScore(0, "rule-detail", 1, "同名评分", "rule-a");
+  addScore(0, "rule-detail", 1, "同名评分", "rule-a", "ver-2");
   await post(url + "/scores/refresh", {}, headers, 200);
-  const configUrl = url + "/score-rules?source=EVAL&name=" + encodeURIComponent("同名评分") + "&evaluatorIdentity=rule-a";
+  const configUrl = url + "/score-rules?source=EVAL&name=" + encodeURIComponent("同名评分") + "&evaluatorIdentity=rule-a&evaluatorVersion=ver-2";
   expect(await runRead(configUrl, viewer)).toMatchObject({ status: "unsupported" });
   try {
     evaluatorDirectoryStatus = 200;
-    expect(await runRead(configUrl, viewer)).toMatchObject({ status: "available", exact: false,
-      standard: { min: 0, max: 1, instructions: "按引用完整度给分" }, prompt: [{ role: "system", content: "检查回答是否引用材料" }],
+    expect(await runRead(configUrl, viewer)).toMatchObject({ status: "available", exact: true, version: 2,
+      standard: { min: 0, max: 1, instructions: "按引用完整度给分" }, prompt: [{ role: "system", content: "历史评分提示词" }],
       inputs: ["answer · 应用回答"], rule: { sampling: 0.5 }, model: "跟随 Langfuse 项目默认模型" });
     await runRead(configUrl.replace("rule-a", "judge-b"), viewer, 404);
     evaluatorDirectoryStatus = 403;

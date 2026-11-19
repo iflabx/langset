@@ -31,6 +31,7 @@ const score = z.object({
   timestamp: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }).optional(),
   metadata: z.object({
+    evaluator_version_id: id.optional().catch(undefined),
     evaluatorVersion: id.optional().catch(undefined),
     job_configuration_id: id.optional().catch(undefined),
     evaluation_rule_id: id.optional().catch(undefined),
@@ -245,7 +246,7 @@ export async function refreshEvaluationScores(
             configId: safeId(entry.configId),
             ...(evaluatorConfigId && { evaluatorConfigId }),
             ...(ruleId && evaluatorId && { evaluatorAssignmentId: evaluatorAssignmentKey(ruleId, evaluatorId) }),
-            evaluatorVersion: safeId(entry.metadata?.evaluatorVersion),
+            evaluatorVersion: (entry.source === "EVAL" ? safeId(entry.metadata?.evaluator_version_id) : null) ?? safeId(entry.metadata?.evaluatorVersion),
             timestamp: entry.timestamp,
             updatedAt,
           });

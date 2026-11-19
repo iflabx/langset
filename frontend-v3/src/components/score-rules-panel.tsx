@@ -62,7 +62,7 @@ export function ScoreRulesPanel({ url, group }: { url: string; group: ScoreGroup
       {group.criterion && <p>本次通过标准 · {scoreCriterionText(group.criterion)}</p>}
     </section>
     {query.isError ? <ErrorBlock message="暂时无法读取 Langfuse 配置，请检查项目连接后重试。" onRetry={() => void query.refetch()} />
-      : query.isPending ? <LoadingBlock /> : <>
+      : !data ? <LoadingBlock /> : <>
       {data.version != null && <p className="text-xs text-muted-foreground">{data.exact ? "本次评分使用的配置" : "当前配置"} · 版本 {data.version}
         {!data.exact && (group.evaluatorVersion ? " · 本次记录的版本为 " + group.evaluatorVersion : " · 这次评分使用的版本未记录")}</p>}
       <section className="space-y-2 border-t pt-4"><h3 className="font-semibold">评分提示词</h3>
