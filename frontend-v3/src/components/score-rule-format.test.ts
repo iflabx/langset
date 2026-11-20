@@ -8,7 +8,7 @@ describe("explicit numeric scoring instructions", () => {
   });
   it("leaves ambiguous, incomplete or qualified instructions in prose", () => {
     for (const text of ["仅返回一个数字：0或1。 0：缺失。", "仅返回一个数字：0或1。 0：缺失。 0：重复。",
-      "仅返回一个数字：0或1。 0：缺失。 1：完整。 特殊情况另行处理。", "延迟 0.5 秒后评分。"])
+      "仅返回一个数字：0或1。 0：缺失。 1：完整。 特殊情况另行处理。", "仅返回一个数字：0或1。 0：未完成。 1：完成。 不要返回1分，除非证据完整。", "延迟 0.5 秒后评分。"])
       expect(displayScale(text)).toBeUndefined();
   });
   it("keeps a continuous range continuous and follows its stated direction", () => {

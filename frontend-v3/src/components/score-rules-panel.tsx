@@ -17,7 +17,7 @@ type Rules = {
   model?: string; inputs?: string[]; version?: number; exact?: boolean;
   rule?: { name: string; enabled: boolean; sampling: number; filters: string[] };
 };
-function Disclosure({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Disclosure({ title, hint, children }: { title: string; hint?: string | undefined; children: ReactNode }) {
   return <details className="group border-t">
     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-3 focus-visible:outline focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
       <span className="font-medium">{title}</span>
