@@ -348,6 +348,9 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const multipleScores = scoreGroups.length > 1;
   const item = rowNavigation.row;
   const externalScores = run.checklist?.version === "external-scores-v1";
+  const checklistSummary = run.checklistSummary;
+  const showScoreCollection = (checklistSummary?.awaitingScores ?? 0) > 0;
+  const showScoreReview = (checklistSummary?.unableToJudge ?? 0) > 0 || scoreFilter === "insufficient";
   function scoreCount(filter: ScoreFilter, count: number, label: string) {
     const text = count + " 题" + label;
     return count || scoreFilter === filter
@@ -514,21 +517,22 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
             {evaluationRunError(run.scoreError)}
           </p>
         )}
-        {externalScores && run.checklistSummary && <section aria-label="评分进度" className="w-full space-y-2 border-t pt-3 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
+        {externalScores && checklistSummary && (showScoreCollection || !run.checklist?.collectionOnly || showScoreReview) &&
+        <section aria-label="评分进度" className="w-full space-y-2 border-t pt-3 text-sm">
+          {showScoreCollection && <div className="flex flex-wrap items-center gap-2">
             <span>收分情况</span>
-            {scoreCount("complete", run.checklistSummary.complete, "评分已收齐")}
-            {scoreCount("waiting", run.checklistSummary.awaitingScores, "仍缺评分")}
-          </div>
+            {scoreCount("complete", checklistSummary.complete, "评分已收齐")}
+            {scoreCount("waiting", checklistSummary.awaitingScores, "仍缺评分")}
+          </div>}
           {!run.checklist?.collectionOnly && <>
             {run.checklist?.checks?.filter(check => check.rule !== "received").map((check, index) => <p key={index} className="text-muted-foreground">{check.label} · {scoreCriterionText(check)}</p>)}
             <div className="flex flex-wrap items-center gap-2">
               <span>通过情况</span>
-              {scoreCount("passed", run.checklistSummary.passed, "通过")}
-              {scoreCount("failed", run.checklistSummary.decided - run.checklistSummary.passed, "未通过")}
+              {scoreCount("passed", checklistSummary.passed, "通过")}
+              {scoreCount("failed", checklistSummary.decided - checklistSummary.passed, "未通过")}
             </div>
           </>}
-          {(run.checklistSummary.unableToJudge > 0 || scoreFilter === "insufficient") && scoreCount("insufficient", run.checklistSummary.unableToJudge, "需要核对")}
+          {showScoreReview && scoreCount("insufficient", checklistSummary.unableToJudge, "需要核对")}
         </section>}
         {!externalScores && run.checklist && run.checklistSummary && <section aria-label="检查清单" className="space-y-2 border-t pt-3 text-sm">
           <h2 className="font-medium">{run.checklist.version === "draft-selection-evidence-v1"
