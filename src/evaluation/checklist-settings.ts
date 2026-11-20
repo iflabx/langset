@@ -69,12 +69,18 @@ export async function evaluationChecklistCandidates(
 ) {
   await checkAccess(db, scope, actorId);
   const connection = await openEvaluationLangfuse(db, config, scope.projectId);
-  const catalog = await checklistCatalog(db, scope.projectId, connection);
+  const settings = await readChecklistSettings(db, scope.versionId);
+  const savedChecks = checklistMatchesConnection(settings, connection) ? settings!.checks : [];
+  const catalog = await checklistCatalog(db, scope.projectId, connection, savedChecks);
   await checkAccess(db, scope, actorId);
   const active = await openEvaluationLangfuse(db, config, scope.projectId);
   if (active.id !== connection.id || active.revision !== connection.revision)
     throw new EvaluationProfileError(409, "evaluation_checklist_changed");
-  return { ...catalog, connection: { id: connection.id, revision: connection.revision } };
+  return {
+    ...catalog,
+    connection: { id: connection.id, revision: connection.revision },
+    settingsRevision: settings?.revision ?? 0,
+  };
 }
 
 export async function saveChecklistSettings(
@@ -99,7 +105,7 @@ export async function saveChecklistSettings(
       throw new EvaluationProfileError(409, "evaluation_checklist_changed");
     if (checks.some(check => !unchanged(check) && (check.rule !== "received" || !existing.some(old =>
       old.configId === check.configId && old.label === check.label && old.evaluatorVersion === check.evaluatorVersion)))) {
-      const catalog = await checklistCatalog(db, scope.projectId, active);
+      const catalog = await checklistCatalog(db, scope.projectId, active, existing);
       for (const candidate of catalog.candidates) if (!candidate.unavailable) offered.set(candidate.id, candidate);
     }
   }

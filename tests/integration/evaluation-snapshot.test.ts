@@ -4311,6 +4311,30 @@ it("lists the paginated scoring directory and verifies the chosen identity and t
     evaluatorDirectoryStatus = 403;
     expect(await runRead(settings + "/candidates", headers, 502)).toMatchObject({ error: { code: "evaluation_catalog_unauthorized" } });
     expect((await runRead(settings)).checks).toEqual(saved.checks);
+
+    remoteScores.push({ ...score, id: "legacy-single-rule", dataType: "NUMERIC",
+      metadata: { job_configuration_id: "rule-a" } });
+    await post(url + "/scores/refresh", {}, headers, 200);
+    evaluatorDirectoryStatus = 404;
+    const legacy = await putChecklist(settings, { ...input, revision: saved.revision, checks: [
+      { configId: "rule-a", label: "同名评估器", rule: "received" },
+      { configId: "rule-ambiguous", label: "同名评估器", rule: "received" },
+    ] });
+
+    evaluatorDirectoryStatus = 200;
+    expect(await runRead(settings + "/candidates")).toMatchObject({ source: "directory", settingsRevision: legacy.revision, candidates: [
+      { id: "rule-a", type: "NUMERIC", enabled: true, partial: true },
+      { id: evaluatorAssignmentKey("rule-ambiguous", "judge-a"), type: "NUMERIC" },
+      { id: ruleB, type: "BOOLEAN", enabled: false },
+      { id: sharedB, type: "BOOLEAN" },
+    ] });
+    expect(await runRead(settings)).toMatchObject({ revision: legacy.revision, checks: legacy.checks });
+    const updated = await putChecklist(settings, { ...input, revision: legacy.revision, checks: [
+      { ...legacy.checks[0], rule: "minimum", minimum: 0.8 }, legacy.checks[1],
+    ] });
+    expect(updated.checks).toEqual([
+      { configId: "rule-a", label: "同名评估器", rule: "minimum", minimum: 0.8 }, legacy.checks[1],
+    ]);
   } finally {
     evaluatorDirectoryStatus = 404;
   }

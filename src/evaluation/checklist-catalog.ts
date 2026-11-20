@@ -59,7 +59,12 @@ export async function readEvaluationDirectory<T>(connection: Connection, resourc
   return entries;
 }
 
-export async function checklistCatalog(db: Pick<Database, "query">, projectId: string, connection: Connection) {
+export async function checklistCatalog(
+  db: Pick<Database, "query">,
+  projectId: string,
+  connection: Connection,
+  savedChecks: readonly { configId: string }[],
+) {
   const secrets = [connection.secretKey, connection.publicKey];
   const label = (name: string) => redactEvaluationText(name, secrets).trim().slice(0, 80);
   const safeId = (value: string) => id.safeParse(value).success && redactEvaluationText(value, secrets) === value;
@@ -97,14 +102,21 @@ export async function checklistCatalog(db: Pick<Database, "query">, projectId: s
     }));
     return { source: "history" as const, candidates };
   }
+  const savedIds = new Set(savedChecks.map(check => check.configId));
   const candidates: Candidate[] = evaluators.filter(entry => safeId(entry.id) && label(entry.name)).flatMap<Candidate>(entry => {
     const assignments = rules.filter(rule => rule.evaluatorAssignments.some(item => item.evaluatorId === entry.id));
     if (!assignments.length) return [{ id: "unassigned-" + entry.id, label: label(entry.name), type: entry.outputDefinition?.dataType ?? null, unavailable: true }];
-    return assignments.filter(rule => safeId(rule.id)).map(rule => ({
-      id: evaluatorAssignmentKey(rule.id, entry.id),
-      label: label(entry.name), type: entry.outputDefinition?.dataType ?? null, ruleName: label(rule.name),
-      enabled: rule.enabled, partial: rule.sampling < 1 || rule.filter.length > 0,
-    }));
+    return assignments.filter(rule => safeId(rule.id)).map(rule => {
+      const assignmentId = evaluatorAssignmentKey(rule.id, entry.id);
+      // Match a saved legacy rule only when its current assignment is unique.
+      const useLegacyId = rule.evaluatorAssignments.length === 1 &&
+        savedIds.has(rule.id) && !savedIds.has(assignmentId);
+      return {
+        id: useLegacyId ? rule.id : assignmentId,
+        label: label(entry.name), type: entry.outputDefinition?.dataType ?? null, ruleName: label(rule.name),
+        enabled: rule.enabled, partial: rule.sampling < 1 || rule.filter.length > 0,
+      };
+    });
   });
   return { source: "directory" as const, candidates };
 }

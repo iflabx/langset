@@ -13,7 +13,7 @@ type Candidate = { id: string; label: string; type: "NUMERIC" | "BOOLEAN" | "CAT
   ruleName?: string; enabled?: boolean; partial?: boolean; unavailable?: boolean };
 type Connection = { id: string; revision: number };
 type Settings = { revision: number; connection: Connection | null; stale: boolean; checks: Check[]; previousLabels?: ScoreCriterion[] };
-type Catalog = { source: "directory" | "history"; connection: Connection; candidates: Candidate[] };
+type Catalog = { source: "directory" | "history"; connection: Connection; settingsRevision: number; candidates: Candidate[] };
 
 export function EvaluationScoringSummary({ scope }: { scope: EvaluationRunScope }) {
   const path = evaluationVersionPath(scope);
@@ -86,11 +86,14 @@ function ChecklistForm({ path, projectId, settings, saving, onSaving, onClose, o
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const catalog = useQuery({
-    queryKey: ["evaluation-checklist-candidates", path, settings.connection],
+    queryKey: ["evaluation-checklist-candidates", path, settings.connection, settings.revision],
     queryFn: () => request<Catalog>(path + "/candidates"),
     enabled: Boolean(settings.connection), staleTime: 0, retry: false, refetchOnWindowFocus: false,
   });
-  const data = !catalog.isError && catalog.data && catalog.data.connection.id === settings.connection?.id &&
+  const settingsChanged = !catalog.isError && catalog.data !== undefined &&
+    catalog.data.settingsRevision !== settings.revision;
+  const saveBlocked = conflict || settingsChanged;
+  const data = !catalog.isError && !settingsChanged && catalog.data && catalog.data.connection.id === settings.connection?.id &&
     catalog.data.connection.revision === settings.connection?.revision ? catalog.data : undefined;
   const candidates = data?.candidates ?? [];
   const missing = rows.filter(row => !candidates.some(candidate => candidate.id === row.configId));
@@ -103,7 +106,7 @@ function ChecklistForm({ path, projectId, settings, saving, onSaving, onClose, o
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (saving || !settings.connection || conflict) return;
+    if (saving || !settings.connection || saveBlocked) return;
     setError("");
     onSaving(true);
     try {
@@ -125,7 +128,7 @@ function ChecklistForm({ path, projectId, settings, saving, onSaving, onClose, o
         原设置 · {check.label} · {scoreCriterionText(check)}
       </p>)}
     </div>}
-    {settings.connection && <fieldset disabled={saving || conflict} className="space-y-3">
+    {settings.connection && <fieldset disabled={saving || saveBlocked} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground">{data?.source === "history" ? "本项目已收到过评分的评估器" : "Langfuse 评估器"}</p>
         <Button type="button" variant="ghost" size="sm" disabled={catalog.isFetching}
@@ -138,7 +141,7 @@ function ChecklistForm({ path, projectId, settings, saving, onSaving, onClose, o
         {data.source === "history" ? "本项目还没有可选的评估器。" : "当前连接中还没有评估器。"}{" "}
         <Link to="/projects/$projectId/evaluations" params={{ projectId }} className="text-primary underline-offset-4 hover:underline">打开项目评测</Link>
       </p>}
-      {options.length > 0 && <ul className="divide-y rounded-md border">
+      {!settingsChanged && options.length > 0 && <ul className="divide-y rounded-md border">
         {options.map((candidate, index) => {
           const row = rows.find(value => value.configId === candidate.id);
           const sameName = options.some(other => other.id !== candidate.id && other.label === candidate.label &&
@@ -192,10 +195,11 @@ function ChecklistForm({ path, projectId, settings, saving, onSaving, onClose, o
         : <p className="text-muted-foreground">保存后仍可获取已有评分，每题需要收哪些分将不作要求。</p>}
     </fieldset>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
-    {conflict && <Button type="button" variant="outline" onClick={onReload}>重新读取</Button>}
+    {settingsChanged && <p role="alert" className="text-destructive">评分设置已变更。请重新读取后再选择。</p>}
+    {saveBlocked && <Button type="button" variant="outline" onClick={onReload}>重新读取</Button>}
     <DialogFooter>
       <Button type="button" variant="outline" disabled={saving} onClick={onClose}>取消</Button>
-      <Button type="submit" disabled={saving || conflict || !settings.connection}>{saving ? "保存中…" : "保存设置"}</Button>
+      <Button type="submit" disabled={saving || saveBlocked || !settings.connection}>{saving ? "保存中…" : "保存设置"}</Button>
     </DialogFooter>
   </form>;
 }
