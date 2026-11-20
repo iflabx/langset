@@ -6,7 +6,7 @@ import { hasProjectCapability } from "../security/project-access.js";
 import { EvaluationProfileError } from "./profile-types.js";
 import { openEvaluationLangfuse } from "./profiles.js";
 import { runTransaction } from "./run-transaction.js";
-import { externalChecklistChecks, type ExternalChecks } from "./score-checklist.js";
+import { externalChecklistChecks, externalChecklistVersion, type ExternalChecks, type ScoreChecklist } from "./score-checklist.js";
 import { evaluationVersionSource, type EvaluationVersion } from "./snapshot-source.js";
 
 type Queryable = Pick<Database, "query">;
@@ -27,9 +27,30 @@ export async function readChecklistSettings(db: Queryable, versionId: string) {
   return settings;
 }
 
-export function checklistMatchesConnection(settings: SettingsRow | undefined, connection: Connection | null) {
+export function checklistMatchesConnection(settings: Pick<SettingsRow, "connection_id" | "connection_revision"> | undefined, connection: Connection | null) {
   return settings !== undefined && connection !== null &&
     settings.connection_id === connection.id && settings.connection_revision === connection.revision;
+}
+
+export type ScoreDefaultsRun = {
+  connection_id: string;
+  connection_revision: number;
+  score_checklist: ScoreChecklist | null;
+};
+
+export function scoreDefaults(
+  settings: SettingsRow | undefined,
+  connection: Connection | null,
+  parent?: ScoreDefaultsRun,
+) {
+  const source = parent ?? settings;
+  const checks = parent
+    ? parent.score_checklist?.version === externalChecklistVersion
+      ? parent.score_checklist.checks.map(({ id: _id, required: _required, ...check }) => check)
+      : []
+    : settings?.checks ?? [];
+  const matches = checklistMatchesConnection(source, connection);
+  return { checks: matches ? checks : [], stale: checks.length > 0 && !matches };
 }
 
 const settingsInput = z.strictObject({
@@ -65,12 +86,12 @@ export async function evaluationChecklistSettings(
 }
 
 export async function evaluationChecklistCandidates(
-  db: Database, config: Config, scope: EvaluationVersion, actorId: string,
+  db: Database, config: Config, scope: EvaluationVersion, actorId: string, parent?: ScoreDefaultsRun,
 ) {
   await checkAccess(db, scope, actorId);
   const connection = await openEvaluationLangfuse(db, config, scope.projectId);
   const settings = await readChecklistSettings(db, scope.versionId);
-  const savedChecks = checklistMatchesConnection(settings, connection) ? settings!.checks : [];
+  const savedChecks = scoreDefaults(settings, connection, parent).checks;
   const catalog = await checklistCatalog(db, scope.projectId, connection, savedChecks);
   await checkAccess(db, scope, actorId);
   const active = await openEvaluationLangfuse(db, config, scope.projectId);
@@ -83,33 +104,29 @@ export async function evaluationChecklistCandidates(
   };
 }
 
-export async function saveChecklistSettings(
-  db: Database, config: Config, scope: EvaluationVersion, actorId: string, input: unknown,
-) {
-  const parsed = settingsInput.safeParse(input);
-  if (!parsed.success) throw new EvaluationProfileError(422, "evaluation_checklist_invalid");
-  const { revision, checks, connection } = parsed.data;
+export async function resolveScoreChecks(
+  db: Queryable,
+  projectId: string,
+  connection: Awaited<ReturnType<typeof openEvaluationLangfuse>>,
+  checks: ExternalChecks,
+  existing: ExternalChecks,
+): Promise<ExternalChecks> {
+  const priorChecks = new Map(existing.map(check => [check.configId, check]));
+  const previousIdentity = (check: ExternalChecks[number]) => {
+    const prior = priorChecks.get(check.configId);
+    return prior && prior.label === check.label && prior.evaluatorVersion === check.evaluatorVersion ? prior : undefined;
+  };
+  const unchanged = (check: ExternalChecks[number]) => {
+    const prior = previousIdentity(check);
+    return prior?.rule === check.rule &&
+      (check.rule !== "minimum" || (prior.rule === "minimum" && prior.minimum === check.minimum));
+  };
   const offered = new Map<string, { label: string; type: string | null }>();
-  // Legacy clients may submit previously saved checks, but new selections must resolve to the current connection.
-  await checkAccess(db, scope, actorId);
-  const before = await readChecklistSettings(db, scope.versionId);
-  if ((before?.revision ?? 0) !== revision)
-    throw new EvaluationProfileError(409, "evaluation_checklist_changed");
-  const existing = checklistMatchesConnection(before, connection) ? before!.checks : [];
-  const unchanged = (check: ExternalChecks[number]) => existing.some(old =>
-    old.configId === check.configId && old.label === check.label && old.evaluatorVersion === check.evaluatorVersion &&
-    old.rule === check.rule && (old.rule !== "minimum" || (check.rule === "minimum" && old.minimum === check.minimum)));
-  if (checks.some(check => !unchanged(check))) {
-    const active = await openEvaluationLangfuse(db, config, scope.projectId);
-    if (active.id !== connection.id || active.revision !== connection.revision)
-      throw new EvaluationProfileError(409, "evaluation_checklist_changed");
-    if (checks.some(check => !unchanged(check) && (check.rule !== "received" || !existing.some(old =>
-      old.configId === check.configId && old.label === check.label && old.evaluatorVersion === check.evaluatorVersion)))) {
-      const catalog = await checklistCatalog(db, scope.projectId, active, existing);
-      for (const candidate of catalog.candidates) if (!candidate.unavailable) offered.set(candidate.id, candidate);
-    }
+  if (checks.some(check => !unchanged(check) && (check.rule !== "received" || !previousIdentity(check)))) {
+    const catalog = await checklistCatalog(db, projectId, connection, existing);
+    for (const candidate of catalog.candidates) if (!candidate.unavailable) offered.set(candidate.id, candidate);
   }
-  const resolved = checks.map(check => {
+  return checks.map(check => {
     if (unchanged(check)) return check;
     const prior = existing.find(old => old.configId === check.configId);
     const candidate = offered.get(check.configId);
@@ -121,6 +138,23 @@ export async function saveChecklistSettings(
     return { ...selection, label: prior?.label ?? candidate!.label,
       ...(prior?.evaluatorVersion && { evaluatorVersion: prior.evaluatorVersion }) };
   });
+}
+
+export async function saveChecklistSettings(
+  db: Database, config: Config, scope: EvaluationVersion, actorId: string, input: unknown,
+) {
+  const parsed = settingsInput.safeParse(input);
+  if (!parsed.success) throw new EvaluationProfileError(422, "evaluation_checklist_invalid");
+  const { revision, checks, connection } = parsed.data;
+  await checkAccess(db, scope, actorId);
+  const before = await readChecklistSettings(db, scope.versionId);
+  if ((before?.revision ?? 0) !== revision)
+    throw new EvaluationProfileError(409, "evaluation_checklist_changed");
+  const existing = scoreDefaults(before, connection).checks;
+  const active = await openEvaluationLangfuse(db, config, scope.projectId);
+  if (active.id !== connection.id || active.revision !== connection.revision)
+    throw new EvaluationProfileError(409, "evaluation_checklist_changed");
+  const resolved = await resolveScoreChecks(db, scope.projectId, active, checks, existing);
   return runTransaction(db, async client => {
     await client.query("SELECT id FROM project WHERE id=$1 FOR UPDATE", [scope.projectId]);
     await client.query("SELECT id FROM app_user WHERE id=$1 FOR SHARE", [actorId]);

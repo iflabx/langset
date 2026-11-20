@@ -39,8 +39,8 @@ import { readStoredChatCase } from "./chat-case.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import { chatFormat, chatTurnLimit } from "./chat-format.js";
-import { matchesScoreFilter, evaluatorAssignmentPrefix, type ScoreFilter, checklistSelection, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
-import { checklistLabels, checklistMatchesConnection, readChecklistSettings } from "./checklist-settings.js";
+import { matchesScoreFilter, evaluatorAssignmentPrefix, type ScoreFilter, checklistSelection, externalChecklistChecks, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
+import { checklistLabels, checklistMatchesConnection, readChecklistSettings, resolveScoreChecks, scoreDefaults } from "./checklist-settings.js";
 import { runTransaction } from "./run-transaction.js";
 import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
 
@@ -182,6 +182,7 @@ const inputSchema = z
     scoreMode: z.literal("langfuse").optional(),
     checklist: checklistSelection.optional(),
     scoringRevision: z.number().int().nonnegative().optional(),
+    scoreChecks: externalChecklistChecks.optional(),
     synchronize: z.literal(true).optional(),
     parentRunId: id.optional(),
     unsentOnly: z.literal(true).optional(),
@@ -192,7 +193,9 @@ const inputSchema = z
       ? input.count === 1 && !input.unsentOnly
       : input.scoreMode === "langfuse"
   ))
-  .refine((input) => !input.unsentOnly || Boolean(input.parentRunId));
+  .refine((input) => !input.unsentOnly || Boolean(input.parentRunId))
+  .refine((input) => input.scoreChecks === undefined ||
+    (input.scoreMode === "langfuse" && !input.unsentOnly && !input.checklist && input.scoringRevision === undefined));
 
 function fail(code: string, status = 409): never {
   throw new EvaluationProfileError(status, code);
@@ -301,10 +304,21 @@ export async function enqueueEvaluationRun(
   return runId;
 }
 
+export async function evaluationScoringParent(
+  db: Queryable, scope: EvaluationVersion, parentRunId: string,
+) {
+  const parent = await getRun(db, scope.projectId, parentRunId);
+  if (parent.test_set_id !== scope.testSetId || parent.version_id !== scope.versionId ||
+    !terminalRuns.includes(parent.status))
+    fail("evaluation_parent_invalid");
+  return parent;
+}
+
 export async function evaluationRunOptions(
   db: Database,
   config: Config,
   scope: EvaluationVersion,
+  parent?: EvaluationRun,
 ) {
   const source = await evaluationVersionSource(db, scope);
   const [options, settings] = await Promise.all([
@@ -334,10 +348,13 @@ export async function evaluationRunOptions(
           FILTER (WHERE ordinal<=$3),'[]') AS prefix FROM items`,
     [scope.versionId, chatFormat, maxEvaluationItems, sessionQuestionLimit],
   );
+  const defaults = scoreDefaults(settings, options.connection, parent);
   return {
     source,
     shape,
     ...options,
+    scoreDefaults: defaults.checks,
+    scoreDefaultsStale: defaults.stale,
     scoringRevision: settings?.revision ?? 0,
     scoringStale: Boolean(settings?.checks.length && !checklistMatchesConnection(settings, options.connection)),
     ...(options.connection?.readChecked && settings?.checks.length &&
@@ -439,6 +456,12 @@ export async function admitEvaluationRun(
     if (intent.unsentOnly) {
       if (intent.checklist) fail("evaluation_run_invalid", 422);
       if (parent?.score_checklist?.version === externalChecklistVersion) checklist = parent.score_checklist;
+    } else if (intent.scoreChecks?.length) {
+      const settings = await readChecklistSettings(client, scope.versionId);
+      const defaults = scoreDefaults(settings, connection, parent);
+      checklist = freezeExternalChecklist(
+        await resolveScoreChecks(client, scope.projectId, connection, intent.scoreChecks, defaults.checks),
+      );
     } else if (intent.checklist || intent.scoringRevision !== undefined) {
       const settings = await readChecklistSettings(client, scope.versionId);
       if (intent.scoringRevision !== undefined && (settings?.revision ?? 0) !== intent.scoringRevision)

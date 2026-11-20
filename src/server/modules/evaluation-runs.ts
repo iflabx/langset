@@ -20,6 +20,7 @@ import {
   evaluationRunItems,
   evaluationScoreItems,
   evaluationRunOptions,
+  evaluationScoringParent,
   queueEvaluationRepair,
   stopEvaluationRun,
 } from "../../evaluation/runs.js";
@@ -40,6 +41,7 @@ const page = z.strictObject({
   preview: z.enum(["true", "source"]).optional(),
   scoring: z.enum(scoreFilters).optional(),
 });
+const scoringQuery = z.object({ parentRunId: z.string().min(1).max(200).optional() });
 const scoreItemPage = page.pick({ offset: true, limit: true }).extend({
   name: z.string().max(2048),
   source: z.enum(["EVAL", "API", "ANNOTATION"]),
@@ -186,16 +188,22 @@ export function registerEvaluationRuns({
         ),
       ),
   );
+  async function scoringParent(request: FastifyRequest<{ Params: Params }>) {
+    const input = scoringQuery.safeParse(request.query);
+    if (!input.success) throw new EvaluationProfileError(422, "evaluation_page_invalid");
+    const id = input.data.parentRunId;
+    return id ? evaluationScoringParent(db, request.params, id) : undefined;
+  }
   app.get<{ Params: Params }>(admission, guarded, (request, reply) =>
-    allowed(request, reply, () =>
-      evaluationRunOptions(db, config, request.params),
+    allowed(request, reply, async () =>
+      evaluationRunOptions(db, config, request.params, await scoringParent(request)),
     ),
   );
   app.get<{ Params: Params }>(admission + "/checklist", guarded, (request, reply) =>
     allowed(request, reply, actor => evaluationChecklistSettings(db, config, request.params, actor)),
   );
   app.get<{ Params: Params }>(admission + "/checklist/candidates", guarded, (request, reply) =>
-    allowed(request, reply, actor => evaluationChecklistCandidates(db, config, request.params, actor)),
+    allowed(request, reply, async actor => evaluationChecklistCandidates(db, config, request.params, actor, await scoringParent(request))),
   );
   app.put<{ Params: Params; Body: unknown }>(admission + "/checklist", guarded, (request, reply) =>
     allowed(request, reply, actor => saveChecklistSettings(db, config, request.params, actor, request.body)),

@@ -3,7 +3,6 @@ import { RecordBody, RecordPreview, MetadataPreview } from "@/components/record-
 import { ReadingRecords, RecordDetailSheet, RecordModeControl, useRecordDetail, type RecordMode } from "@/components/record-reader";
 import { EvaluationVersionHistory } from "@/components/evaluations-page";
 import { EvaluationRunButton } from "@/components/evaluation-run";
-import { EvaluationChecklistSettings, EvaluationScoringSummary } from "@/components/evaluation-checklist-settings";
 import { SourceInfo } from "@/components/processing-review";
 import { EvaluationSyncDialog, showEvaluationExternalCopies } from "@/components/evaluation-sync";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -68,11 +67,9 @@ export const Route = createFileRoute("/projects/$projectId/test-sets/$testSetId"
   ): {
     version: string | undefined;
     evaluationHistory?: true | undefined;
-    scoring?: true | undefined;
   } => ({
     version: typeof search["version"] === "string" ? search["version"] : undefined,
     evaluationHistory: search["evaluationHistory"] === true ? true : undefined,
-    scoring: search["scoring"] === true ? true : undefined,
   }),
   component: TestSetDetailPage,
 });
@@ -80,8 +77,7 @@ export const Route = createFileRoute("/projects/$projectId/test-sets/$testSetId"
 function TestSetDetailPage() {
   const { projectId, testSetId } = Route.useParams();
   const access = useProjectAccess(projectId);
-  const [checklistVersionId, setChecklistVersionId] = useState<string>();
-  const { version, evaluationHistory, scoring } = Route.useSearch();
+  const { version, evaluationHistory } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [selectedVersionId, setSelectedVersionId] = useState(version);
   const [startingDraft, setStartingDraft] = useState(false);
@@ -269,9 +265,6 @@ function TestSetDetailPage() {
                         {actionLabel}
                       </Button>
                     )}
-                    {access.canRead && <EvaluationScoringSummary
-                      scope={{ projectId, testSetId, versionId: data.version.id, versionLabel: data.version.label }} />}
-                    {access.canWrite && <Button variant="outline" onClick={() => setChecklistVersionId(data.version.id)}>评分设置</Button>}
                     {access.canWrite && (
                       <EvaluationRunButton
                         key={data.version.id}
@@ -400,13 +393,6 @@ function TestSetDetailPage() {
                 drafts={drafts.data ?? []}
                 projectId={projectId}
               />
-              {access.canWrite && (checklistVersionId === data.version.id || (scoring && version === data.version.id)) && (
-                <EvaluationChecklistSettings title={data.testSet.name} scope={{ projectId, testSetId, versionId: data.version.id, versionLabel: data.version.label }}
-                  onClose={() => {
-                    setChecklistVersionId(undefined);
-                    if (scoring) void navigate({ search: current => ({ ...current, scoring: undefined }), replace: true });
-                  }} />
-              )}
               {access.canRead && (
                 <EvaluationVersionHistory
                   key={data.version.id}

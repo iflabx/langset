@@ -1,3 +1,7 @@
+import {
+  EvaluationScoreFields, scoreCriterionText, type ScoreCriterion, type ScoringCatalog, type ScoringCheck, type ScoringRow,
+} from "@/components/evaluation-checklist-settings";
+export { scoreCriterionText, type ScoreCriterion };
 import type { EvaluationRunSearch } from "@/lib/evaluation-navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -38,13 +42,6 @@ export function evaluationVersionPath(scope: EvaluationRunScope) {
   return "/api/projects/" + encodeURIComponent(scope.projectId) +
     "/solo-test-sets/" + encodeURIComponent(scope.testSetId) + "/versions/" + encodeURIComponent(scope.versionId);
 }
-export type ScoreCriterion = { label: string; rule: "received" | "boolean" | "minimum"; minimum?: number };
-export function scoreCriterionText(check: ScoreCriterion) {
-  if (check.rule === "minimum") return "得分达到 " + check.minimum + " 分算通过";
-  if (check.rule === "boolean") return "「是」算作通过";
-  return "仅记录分数";
-}
-
 type Preset = {
   id: string;
   target: { id: string };
@@ -74,8 +71,8 @@ type Options = {
   }[];
   connection: { id: string; revision: number; readChecked: boolean } | null;
   scoringRevision?: number;
-  scoringStale?: boolean;
-  requiredScores?: { revision: number; checks: ScoreCriterion[] };
+  scoreDefaults?: ScoringCheck[];
+  scoreDefaultsStale?: boolean;
   bindingRevision?: number;
   maxItems: number;
   limitMinutes: number;
@@ -98,6 +95,7 @@ type LocalSubmission = {
   scoreMode?: "langfuse";
   checklist?: { version: "external-scores-v1"; revision: number };
   scoringRevision?: number;
+  scoreChecks?: ScoringCheck[];
 };
 type ExternalSubmission = {
   bindingId: string; bindingRevision: number; sourceHash: string; targetProfileId: string; targetRevision: number;
@@ -329,9 +327,10 @@ function RunForm({
         : undefined,
   });
   const session = useQuery({ queryKey: ["session"], queryFn: currentSession });
+  const parentQuery = !binding && preset && !unsentOnly ? "?parentRunId=" + encodeURIComponent(preset.id) : "";
   const config = useQuery({
-    queryKey: ["evaluation-run-options", path],
-    queryFn: () => request<Options>(path + "/evaluation-runs"),
+    queryKey: ["evaluation-run-options", path, parentQuery],
+    queryFn: () => request<Options>(path + "/evaluation-runs" + parentQuery),
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: false,
@@ -339,7 +338,8 @@ function RunForm({
   });
   const [name, setName] = useState(preset?.name ?? "");
   const [readLinkedScores, setReadLinkedScores] = useState(preset?.scoreMode === "langfuse");
-  const [answersOnly, setAnswersOnly] = useState(false);
+  const [answersOnly, setAnswersOnly] = useState(preset?.scoreMode === "none");
+  const [scoreDraft, setScoreDraft] = useState<{ connectionKey: string; rows: ScoringRow[] }>();
   const [target, setTarget] = useState(preset?.target.id ?? "");
   const [selection, setSelection] = useState<"sequential" | "random" | "all" | "original">(
     preset ? "original" : "sequential",
@@ -389,9 +389,25 @@ function RunForm({
       .slice(0, 100);
   const readScores = binding ? readLinkedScores
     : unsentOnly ? preset?.scoreMode === "langfuse" : !answersOnly && Boolean(connection?.readChecked);
-  const requiredScores = !binding && !unsentOnly && readScores ? data?.requiredScores : undefined;
-  const summaryChecks = unsentOnly ? preset?.checklist?.checks : requiredScores?.checks;
-  const staleSettings = !binding && !unsentOnly && !answersOnly && data?.scoringStale;
+  const editScores = !binding && !unsentOnly && readScores;
+  const connectionKey = connection ? connection.id + ":" + connection.revision : "";
+  const scoreRows: ScoringRow[] = scoreDraft?.connectionKey === connectionKey
+    ? scoreDraft.rows
+    : (data?.scoreDefaults ?? []).map(({ minimum, ...check }) => ({
+      ...check, ...(minimum !== undefined && { minimum: String(minimum) }),
+    }));
+  const scoringCatalog = useQuery({
+    queryKey: ["evaluation-checklist-candidates", path, parentQuery, connectionKey, data?.scoringRevision],
+    queryFn: () => request<ScoringCatalog>(path + "/evaluation-runs/checklist/candidates" + parentQuery),
+    enabled: Boolean(editScores && !frozen),
+    staleTime: 0, retry: false, refetchOnWindowFocus: false,
+  });
+  const directory = scoringCatalog.data;
+  const directoryChanged = directory && (directory.connection.id !== connection?.id ||
+    directory.connection.revision !== connection.revision || directory.settingsRevision !== data?.scoringRevision);
+  const candidates = directory && !directoryChanged && !scoringCatalog.isError ? directory.candidates : [];
+  const invalidMinimum = editScores && scoreRows.some(row =>
+    row.rule === "minimum" && (!row.minimum?.trim() || !Number.isFinite(Number(row.minimum))));
   const retiredChecklist = unsentOnly && preset?.checklist && preset.checklist.version !== "external-scores-v1";
   const valid = Boolean(
     data &&
@@ -401,7 +417,7 @@ function RunForm({
     Number.isInteger(count) &&
     count > 0 &&
     count <= max &&
-    !incompatible && !staleSettings && !config.isFetching &&
+    !incompatible && !invalidMinimum && !(editScores && directoryChanged) && !config.isFetching &&
     (!binding || (data.bindingRevision && (!exactTurnEstimate || estimatedTurns > 0))),
   );
 
@@ -434,10 +450,11 @@ function RunForm({
         selection,
         ...(readScores && { scoreMode: "langfuse" }),
         ...(unsentOnly ? { snapshotId: preset!.snapshotId } : { synchronize: true }),
-        ...(requiredScores && {
-          checklist: { version: "external-scores-v1", revision: requiredScores.revision },
+        ...(editScores && {
+          scoreChecks: scoreRows.map(({ minimum, ...check }) => ({
+            ...check, ...(check.rule === "minimum" && { minimum: Number(minimum) }),
+          })),
         }),
-        ...(!unsentOnly && readScores && { scoringRevision: data.scoringRevision }),
         ...(preset && { parentRunId: preset.id }),
         ...(unsentOnly && { unsentOnly: true }),
         requestKey: createRequestId(),
@@ -471,6 +488,7 @@ function RunForm({
       setError(evaluationRunError(cause));
       if (status === 409 || status === 410) {
         void config.refetch();
+        if (editScores) void scoringCatalog.refetch();
       }
     } finally {
       pending.current = false;
@@ -580,6 +598,39 @@ function RunForm({
                 本次最多可评测 {max} 题，请调整选取方式或数量。
               </p>
             )}
+            {!binding && data && <section aria-label="本次评分" className="space-y-2 rounded-md border p-3 text-sm">
+              <h3 className="font-medium">{unsentOnly ? "沿用原评测设置" : "本次评分"}</h3>
+              {!connection?.readChecked ? <p className="text-muted-foreground">请先检查 Langfuse 连接。</p>
+                : !readScores ? <p className="text-muted-foreground">本次只看回答。Langfuse 仍按自己的规则运行。</p>
+                : unsentOnly ? (preset?.checklist?.checks?.length ? <ul className="list-disc break-words pl-5">
+                  {preset.checklist.checks.map((check, index) => <li key={index}>{check.label} · {scoreCriterionText(check)}</li>)}
+                </ul> : <p className="text-muted-foreground">收取 Langfuse 返回的评分</p>)
+                : <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p>选择评分器</p>
+                    <Button type="button" variant="ghost" size="sm" disabled={scoringCatalog.isFetching}
+                      onClick={() => {
+                        if (directoryChanged) void config.refetch();
+                        void scoringCatalog.refetch();
+                      }}>刷新列表</Button>
+                  </div>
+                  {directoryChanged ? <p role="alert" className="text-destructive">评分设置或连接已更新，请刷新列表。</p>
+                    : <>
+                      {scoringCatalog.isPending && <p role="status">正在读取评估器…</p>}
+                      {scoringCatalog.isError && <p role="alert" className="text-destructive">{evaluationRunError(scoringCatalog.error)}</p>}
+                      {directory?.source === "history" && !scoringCatalog.isError &&
+                        <p className="text-xs text-muted-foreground">这里只显示本项目已收到过评分的评估器。</p>}
+                      {directory && !scoringCatalog.isError && !candidates.length &&
+                        <p className="text-xs text-muted-foreground">暂无可选的评分器。</p>}
+                      {data.scoreDefaultsStale && <p className="text-muted-foreground">Langfuse 连接已更新，请按需重新选择评分器。</p>}
+                      <EvaluationScoreFields rows={scoreRows} candidates={candidates}
+                        onChange={rows => setScoreDraft({ connectionKey, rows })} />
+                    </>}
+                  {!scoreRows.length && <p className="text-muted-foreground">收取 Langfuse 返回的评分</p>}
+                  <p className="text-xs text-muted-foreground">评分器按 Langfuse 的规则运行。</p>
+                </>}
+              {retiredChecklist && <p>原草稿试点已结束，本次补测按普通外部评测运行。</p>}
+            </section>}
             <details className="space-y-4 text-sm">
               <summary className="cursor-pointer text-muted-foreground">更多设置</summary>
               <label className="block space-y-2 text-sm">
@@ -662,24 +713,6 @@ function RunForm({
           {binding ? "使用只读的外部数据集快照，结果记录至已绑定的 Langfuse。"
             : "结果记录至项目配置的 Langfuse，所需数据会自动同步。"}
         </p>
-        {!binding && data && !frozen && <section aria-label="本次评分" className="space-y-1 rounded-md border p-3 text-sm">
-          <h3 className="font-medium">{unsentOnly ? "沿用原评测设置" : preset ? "本次使用当前版本设置" : "本次评分"}</h3>
-          {preset && !unsentOnly && <p>将重新调用被测应用，评分按当前版本设置。可为本次评测单独选择只看回答。</p>}
-          {staleSettings ? <p role="alert">评分连接已更新，请在版本页重新选择评估器。</p>
-            : !connection?.readChecked ? <p>请先检查 Langfuse 连接。</p>
-            : !readScores ? <p>本次只看回答。LangSet 跳过读取评分，Langfuse 仍按自己的规则运行。</p>
-            : summaryChecks?.length ? <ul className="list-disc break-words pl-5">
-              {summaryChecks.map((check, index) => <li key={index}>{check.label} · {scoreCriterionText(check)}</li>)}
-            </ul> : <p>显示 Langfuse 返回的评分，未指定每题必须收到哪几项。</p>}
-          {retiredChecklist && <p>原草稿试点已结束，本次补测按普通外部评测运行。</p>}
-          {!unsentOnly && "testSetId" in scope && <Link className="text-primary underline-offset-4 hover:underline"
-            target="_blank" rel="noopener" to="/projects/$projectId/test-sets/$testSetId"
-            params={{ projectId, testSetId: scope.testSetId }} search={{ version: scope.versionId, scoring: true }}>
-            打开版本评分设置
-          </Link>}
-          {!unsentOnly && !binding && <Button variant="ghost" size="sm" type="button" disabled={config.isFetching || sending || Boolean(frozen)}
-            onClick={() => void config.refetch()}>刷新设置</Button>}
-        </section>}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

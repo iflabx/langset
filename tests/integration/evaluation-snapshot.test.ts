@@ -4340,6 +4340,61 @@ it("lists the paginated scoring directory and verifies the chosen identity and t
   }
 });
 
+it("freezes inline scoring choices without changing version defaults and brings them into reruns", async () => {
+  const path = await publish("本次评分配置", [record("同一题按本次设置评分")]);
+  const endpoint = path + "/evaluation-runs";
+  const settings = endpoint + "/checklist";
+  const { evaluatorAssignmentKey } = await import("../../src/evaluation/score-checklist.js");
+  const configId = evaluatorAssignmentKey("rule-a", "judge-a");
+  const booleanId = evaluatorAssignmentKey("rule-b", "judge-b");
+  const numeric = { configId, label: "同名评估器", rule: "minimum" };
+  evaluatorDirectoryStatus = 200;
+  try {
+    const { connection } = await runRead(settings);
+    const defaults = await putChecklist(settings, { revision: 0, connection, checks: [{ ...numeric, minimum: 0.5 }] });
+    expect((await runRead(endpoint)).scoreDefaults).toEqual(defaults.checks);
+
+    const scoreChecks = [{ ...numeric, minimum: 0.8 },
+      { configId: booleanId, label: "同名评估器", rule: "boolean" }];
+    const request = { ...await intent(path, 1), scoreMode: "langfuse", scoreChecks };
+    await post(endpoint, { ...request, scoreChecks: [{ ...numeric, configId: "invalid-rule" }] }, headers, 422);
+    await post(endpoint, { ...request, scoreChecks: [{ ...numeric, configId: "invalid-rule", minimum: 0.8 }] }, headers, 422);
+    await post(endpoint, { ...request, scoreChecks: [{ ...scoreChecks[1], configId }] }, headers, 422);
+    await post(endpoint, request, viewer, 404);
+    const { id } = await post(endpoint, request);
+    expect(await post(endpoint, request)).toMatchObject({ id });
+    const run = await done(id);
+    expect(run.checklist.checks).toMatchObject([{ rule: "minimum", minimum: 0.8 }, { rule: "boolean" }]);
+    expect(await runRead(settings)).toMatchObject({ revision: defaults.revision, checks: defaults.checks });
+    expect((await runRead(endpoint + "?parentRunId=" + id)).scoreDefaults).toEqual(scoreChecks);
+    expect((await runRead(settings + "/candidates?parentRunId=" + id)).candidates).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: configId }), expect.objectContaining({ id: booleanId }),
+    ]));
+
+    const otherVersion = await publish("不同版本不可继承", [record("无关用例")]);
+    await runRead(otherVersion + "/evaluation-runs?parentRunId=" + id, headers, 409);
+    const link = links.find(value => value.runName === run.runName)!;
+    const score = { traceId: link.traceId, observationId: link.observationId, datasetRunId: link.datasetRunId,
+      name: "同名评估器", source: "EVAL", timestamp: stamp };
+    remoteScores.push(
+      { ...score, id: "inline-threshold", dataType: "NUMERIC", value: 0.6,
+        metadata: { job_configuration_id: "rule-a", evaluation_rule_id: "rule-a", evaluator_id: "judge-a" } },
+      { ...score, id: "inline-boolean", dataType: "BOOLEAN", value: 1,
+        metadata: { job_configuration_id: "rule-b", evaluation_rule_id: "rule-b", evaluator_id: "judge-b" } },
+    );
+    const url = getRun(id);
+    await post(url + "/scores/refresh", {}, headers, 200);
+    expect(await runRead(url + "/items?scoring=failed")).toMatchObject({ total: 1 });
+
+    const rerun = await post(endpoint, { ...await intent(path, 1, { parentRunId: id }),
+      selection: "original", scoreMode: "langfuse", scoreChecks: [] });
+    expect(await done(rerun.id)).not.toHaveProperty("checklist");
+    expect((await runRead(url)).checklist.checks[0]).toMatchObject({ minimum: 0.8 });
+  } finally {
+    evaluatorDirectoryStatus = 404;
+  }
+});
+
 it("retires draft pilots and preserves idempotent replay and old details", async () => {
   const row = record("历史草稿试点");
   row.metadata.push({ key: "evaluation_checklist", value: "draft-selection" });
