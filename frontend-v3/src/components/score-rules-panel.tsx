@@ -13,7 +13,7 @@ type Rules = {
   standard?: { type?: keyof typeof types; min?: number; max?: number; categories?: string[];
     instructions?: string; description?: string; reasoning?: string };
   prompt?: { role: keyof typeof roles; content: string }[];
-  model?: string; inputs?: string[]; version?: number; exact?: boolean;
+  model?: string; inputs?: string[];
   rule?: { name: string; enabled: boolean; sampling: number; filters: string[] };
 };
 function Disclosure({ title, hint, children }: { title: string; hint?: string | undefined; children: ReactNode }) {
@@ -57,16 +57,11 @@ export function ScoreRulesPanel({ url, group }: { url: string; group: ScoreGroup
     : data?.status === "code" ? "这项评分由代码计算。" : undefined;
   const intro = data?.prompt?.[0]?.content.trimStart().split(/\r?\n/, 1)[0] ?? "";
   const subject = /(?:^|[，。；])(?:任务是)?(评价[^。；]{2,120}。?)$/u.exec(intro)?.[1];
-  const reasonHint = s?.reasoning?.match(/^用(中文)[、，]\s*(\d+[～~至-]\d+)句话/u);
   const promptSize = data?.prompt?.reduce((sum, m) => sum + Array.from(m.content).length, 0);
   return <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
-    {(subject || s?.description || data?.version != null || group.evaluatorVersion) && <header className="space-y-1.5">
-      {(subject || s?.description) && <p className="leading-relaxed"><span className="mr-2 text-muted-foreground">评分对象</span>{s?.description || subject}</p>}
-      {data?.version != null ? <p className="text-xs leading-relaxed text-muted-foreground">
-        {data.exact ? "本次评分使用的配置" : "当前配置"} v{data.version}
-        {!data.exact && (group.evaluatorVersion ? " · 本次记录的版本为 " + group.evaluatorVersion : " · 本次评测未记录规则版本")}
-      </p> : group.evaluatorVersion && <p className="text-xs text-muted-foreground">本次记录的评估器版本 · {group.evaluatorVersion}</p>}
-    </header>}
+    {(subject || s?.description) && <p className="leading-relaxed">
+      <span className="mr-2 text-muted-foreground">评分对象</span>{s?.description || subject}
+    </p>}
     <section className="space-y-2" aria-label="评分标准">
       <div className="flex flex-wrap items-baseline gap-2">
         <h3 className="font-semibold">评分标准</h3>
@@ -79,7 +74,7 @@ export function ScoreRulesPanel({ url, group }: { url: string; group: ScoreGroup
     </section>
     {query.isError ? <ErrorBlock message="暂时无法读取 Langfuse 配置，请检查项目连接后重试。" onRetry={() => void query.refetch()} />
       : !data ? <LoadingBlock /> : <div>
-      {s?.reasoning && <Disclosure title="评分理由要求" hint={reasonHint ? reasonHint[1] + "，" + reasonHint[2] + " 句" : undefined}>
+      {s?.reasoning && <Disclosure title="评分理由要求">
         <p className="whitespace-pre-wrap leading-relaxed">{s.reasoning}</p></Disclosure>}
       {data.prompt?.length ? <Disclosure title="评分提示词" hint={"查看原文 · " + promptSize + " 字"}>
         <Prompt messages={data.prompt} /></Disclosure>
