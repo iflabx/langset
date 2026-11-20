@@ -1,6 +1,5 @@
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
-import { displayScale } from "./score-rule-format";
 import { useQuery } from "@tanstack/react-query";
 import { scoreCriterionText } from "./evaluation-run";
 import type { ScoreGroupSummary } from "./evaluation-score-details";
@@ -56,7 +55,6 @@ export function ScoreRulesPanel({ url, group }: { url: string; group: ScoreGroup
     : data?.status === "changed" ? "项目连接已更换，无法读取这份报告的原配置。"
     : data?.status === "unlinked" ? "这项评分没有可唯一关联的评估器配置。"
     : data?.status === "code" ? "这项评分由代码计算。" : undefined;
-  const scale = type === "NUMERIC" && s?.instructions ? displayScale(s.instructions) : undefined;
   const intro = data?.prompt?.[0]?.content.trimStart().split(/\r?\n/, 1)[0] ?? "";
   const subject = /(?:^|[，。；])(?:任务是)?(评价[^。；]{2,120}。?)$/u.exec(intro)?.[1];
   const reasonHint = s?.reasoning?.match(/^用(中文)[、，]\s*(\d+[～~至-]\d+)句话/u);
@@ -76,20 +74,7 @@ export function ScoreRulesPanel({ url, group }: { url: string; group: ScoreGroup
       </div>
       {(s?.min != null || s?.max != null) && <p>{[s.min != null && "最低 " + s.min + " 分", s.max != null && "最高 " + s.max + " 分"].filter(Boolean).join(" · ")}</p>}
       {s?.categories?.length ? <ul className="divide-y">{s.categories.map((c,i) => <li key={i} className="py-2">{c}</li>)}</ul> : null}
-      {scale ? <>
-        {scale.continuous && <p>连续评分，范围为 {scale.rows[0].value} 到 {scale.rows[1].value} 分。</p>}
-        <table className="w-full border-collapse text-left text-sm" aria-label={scale.continuous ? "评分范围端点" : "评分档位"}>
-          <thead className="border-b text-xs text-muted-foreground"><tr>
-            <th className="w-16 pb-1.5 font-normal">得分</th><th className="pb-1.5 font-normal">含义</th>
-          </tr></thead>
-          <tbody className="divide-y">{scale.rows.map(row => <tr key={row.value}>
-            <th scope="row" className="py-2 pr-2 align-top font-semibold tabular-nums">{row.value} 分</th>
-            <td className="py-2 leading-relaxed">{row.meaning}</td>
-          </tr>)}</tbody>
-        </table>
-        <details className="text-xs"><summary className="w-fit cursor-pointer py-1 text-muted-foreground">评分标准原文</summary>
-          <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{s?.instructions}</p></details>
-      </> : s?.instructions && <p className="whitespace-pre-wrap leading-relaxed">{s.instructions}</p>}
+      {s?.instructions && <p className="whitespace-pre-wrap leading-relaxed">{s.instructions}</p>}
       {group.criterion && <p>本次通过标准 · {scoreCriterionText(group.criterion)}</p>}
     </section>
     {query.isError ? <ErrorBlock message="暂时无法读取 Langfuse 配置，请检查项目连接后重试。" onRetry={() => void query.refetch()} />
