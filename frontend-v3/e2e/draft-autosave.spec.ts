@@ -214,7 +214,7 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
   await editor.getByRole("textbox", { name: "第 1 项 Metadata 字段名" }).fill("业务渠道");
   await editor.getByRole("textbox", { name: "第 1 项 Metadata 值" }).fill("网页");
   expect(savedFields).not.toContain("metadata");
-  await page.getByRole("button", { name: "退出草稿" }).click();
+  await page.getByRole("button", { name: "保存并返回" }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/test-sets$`));
   expect(savedFields).toEqual(expect.arrayContaining(["question", "expectedOutput", "metadata"]));
   expect(record).toMatchObject({
@@ -257,7 +257,7 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
   await retryQuestion.blur();
   await expect(page.getByText("temporary_failure", { exact: false })).toBeVisible();
   await expect(retryQuestion).toHaveValue("冲突保留的本地问题");
-  await expect(page.getByRole("button", { name: "创建 v1", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "发布为 v1", exact: true })).toBeDisabled();
 
   await page.getByRole("button", { name: "采用对方输入", exact: true }).click();
   await retryAnswer.focus();
@@ -279,6 +279,7 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
 
   await page.getByRole("button", { name: "采用对方输入", exact: true }).click();
   for (const field of ["name", "purpose"] as const) {
+    if (field === "purpose") await page.locator("summary").filter({ hasText: "用途说明" }).click();
     const input = page.getByLabel(field === "name" ? "测试集名称" : "用途说明（可选）", {
       exact: true,
     });

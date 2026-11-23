@@ -1,11 +1,12 @@
 import type { ChatCase } from "../../../src/evaluation/chat-format";
 import { ChatCaseEditor, ChatFormatGuide, chatFormatMessage } from "@/components/chat-format";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { registerAssistantFlush, flushAssistantInput } from "@/services/assistant-page-bridge";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, Trash2, X } from "lucide-react";
+import { ChevronDown, Files, ListPlus, MessageSquare, MessagesSquare, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -77,6 +78,7 @@ function DraftWorkspace() {
   const queryClient = useQueryClient();
   const [newChat, setNewChat] = useState<string>();
   const [tab, setTab] = useState<"records" | "sources">("records");
+  const [selectionNotice, setSelectionNotice] = useState("");
   const [recordSearch, setRecordSearch] = useState("");
   const [recordFilterInput, setRecordFilterInput] = useState("");
   const [recordPage, setRecordPage] = useState(0);
@@ -96,6 +98,7 @@ function DraftWorkspace() {
   const [publishing, setPublishing] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<"draft" | "record" | null>(null);
   const editorPanelRef = useRef<HTMLDivElement>(null);
+  const focusNewQuestion = useRef<string | undefined>(undefined);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [fieldConflicts, setFieldConflicts] = useState<
@@ -121,6 +124,13 @@ function DraftWorkspace() {
       }),
   });
   const data = draftQuery.data;
+  const unfilteredCount = useQuery({
+    queryKey: ["shared-draft", projectId, draftId, "", 0],
+    queryFn: () => getSharedDraft(projectId, draftId, { limit: 20, offset: 0 }),
+    enabled: !!recordSearch && !!data && !accessLost,
+    select: (snapshot) => snapshot.total,
+  });
+  const draftCount = recordSearch ? unfilteredCount.data : data?.total;
   const draftPresence = useQuery({
     queryKey: ["project-presence", projectId, draftId],
     queryFn: () => projectPresence(projectId, draftId),
@@ -187,28 +197,14 @@ function DraftWorkspace() {
           const touchesPage = response.events.some((event) =>
             currentPage?.records.some((record) => record.id === event.scope?.recordId),
           );
-          if (!precise || recordSearch || touchesPage) await draftQuery.refetch();
+          if (!precise) {
+            await queryClient.invalidateQueries({ queryKey: ["shared-draft", projectId, draftId] });
+          } else if (recordSearch || touchesPage) await draftQuery.refetch();
           else
             queryClient.setQueriesData<Awaited<ReturnType<typeof getSharedDraft>>>(
               { queryKey: ["shared-draft", projectId, draftId] },
               (old) => (old ? { ...old, draft: { ...old.draft, revision: response.cursor } } : old),
             );
-          if (precise) {
-            queryClient.setQueryData<Awaited<ReturnType<typeof listSelectedDraftSources>>>(
-              ["draft-selected-sources", projectId, draftId],
-              (old) =>
-                old?.map((source) => {
-                  const changed = response.events
-                    .filter((event) => event.scope?.recordId === source.recordId)
-                    .at(-1);
-                  return changed ? { ...source, rowRevision: changed.scope!.rowRevision! } : source;
-                }),
-            );
-          } else {
-            await queryClient.invalidateQueries({
-              queryKey: ["draft-selected-sources", projectId, draftId],
-            });
-          }
         }
         cursorRef.current = response.cursor;
         setSyncIssue("");
@@ -282,6 +278,19 @@ function DraftWorkspace() {
       ? selectedSnapshot
       : undefined);
   const selectedIndex = data?.records.findIndex((record) => record.id === selectedId) ?? -1;
+  useEffect(() => {
+    const panel = editorPanelRef.current;
+    if (!selected || !panel || tab !== "records") return;
+    if (focusNewQuestion.current === selected.id) {
+      const question = panel.querySelector<HTMLTextAreaElement>("textarea");
+      if (!question) return;
+      question.focus({ preventScroll: true });
+      focusNewQuestion.current = undefined;
+    }
+    if ((panel.closest("main")?.clientWidth ?? window.innerWidth) <= 1080) {
+      panel.scrollIntoView({ block: "start" });
+    }
+  }, [selected?.id, !!edit, tab]);
   const selectedNumber =
     selected?.activeOrdinal ??
     (selectedIndex < 0 ? undefined : recordPage * 20 + selectedIndex + 1);
@@ -317,9 +326,9 @@ function DraftWorkspace() {
     );
   };
   const selectedSources = useQuery({
-    queryKey: ["draft-selected-sources", projectId, draftId],
+    queryKey: ["draft-selected-sources", projectId, draftId, data?.draft.revision],
     queryFn: () => listSelectedDraftSources(projectId, draftId),
-    enabled: Boolean(data),
+    enabled: !!data && tab === "sources" && !accessLost,
   });
   useEffect(() => {
     if (data && name === undefined) {
@@ -738,10 +747,6 @@ function DraftWorkspace() {
         ? record.metadata.map((entry) => ({ ...entry }))
         : [{ key: "", value: "" }],
     });
-    if (window.innerWidth <= 1080)
-      window.requestAnimationFrame(() =>
-        editorPanelRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }),
-      );
   }
   async function collapseRecord() {
     if (dirty && !(await save())) return;
@@ -760,6 +765,8 @@ function DraftWorkspace() {
       setRecordSearch("");
       setRecordPage(Math.floor((unfiltered.total - 1) / 20));
       await queryClient.invalidateQueries({ queryKey: ["shared-draft", projectId, draftId] });
+      focusNewQuestion.current = created.record.id;
+      setSelectionNotice("");
       setSelectedId(created.record.id);
       setSelectedSnapshot(created.record);
       setRemovedRecord(false);
@@ -832,8 +839,32 @@ function DraftWorkspace() {
     setRecordPage(page);
   }
   async function changeTab(next: "records" | "sources") {
-    if (dirty && !(await save())) return;
+    if ((dirty || savingPromises.current.size) && !(await save())) return;
+    if (next === "sources") setSelectionNotice("");
     setTab(next);
+  }
+  async function showAddedQuestions({ added, skipped }: { added: number; skipped: number }) {
+    let firstAddedIndex = draftCount ?? 0;
+    let notice = `已加入 ${added} 道题${skipped ? `，跳过 ${skipped} 道已在草稿中的题` : ""}。`;
+    try {
+      await queryClient.invalidateQueries({ queryKey: ["shared-draft", projectId, draftId] });
+      const updated = await queryClient.fetchQuery({
+        queryKey: ["shared-draft", projectId, draftId, "", 0],
+        queryFn: () => getSharedDraft(projectId, draftId, { limit: 20, offset: 0 }),
+        staleTime: Infinity,
+      });
+      firstAddedIndex = Math.max(0, updated.total - added);
+    } catch {
+      notice += "题目列表暂时无法刷新，请重试读取。";
+    }
+    setRecordFilterInput("");
+    setRecordSearch("");
+    setRecordPage(Math.floor(firstAddedIndex / 20));
+    setSelectedId(undefined);
+    setSelectedSnapshot(undefined);
+    setEdit(undefined);
+    setSelectionNotice(notice);
+    setTab("records");
   }
   function resolveFieldConflict(
     field: RecordField | "name" | "purpose",
@@ -939,6 +970,31 @@ function DraftWorkspace() {
   }
   const canEdit =
     access.canWrite && !accessLost && data?.draft.status === "editing" && !data.draft.suspended;
+  const emptyDraft = draftCount === 0 && !recordSearch && !selected;
+  const addLocked = !canEdit || busy || conflict || !!syncIssue;
+  const addMenu = (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant={emptyDraft ? "outline" : "default"} disabled={addLocked}>
+          {emptyDraft ? <ListPlus /> : <Plus />}
+          {emptyDraft ? "手动加题" : "添加题目"}
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={emptyDraft ? "start" : "end"}>
+        {!emptyDraft && (
+          <>
+            <DropdownMenuItem onSelect={() => void changeTab("sources")}>
+              <Files /> 从已有资料选题
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem onSelect={() => void addRecord()}><MessageSquare /> 单轮问答</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setNewChat("")}><MessagesSquare /> 多轮对话</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   const pager = (total: number, page: number, setPage: (value: number) => void, size: number) => (
     <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3 text-sm text-muted-foreground">
       <span>
@@ -1030,45 +1086,56 @@ function DraftWorkspace() {
               description={
                 draft.parentVersionId ? `基于 ${draft.parentVersionLabel ?? "父版本"} 创建草稿` : ""
               }
-              actions={
+              actions={tab === "records" && (
                 <div className="draft-page-actions">
-                  <Button
-                    variant="outline"
-                    disabled={busy || conflict || !canEdit}
-                    onClick={() =>
-                      void (async () => {
-                        if (!(await save())) return;
-                        allowNavigation.current = true;
-                        await navigate({
-                          to: "/projects/$projectId/processing",
-                          params: { projectId },
-                          search: { source: "draft", sourceId: draftId, run: undefined },
-                        });
-                      })()
-                    }
-                  >
-                    处理数据
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="text-destructive"
-                    disabled={busy || savingFields.size > 0 || !canEdit}
-                    onClick={() => setConfirmTarget("draft")}
-                  >
-                    <Trash2 className="size-4" />
-                    删除当前草稿
-                  </Button>
                   <Button variant="outline" disabled={busy || conflict} onClick={() => void exit()}>
-                    退出草稿
+                    保存并返回
                   </Button>
-                  <Button disabled={busy || !canEdit || conflict} onClick={() => void publish()}>
-                    {draft.parentVersionId ? "创建新版本" : "创建 v1"}
-                  </Button>
+                  {!!draftCount && (
+                    <Button
+                      variant={(name ?? draft.name).trim() ? "default" : "outline"}
+                      disabled={!canEdit || busy || conflict || !!syncIssue || !(name ?? draft.name).trim()}
+                      onClick={() => void publish()}
+                    >
+                      {draft.parentVersionId ? "发布新版本" : "发布为 v1"}
+                    </Button>
+                  )}
+                  {canEdit && (
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" disabled={busy}><MoreHorizontal /> 更多操作</Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {!!draftCount && (
+                          <>
+                            <DropdownMenuItem disabled={conflict} onSelect={async () => {
+                              if (!(await save())) return;
+                              allowNavigation.current = true;
+                              await navigate({
+                                to: "/projects/$projectId/processing",
+                                params: { projectId },
+                                search: { source: "draft", sourceId: draftId, run: undefined },
+                              });
+                            }}>处理数据</DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                          </>
+                        )}
+                        <DropdownMenuItem
+                          className="text-destructive focus:text-destructive"
+                          disabled={savingFields.size > 0}
+                          onSelect={() => setConfirmTarget("draft")}
+                        >
+                          <Trash2 /> 删除当前草稿
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </div>
-              }
+              )}
             />
             <p role="status" className="-mt-4 mb-5 text-xs text-muted-foreground">
-              {publishing
+              {draftCount !== undefined && <><span>共 {draftCount} 道题</span> · </>}
+              <span>{publishing
                 ? "发布中"
                 : draft.suspended
                   ? "已暂停"
@@ -1078,7 +1145,7 @@ function DraftWorkspace() {
                       ? "保存中"
                       : dirty
                         ? "未保存"
-                        : "已保存"}
+                        : "已保存"}</span>
             </p>
             {(syncIssue || error || conflict || draft.suspended) && (
               <Card className="mb-5 min-w-0">
@@ -1217,9 +1284,9 @@ function DraftWorkspace() {
                 </CardContent>
               </Card>
             )}
-            {!draft.testSetId && (
+            {tab === "records" && !draft.testSetId && (
               <Card className="mb-5 min-w-0">
-                <CardContent className="draft-identity grid gap-5 p-5">
+                <CardContent className="grid gap-3 p-5">
                   <div className="grid min-w-0 gap-2">
                     <Label htmlFor="draft-name">测试集名称</Label>
                     <Input
@@ -1235,13 +1302,17 @@ function DraftWorkspace() {
                         void saveField("name");
                       }}
                     />
+                    {!!draftCount && !(name ?? draft.name).trim() && (
+                      <p className="text-xs text-muted-foreground">发布前请填写测试集名称。</p>
+                    )}
                   </div>
-                  <div className="grid min-w-0 gap-2">
-                    <Label htmlFor="draft-purpose">用途说明（可选）</Label>
+                  <details className="min-w-0 text-sm">
+                    <summary className="w-fit cursor-pointer text-muted-foreground">用途说明（可选）</summary>
                     <Textarea
                       id="draft-purpose"
+                      aria-label="用途说明（可选）"
                       rows={2}
-                      className="min-h-10"
+                      className="mt-2 min-h-10"
                       value={purpose ?? draft.purpose}
                       disabled={!canEdit || busy || savingFields.has("purpose")}
                       onChange={(event) => setPurpose(event.target.value)}
@@ -1253,46 +1324,28 @@ function DraftWorkspace() {
                         void saveField("purpose");
                       }}
                     />
-                  </div>
+                  </details>
                 </CardContent>
               </Card>
             )}
-            <div role="tablist" aria-label="测试集草稿工作区" className="draft-tabs mb-5">
-              <button
-                id="draft-records-tab"
-                type="button"
-                role="tab"
-                aria-controls="draft-workspace-panel"
-                aria-selected={tab === "records"}
-                className={tab === "records" ? "active" : ""}
-                onClick={() => void changeTab("records")}
-              >
-                草稿记录 <span>{total}</span>
-              </button>
-              <button
-                id="draft-sources-tab"
-                type="button"
-                role="tab"
-                aria-controls="draft-workspace-panel"
-                aria-selected={tab === "sources"}
-                className={tab === "sources" ? "active" : ""}
-                onClick={() => void changeTab("sources")}
-              >
-                添加资料{" "}
-                <span>
-                  {selectedSources.data
-                    ? new Set(selectedSources.data.map((source) => source.assetId)).size
-                    : "…"}
-                </span>
-              </button>
-            </div>
-            {tab === "records" ? (
-              <div
-                id="draft-workspace-panel"
-                role="tabpanel"
-                aria-labelledby="draft-records-tab"
-                className="draft-record-layout"
-              >
+            {selectionNotice && tab === "records" && (
+              <p role="status" className="mb-4 text-sm font-medium text-foreground">{selectionNotice}</p>
+            )}
+            {tab === "records" && emptyDraft && (
+              <Card>
+                <CardHeader className="px-5 pt-5 pb-3">
+                  <h2 className="text-lg font-semibold">{canEdit ? "第一道题从哪里来？" : "草稿中还没有题目"}</h2>
+                </CardHeader>
+                {canEdit && (
+                  <CardContent className="flex flex-wrap gap-3 px-5 pb-5">
+                    <Button disabled={addLocked} onClick={() => void changeTab("sources")}><Files /> 从已有资料选题</Button>
+                    {addMenu}
+                  </CardContent>
+                )}
+              </Card>
+            )}
+            {tab === "records" && !emptyDraft && (
+              <div className={selected ? "draft-record-layout with-editor" : "draft-record-layout"}>
                 <Card className="min-w-0">
                   <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 px-5 py-[18px]">
                     <div className="relative min-w-0 flex-1">
@@ -1305,17 +1358,7 @@ function DraftWorkspace() {
                         onChange={(event) => setRecordFilterInput(event.target.value)}
                       />
                     </div>
-                    <Button variant="outline" disabled={!canEdit || busy} onClick={() => setNewChat("")}>
-                      新增对话用例
-                    </Button>
-                    <Button
-                      variant="outline"
-                      disabled={!canEdit || busy}
-                      onClick={() => void addRecord()}
-                    >
-                      <Plus className="size-4" />
-                      新增记录
-                    </Button>
+                    {canEdit && addMenu}
                   </CardHeader>
                   <CardContent className="p-0">
                     <div className="max-w-full overflow-x-auto">
@@ -1385,19 +1428,17 @@ function DraftWorkspace() {
                                 colSpan={4}
                                 className="px-4 py-8 text-center text-muted-foreground"
                               >
-                                {total
-                                  ? "没有匹配的记录。"
-                                  : "草稿还没有记录；可在“添加资料”中选择，或手动新增。"}
+                                {recordSearch ? "没有匹配的题目，请更换搜索词。" : "本页没有题目。"}
                               </td>
                             </tr>
                           )}
                         </tbody>
                       </table>
                     </div>
-                    {pager(total, recordPage, (page) => void changeRecordPage(page), 20)}
+                    {(total > 20 || recordPage > 0) && pager(total, recordPage, (page) => void changeRecordPage(page), 20)}
                   </CardContent>
                 </Card>
-                <Card
+                {selected && <Card
                   ref={editorPanelRef}
                   className="draft-editor-panel min-w-0"
                   aria-label="记录编辑区"
@@ -1405,15 +1446,12 @@ function DraftWorkspace() {
                   <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 px-5 py-[18px]">
                     <div className="min-w-0">
                       <CardTitle className="text-[15px]">
-                        {selected ? "编辑记录" : "选择一条记录"}
+                        编辑记录
                       </CardTitle>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        {selected
-                          ? `${sourceLabel(selected)}${selectedNumber ? ` · 第 ${selectedNumber} 条` : ""}`
-                          : "点击左侧任意一行，在这里编辑。"}
+                        {sourceLabel(selected)}{selectedNumber ? ` · 第 ${selectedNumber} 条` : ""}
                       </p>
                     </div>
-                    {selected && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1422,9 +1460,8 @@ function DraftWorkspace() {
                       >
                         收起
                       </Button>
-                    )}
                   </CardHeader>
-                  {selected && edit && (
+                  {edit && (
                     <CardContent className="grid gap-5 border-t p-5">
                       <div className="grid gap-2">
                         <div className="flex items-center gap-1">
@@ -1604,26 +1641,24 @@ function DraftWorkspace() {
                       </div>
                     </CardContent>
                   )}
-                </Card>
+                </Card>}
               </div>
-            ) : null}
+            )}
             <div
               hidden={tab !== "sources"}
-              role="tabpanel"
-              aria-labelledby="draft-sources-tab"
-              id={tab === "sources" ? "draft-workspace-panel" : undefined}
             >
               <DataSelection
                 projectId={projectId}
                 draftId={draftId}
                 revision={data?.draft.revision ?? 0}
                 parentLabel={data?.draft.parentVersionLabel ?? null}
-                canEdit={canEdit && !busy}
+                canEdit={!addLocked}
                 active={tab === "sources"}
                 existing={selectedSources.data ?? []}
-                onApplied={async () => {
-                  await Promise.all([draftQuery.refetch(), selectedSources.refetch()]);
-                }}
+                sourcesReady={selectedSources.isSuccess && !selectedSources.isFetching}
+                sourcesError={selectedSources.isError}
+                onRetrySources={() => void selectedSources.refetch()}
+                onApplied={showAddedQuestions}
                 onViewDraft={() => void changeTab("records")}
               />
             </div>
@@ -1633,7 +1668,7 @@ function DraftWorkspace() {
       <Dialog open={newChat !== undefined} onOpenChange={(open) => { if (!open && !busy) setNewChat(undefined); }}>
         <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>新增对话用例</DialogTitle>
+            <DialogTitle>添加多轮对话</DialogTitle>
             <DialogDescription>填写第一轮问题，保存后可继续添加提问。</DialogDescription>
           </DialogHeader>
           <ChatFormatGuide />
@@ -1643,7 +1678,7 @@ function DraftWorkspace() {
           <DialogFooter>
             <Button disabled={busy || !newChat?.trim()} onClick={() => {
               if (newChat?.trim()) void addRecord({ input: { messages: [{ role: "user", content: newChat }] }, metadata: {} });
-            }}>添加用例</Button>
+            }}>添加到草稿</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

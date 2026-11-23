@@ -2721,13 +2721,11 @@ it.runIf(Boolean(browserOrigin))("EVAL-05 browser downloads, imports, edits and 
 
     const draft = await createChatDraft("EVAL-05 浏览器模板");
     await page.goto("/projects/" + projectId + "/test-sets/drafts/" + draft.split("/").at(-1));
-    await page.getByRole("tab", { name: /添加资料/u }).click();
+    await page.getByRole("button", { name: "从已有资料选题", exact: true }).click();
     await page.getByRole("checkbox", { name: "选择 chat-template_v2.csv" }).check();
-    await page.getByRole("radio", { name: "全部选取", exact: true }).check();
-    await page.getByRole("button", { name: "生成预览", exact: true }).click();
-    await page.getByRole("button", { name: "确认加入草稿（1）" }).click();
-    await page.getByRole("tab", { name: /草稿记录/u }).click();
-    await page.getByRole("tabpanel", { name: /草稿记录/u }).getByText("演示办公室什么时候开放？", { exact: true }).click();
+    await page.getByRole("button", { name: "预览题目", exact: true }).click();
+    await page.getByRole("button", { name: "加入 1 道题", exact: true }).click();
+    await page.getByRole("row").getByText("演示办公室什么时候开放？", { exact: true }).click();
     await page.getByLabel("第 2 轮提问").fill("多轮浏览器编辑");
     const [save] = await Promise.all([
       page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().includes("/records/")),
@@ -2735,10 +2733,10 @@ it.runIf(Boolean(browserOrigin))("EVAL-05 browser downloads, imports, edits and 
     ]);
     expect(save.ok(), await save.text()).toBe(true);
     await page.reload();
-    await page.getByRole("tabpanel", { name: /草稿记录/u }).getByText("演示办公室什么时候开放？", { exact: true }).click();
+    await page.getByRole("row").getByText("演示办公室什么时候开放？", { exact: true }).click();
     expect(await page.getByLabel("第 2 轮提问").inputValue()).toBe("多轮浏览器编辑");
     const published = page.waitForResponse((response) => response.url().endsWith("/publish"));
-    await page.getByRole("button", { name: "创建 v1" }).click();
+    await page.getByRole("button", { name: "发布为 v1" }).click();
     const publishResponse = await published;
     expect(publishResponse.status(), await publishResponse.text()).toBe(201);
     const receipt = await publishResponse.json();

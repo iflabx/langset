@@ -66,7 +66,7 @@ const editedInheritedRecord = {
   },
 };
 
-test("draft page keeps prototype hierarchy, confirmation, and narrow layout", async ({ page }) => {
+test("drafts reopen in the editor with contextual actions, limits and a narrow layout", async ({ page }) => {
   let derivedEdited = false;
   let selectedFileCount = 1;
   let includeSixthFile = false;
@@ -184,15 +184,13 @@ test("draft page keeps prototype hierarchy, confirmation, and narrow layout", as
   await expect(page.getByText("测试集 v1 草稿", { exact: true })).toHaveCount(0);
   await expect(page.getByText("已保存", { exact: true })).toBeVisible();
   await expect(page.getByLabel("测试集名称")).toBeVisible();
-  await expect(page.getByLabel("用途说明（可选）")).toBeVisible();
-  await expect(page.getByRole("tab", { name: /草稿记录/ })).toContainText("2");
-  await expect(page.getByRole("tab", { name: /添加资料/ })).toContainText("1");
-  await expect(page.locator(".draft-page-actions button")).toHaveText([
-    "处理数据",
-    "删除当前草稿",
-    "退出草稿",
-    "创建 v1",
-  ]);
+  await expect(page.getByRole("button", { name: "保存并返回" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "发布为 v1" })).toBeDisabled();
+  await expect(page.getByLabel("记录编辑区")).toHaveCount(0);
+  await page.getByRole("button", { name: "更多操作", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "处理数据" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "删除当前草稿" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("columnheader", { name: "期望输出" })).toBeVisible();
   await expect(
     page
@@ -225,15 +223,14 @@ test("draft page keeps prototype hierarchy, confirmation, and narrow layout", as
     .locator('[data-sidebar="content"]')
     .evaluate((node) => node.scrollWidth - node.clientWidth);
   expect(sidebarOverflow).toBeLessThanOrEqual(0);
-  await page.getByRole("tab", { name: /添加资料/ }).click();
-  await expect(page.getByText(/已选 0 \/ 5 个文件/)).toBeVisible();
+  await page.getByRole("button", { name: "添加题目" }).click();
+  await page.getByRole("menuitem", { name: "从已有资料选题" }).click();
   await expect(page.getByRole("button", { name: "选择本页文件" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "选择全部结果中的文件" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "筛选与选取" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "全部题目" })).toBeChecked();
   await page.getByRole("checkbox", { name: "选择 资料A.json" }).click();
-  await expect(page.getByRole("button", { name: "生成预览", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "预览题目", exact: true })).toBeEnabled();
   await expect(page.getByText("源记录X")).toHaveCount(0);
-  await page.getByRole("tab", { name: /草稿记录/ }).click();
+  await page.getByRole("button", { name: "返回草稿", exact: true }).click();
   const geometry = await page.evaluate(() => ({
     width: document.documentElement.clientWidth,
     scrollWidth: document.documentElement.scrollWidth,
@@ -261,9 +258,9 @@ test("draft page keeps prototype hierarchy, confirmation, and narrow layout", as
   selectedFileCount = 5;
   includeSixthFile = true;
   await page.goto(`/projects/${projectId}/test-sets/drafts/draft_new`);
-  await page.getByRole("tab", { name: /添加资料/ }).click();
-  await expect(page.getByText(/已选 0 \/ 5 个文件/)).toBeVisible();
+  await page.getByRole("button", { name: "添加题目" }).click();
+  await page.getByRole("menuitem", { name: "从已有资料选题" }).click();
   await expect(page.getByRole("checkbox", { name: "选择 资料F.json" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "选择全部结果中的文件" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "选择本页文件" })).toBeDisabled();
   await expect(page.getByRole("checkbox", { name: "选择 资料A.json" })).toBeEnabled();
 });
