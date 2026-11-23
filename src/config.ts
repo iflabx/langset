@@ -9,7 +9,6 @@ export function workerIdleDelayMs(emptyClaims: number): number {
 export interface Config {
   modelEncryptionKey: string;
   evaluationAllowedEndpoints: string[];
-  evaluationOnDemandProject?: string;
   evaluationWebhook?: ReturnType<typeof webhookDeployment>;
   assistantContextWindowTokens: number;
   databaseUrl: string;
@@ -164,7 +163,6 @@ export function loadConfig(env = process.env): Config {
   return {
     modelEncryptionKey: env.MODEL_ENCRYPTION_KEY ?? "",
     evaluationWebhook: webhookDeployment(env.EVALUATION_WEBHOOK_ORIGIN, env.EVALUATION_WEBHOOK_PEERS),
-    evaluationOnDemandProject: env.EVALUATION_ON_DEMAND_PROJECT || undefined,
     evaluationAllowedEndpoints: (env.EVALUATION_ALLOWED_ENDPOINTS ?? "")
       .split(",")
       .map((value) => value.trim())

@@ -557,7 +557,7 @@ export async function runEvaluationWorker(
     const environment = scopedChecklist?.environment;
     let marker: string | undefined;
     if (scopedChecklist && environment && !repair) {
-      if (environment !== onDemandEnvironment(config, run.project_id))
+      if (environment !== onDemandEnvironment(run.project_id))
         throw new RunBlocked("evaluation_on_demand_rules_changed");
       const routes = await readOnDemandRules(connection, environment);
       const markers = scopedChecklist.checks.map(check => routes.get(check.configId));

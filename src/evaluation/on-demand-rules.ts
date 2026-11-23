@@ -1,13 +1,12 @@
 import { sha256 } from "../package/contract.js";
-import type { Config } from "../config.js";
 import { EvaluationProfileError } from "./profile-types.js";
 import { evaluatorAssignmentKey } from "./score-checklist.js";
 
 export const selectedEvaluatorMetadata = "langset_selected_evaluators";
 const markerFor = (evaluatorId: string) => "|" + sha256(evaluatorId) + "|";
 
-export function onDemandEnvironment(config: Config, projectId: string) {
-  return config.evaluationOnDemandProject === projectId ? "langset-scoring-" + sha256(projectId).slice(0,20) : undefined;
+export function onDemandEnvironment(projectId: string) {
+  return "langset-scoring-" + sha256(projectId).slice(0, 20);
 }
 
 type Rule = {
@@ -39,8 +38,11 @@ export function onDemandRules(rules: readonly Rule[], environment: string) {
   for (const rule of rules) {
     if (!rule.enabled || rule.sampling === 0) continue;
     const filters = ruleFilters(rule);
-    const excludesScope = filters.some((f) => f.type === "stringOptions" && f.column === "environment" &&
-      f.operator === "none of" && Array.isArray(f.value) && f.value.includes(environment));
+    const excludesScope = filters.some((f) => {
+      if (f.type !== "stringOptions" || f.column !== "environment" || !Array.isArray(f.value)) return false;
+      return (f.operator === "none of" && f.value.includes(environment)) ||
+        (f.operator === "any of" && f.value.length > 0 && f.value.every(value => typeof value === "string") && !f.value.includes(environment));
+    });
     if (excludesScope) continue;
     const [assignment] = rule.evaluatorAssignments;
     const identity = assignment && evaluatorAssignmentKey(rule.id, assignment.evaluatorId);

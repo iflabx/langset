@@ -15,7 +15,7 @@ export type ScoringRow = Omit<ScoringCheck, "minimum"> & { minimum?: string };
 type Candidate = { id: string; label: string; type: "NUMERIC" | "BOOLEAN" | "CATEGORICAL" | null;
   ruleName?: string; enabled?: boolean; partial?: boolean; unavailable?: boolean };
 export type ScoringCatalog = { source: "directory" | "history"; connection: { id: string; revision: number };
-  settingsRevision: number; candidates: Candidate[] };
+  settingsRevision: number; candidates: Candidate[]; onDemandScoring: boolean };
 
 export function EvaluationScoreFields({ rows, candidates, onChange }: {
   rows: ScoringRow[];

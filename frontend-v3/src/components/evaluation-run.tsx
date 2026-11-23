@@ -71,7 +71,7 @@ type Options = {
   }[];
   connection: { id: string; revision: number; readChecked: boolean } | null;
   scoringRevision?: number;
-  onDemandScoring?: boolean;
+  scoreDefaultsOnDemand?: boolean;
   scoreDefaults?: ScoringCheck[];
   scoreDefaultsStale?: boolean;
   bindingRevision?: number;
@@ -97,6 +97,7 @@ type LocalSubmission = {
   checklist?: { version: "external-scores-v1"; revision: number };
   scoringRevision?: number;
   scoreChecks?: ScoringCheck[];
+  onDemandScoring?: true;
 };
 type ExternalSubmission = {
   bindingId: string; bindingRevision: number; sourceHash: string; targetProfileId: string; targetRevision: number;
@@ -341,7 +342,7 @@ function RunForm({
   const [name, setName] = useState(preset?.name ?? "");
   const [readLinkedScores, setReadLinkedScores] = useState(preset?.scoreMode === "langfuse");
   const [answersOnly, setAnswersOnly] = useState(preset?.scoreMode === "none");
-  const [scoreDraft, setScoreDraft] = useState<{ connectionKey: string; rows: ScoringRow[] }>();
+  const [scoreDraft, setScoreDraft] = useState<{ connectionKey: string; onDemand: boolean; rows: ScoringRow[] }>();
   const [target, setTarget] = useState(preset?.target.id ?? "");
   const [selection, setSelection] = useState<"sequential" | "random" | "all" | "original">(
     preset ? "original" : "sequential",
@@ -393,11 +394,6 @@ function RunForm({
     : unsentOnly ? preset?.scoreMode === "langfuse" : !answersOnly && Boolean(connection?.readChecked);
   const editScores = !binding && !unsentOnly && readScores;
   const connectionKey = connection ? connection.id + ":" + connection.revision : "";
-  const scoreRows: ScoringRow[] = scoreDraft?.connectionKey === connectionKey
-    ? scoreDraft.rows
-    : (data?.scoreDefaults ?? []).map(({ minimum, ...check }) => ({
-      ...check, ...(minimum !== undefined && { minimum: String(minimum) }),
-    }));
   const scoringCatalog = useQuery({
     queryKey: ["evaluation-checklist-candidates", path, parentQuery, connectionKey, data?.scoringRevision],
     queryFn: () => request<ScoringCatalog>(path + "/evaluation-runs/checklist/candidates" + parentQuery),
@@ -407,7 +403,22 @@ function RunForm({
   const directory = scoringCatalog.data;
   const directoryChanged = directory && (directory.connection.id !== connection?.id ||
     directory.connection.revision !== connection.revision || directory.settingsRevision !== data?.scoringRevision);
-  const candidates = directory && !directoryChanged && !scoringCatalog.isError ? directory.candidates : [];
+  const currentDirectory = !directoryChanged && !scoringCatalog.isError ? directory : undefined;
+  const candidates = currentDirectory?.candidates ?? [];
+  const onDemand = currentDirectory?.onDemandScoring === true;
+  const defaultChecks = data?.scoreDefaults ?? [];
+  const draftMatches = scoreDraft?.connectionKey === connectionKey && scoreDraft.onDemand === onDemand;
+  const inheritedOnDemand = data?.scoreDefaultsOnDemand ? defaultChecks : [];
+  const requestedOnDemand = scoreDraft?.onDemand ? scoreDraft.rows
+    : !scoreDraft ? inheritedOnDemand : [];
+  const selectionUnavailable = editScores && !scoringCatalog.isPending && requestedOnDemand.length > 0 &&
+    (!onDemand || (scoreDraft?.onDemand && !draftMatches) ||
+      requestedOnDemand.some(check => !candidates.some(candidate => candidate.id === check.configId)));
+  const scoreRows: ScoringRow[] = draftMatches ? scoreDraft.rows
+    : (scoreDraft?.connectionKey !== connectionKey && Boolean(data?.scoreDefaultsOnDemand) === onDemand ? defaultChecks : [])
+      .map(({ minimum, ...check }) => ({
+        ...check, ...(minimum !== undefined && { minimum: String(minimum) }),
+      }));
   const invalidMinimum = editScores && scoreRows.some(row =>
     row.rule === "minimum" && (!row.minimum?.trim() || !Number.isFinite(Number(row.minimum))));
   const retiredChecklist = unsentOnly && preset?.checklist && preset.checklist.version !== "external-scores-v1";
@@ -419,7 +430,8 @@ function RunForm({
     Number.isInteger(count) &&
     count > 0 &&
     count <= max &&
-    !incompatible && !invalidMinimum && !(editScores && directoryChanged) && !config.isFetching &&
+    !incompatible && !invalidMinimum && !selectionUnavailable && !config.isFetching &&
+    !(editScores && (directoryChanged || scoringCatalog.isPending || (onDemand && scoreRows.length && scoringCatalog.isFetching))) &&
     (!binding || (data.bindingRevision && (!exactTurnEstimate || estimatedTurns > 0))),
   );
 
@@ -453,6 +465,7 @@ function RunForm({
         ...(readScores && { scoreMode: "langfuse" }),
         ...(unsentOnly ? { snapshotId: preset!.snapshotId } : { synchronize: true }),
         ...(editScores && {
+          ...(onDemand && scoreRows.length > 0 && { onDemandScoring: true as const }),
           scoreChecks: scoreRows.map(({ minimum, ...check }) => ({
             ...check, ...(check.rule === "minimum" && { minimum: Number(minimum) }),
           })),
@@ -609,7 +622,7 @@ function RunForm({
                 </ul> : <p className="text-muted-foreground">收取 Langfuse 返回的评分</p>)
                 : <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p>选择评分器</p>
+                    <p>{onDemand ? "选择要运行的评分器" : "Langfuse 自动评分"}</p>
                     <Button type="button" variant="ghost" size="sm" disabled={scoringCatalog.isFetching}
                       onClick={() => {
                         if (directoryChanged) void config.refetch();
@@ -619,18 +632,22 @@ function RunForm({
                   {directoryChanged ? <p role="alert" className="text-destructive">评分设置或连接已更新，请刷新列表。</p>
                     : <>
                       {scoringCatalog.isPending && <p role="status">正在读取评估器…</p>}
-                      {scoringCatalog.isError && <p role="alert" className="text-destructive">{evaluationRunError(scoringCatalog.error)}</p>}
-                      {directory?.source === "history" && !scoringCatalog.isError &&
-                        <p className="text-xs text-muted-foreground">这里只显示本项目已收到过评分的评估器。</p>}
-                      {directory && !scoringCatalog.isError && !candidates.length &&
-                        <p className="text-xs text-muted-foreground">暂无可选的评分器。</p>}
+                      {!scoringCatalog.isPending && !onDemand &&
+                        <p className="text-xs text-muted-foreground">Langfuse 按已有规则评分。当前无法指定只运行某个评分器。</p>}
                       {data.scoreDefaultsStale && <p className="text-muted-foreground">Langfuse 连接已更新，请按需重新选择评分器。</p>}
-                      <EvaluationScoreFields rows={scoreRows} candidates={candidates}
-                        onChange={rows => setScoreDraft({ connectionKey, rows })} />
+                      {selectionUnavailable ? <>
+                        <p role="alert">原选评分器暂时不可用。请刷新列表，或改用 Langfuse 自动评分。</p>
+                        <Button type="button" variant="outline" size="sm"
+                          onClick={() => setScoreDraft({ connectionKey, onDemand, rows: [] })}>改用自动评分</Button>
+                      </> : <>
+                        {!onDemand && (candidates.length > 0 || scoreRows.length > 0) &&
+                          <p className="text-xs text-muted-foreground">可选择报告要核对哪些评分。</p>}
+                        <EvaluationScoreFields rows={scoreRows} candidates={candidates}
+                          onChange={rows => setScoreDraft({ connectionKey, onDemand, rows })} />
+                      </>}
                     </>}
-                  {!scoreRows.length && <p className="text-muted-foreground">收取 Langfuse 返回的评分</p>}
-                  <p className="text-xs text-muted-foreground">{data.onDemandScoring && scoreRows.length
-                    ? "本次只运行所选评分器。" : "评分器按 Langfuse 的规则运行。"}</p>
+                  {onDemand && !selectionUnavailable && <p className="text-xs text-muted-foreground">{scoreRows.length
+                    ? "本次只运行所选评分器。" : "未勾选时，Langfuse 按已有规则评分。"}</p>}
                 </>}
               {retiredChecklist && <p>原草稿试点已结束，本次补测按普通外部评测运行。</p>}
             </section>}

@@ -184,6 +184,7 @@ const inputSchema = z
     checklist: checklistSelection.optional(),
     scoringRevision: z.number().int().nonnegative().optional(),
     scoreChecks: externalChecklistChecks.optional(),
+    onDemandScoring: z.literal(true).optional(),
     synchronize: z.literal(true).optional(),
     parentRunId: id.optional(),
     unsentOnly: z.literal(true).optional(),
@@ -195,6 +196,7 @@ const inputSchema = z
       : input.scoreMode === "langfuse"
   ))
   .refine((input) => !input.unsentOnly || Boolean(input.parentRunId))
+  .refine((input) => !input.onDemandScoring || Boolean(input.scoreChecks?.length))
   .refine((input) => input.scoreChecks === undefined ||
     (input.scoreMode === "langfuse" && !input.unsentOnly && !input.checklist && input.scoringRevision === undefined));
 
@@ -349,16 +351,15 @@ export async function evaluationRunOptions(
           FILTER (WHERE ordinal<=$3),'[]') AS prefix FROM items`,
     [scope.versionId, chatFormat, maxEvaluationItems, sessionQuestionLimit],
   );
-  const environment = onDemandEnvironment(config, scope.projectId);
-  const useDefaults = !environment || (parent?.score_checklist?.version === externalChecklistVersion &&
-    parent.score_checklist.environment === environment);
-  const defaults = useDefaults ? scoreDefaults(settings, options.connection, parent) : { checks: [], stale: false };
+  const defaults = scoreDefaults(settings, options.connection, parent);
+  const scoreDefaultsOnDemand = parent?.score_checklist?.version === externalChecklistVersion &&
+    Boolean(parent.score_checklist.environment);
   return {
     source,
     shape,
     ...options,
     scoreDefaults: defaults.checks,
-    onDemandScoring: Boolean(environment),
+    scoreDefaultsOnDemand,
     scoreDefaultsStale: defaults.stale,
     scoringRevision: settings?.revision ?? 0,
     scoringStale: Boolean(settings?.checks.length && !checklistMatchesConnection(settings, options.connection)),
@@ -464,10 +465,11 @@ export async function admitEvaluationRun(
     } else if (intent.scoreChecks?.length) {
       const settings = await readChecklistSettings(client, scope.versionId);
       const defaults = scoreDefaults(settings, connection, parent);
-      const environment = onDemandEnvironment(config, scope.projectId);
+      const scopedParent = parent?.score_checklist?.version === externalChecklistVersion && parent.score_checklist.environment;
+      const existing = scopedParent && !intent.onDemandScoring ? [] : defaults.checks;
       checklist = freezeExternalChecklist(
-        await resolveScoreChecks(client, scope.projectId, connection, intent.scoreChecks, defaults.checks, environment),
-        environment,
+        await resolveScoreChecks(client, scope.projectId, connection, intent.scoreChecks, existing, intent.onDemandScoring),
+        intent.onDemandScoring ? onDemandEnvironment(scope.projectId) : undefined,
       );
     } else if (intent.checklist || intent.scoringRevision !== undefined) {
       const settings = await readChecklistSettings(client, scope.versionId);

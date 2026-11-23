@@ -1,4 +1,4 @@
-import { isOnDemandRule, onDemandRules } from "./on-demand-rules.js";
+import { isOnDemandRule, onDemandEnvironment, onDemandRules } from "./on-demand-rules.js";
 import { evaluatorAssignmentKey } from "./score-checklist.js";
 import { availableVersion } from "./snapshot-source.js";
 import { z } from "zod";
@@ -61,7 +61,8 @@ export async function readEvaluationDirectory<T>(connection: Connection, resourc
 }
 
 export async function readOnDemandRules(connection: Connection, environment: string) {
-  const rules = await readEvaluationDirectory(connection, "evaluation-rules", rule, AbortSignal.timeout(8_000));
+  const rules = await readEvaluationDirectory(connection, "evaluation-rules", rule, AbortSignal.timeout(8_000))
+    .catch(() => { throw new EvaluationProfileError(409, "evaluation_on_demand_rules_changed"); });
   return onDemandRules(rules, environment);
 }
 
@@ -70,7 +71,7 @@ export async function checklistCatalog(
   projectId: string,
   connection: Connection,
   savedChecks: readonly { configId: string }[],
-  environment?: string,
+  onDemandMode?: "discover" | "require",
 ) {
   const secrets = [connection.secretKey, connection.publicKey];
   const label = (name: string) => redactEvaluationText(name, secrets).trim().slice(0, 80);
@@ -82,13 +83,13 @@ export async function checklistCatalog(
     evaluators = await readEvaluationDirectory(connection, "evaluators", evaluator, signal);
     rules = await readEvaluationDirectory(connection, "evaluation-rules", rule, signal);
   } catch (error) {
+    if (onDemandMode === "require") throw new EvaluationProfileError(409, "evaluation_on_demand_rules_changed");
     if (!(error instanceof EvaluationHttpError && (error.status === 404 || error.status === 405))) {
       if (error instanceof EvaluationProfileError) throw error;
       if (error instanceof EvaluationHttpError && (error.status === 401 || error.status === 403))
         throw new EvaluationProfileError(502, "evaluation_catalog_unauthorized");
       throw new EvaluationProfileError(502, "evaluation_scores_fetch_failed");
     }
-    if (environment) throw new EvaluationProfileError(409, "evaluation_on_demand_rules_changed");
     // Only previously verified, linked scores for the active connection revision can supply choices.
     const { rows } = await db.query<{ id: string; name: string; type: string | null }>(
       `SELECT s.payload->>'evaluatorConfigId' AS id, min(s.payload->>'name') AS name,
@@ -100,6 +101,7 @@ export async function checklistCatalog(
        LEFT JOIN test_set_version v ON v.id=r.version_id AND v.test_set_id=ts.id
        WHERE r.project_id=$1 AND r.connection_id=$2 AND r.connection_revision=$3
          AND (r.version_id IS NULL OR (${availableVersion}))
+         AND COALESCE(r.score_checklist->>'environment','')=''
          AND i.trace_status='verified' AND i.link_status='linked' AND i.status='succeeded'
          AND s.payload->>'source'='EVAL' AND s.payload->>'evaluatorConfigId' IS NOT NULL
        GROUP BY 1 ORDER BY 2,1`,
@@ -108,12 +110,28 @@ export async function checklistCatalog(
     const candidates: Candidate[] = rows.filter(row => safeId(row.id) && label(row.name)).map(row => ({
       id: row.id, label: label(row.name), type: dataType.safeParse(row.type).data ?? null,
     }));
-    return { source: "history" as const, candidates };
+    return { source: "history" as const, candidates, onDemandScoring: false };
   }
-  const onDemand = environment ? onDemandRules(rules, environment) : undefined;
+  let onDemand: Map<string, string> | undefined;
+  if (onDemandMode) {
+    try {
+      onDemand = onDemandRules(rules, onDemandEnvironment(projectId));
+    } catch (error) {
+      if (onDemandMode === "require" ||
+        !(error instanceof EvaluationProfileError && error.code === "evaluation_on_demand_rules_changed")) throw error;
+    }
+  }
+  const availableEvaluators = evaluators.filter(entry => safeId(entry.id) && label(entry.name));
+  if (onDemand && !rules.some(rule => safeId(rule.id) && rule.evaluatorAssignments.some(
+    entry => onDemand?.has(evaluatorAssignmentKey(rule.id, entry.evaluatorId)) &&
+      availableEvaluators.some(evaluator => evaluator.id === entry.evaluatorId),
+  ))) {
+    if (onDemandMode === "require") throw new EvaluationProfileError(409, "evaluation_on_demand_rules_changed");
+    onDemand = undefined;
+  }
   if (!onDemand) rules = rules.filter(rule => !isOnDemandRule(rule));
   const savedIds = new Set(savedChecks.map(check => check.configId));
-  const candidates: Candidate[] = evaluators.filter(entry => safeId(entry.id) && label(entry.name)).flatMap<Candidate>(entry => {
+  const candidates: Candidate[] = availableEvaluators.flatMap<Candidate>(entry => {
     const assignments = rules.filter(rule => rule.evaluatorAssignments.some(item => item.evaluatorId === entry.id));
     if (!assignments.length) return onDemand ? [] : [{ id: "unassigned-" + entry.id, label: label(entry.name), type: entry.outputDefinition?.dataType ?? null, unavailable: true }];
     return assignments.filter(rule => safeId(rule.id) &&
@@ -129,5 +147,5 @@ export async function checklistCatalog(
       };
     });
   });
-  return { source: "directory" as const, candidates };
+  return { source: "directory" as const, candidates, onDemandScoring: Boolean(onDemand) };
 }

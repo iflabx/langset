@@ -102,6 +102,7 @@ let waitForTarget: ((question: string) => Promise<void>) | undefined;
 let pausedSnapshotRead: (() => Promise<void>) | undefined;
 let externalBrokenPage: string | undefined;
 let evaluatorDirectoryStatus = 404;
+let testEvaluationRules: unknown[] | undefined;
 const webhookPath = "/api/evaluation/remote-trigger";
 const webhookOrigin = "https://evaluation.example.test";
 let endpoint: string;
@@ -245,7 +246,7 @@ function fakeLangfuse() {
           outputDefinition: { dataType: second ? "BOOLEAN" : "NUMERIC" } }],
           meta: second ? {} : { cursor: "page-2" } });
       }
-      return send({ data: [
+      return send({ data: testEvaluationRules ?? [
         { id: "rule-a", name: "数值规则", enabled: true, sampling: 0.5, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-a" }] },
         { id: "rule-b", name: "布尔规则", enabled: false, sampling: 1, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-b" }] },
         { id: "rule-ambiguous", name: "共同规则", enabled: true, sampling: 1, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-a" }, { evaluatorId: "judge-b" }] },
@@ -4391,6 +4392,54 @@ it("freezes inline scoring choices without changing version defaults and brings 
     expect(await done(rerun.id)).not.toHaveProperty("checklist");
     expect((await runRead(url)).checklist.checks[0]).toMatchObject({ minimum: 0.8 });
   } finally {
+    evaluatorDirectoryStatus = 404;
+  }
+});
+
+it("discovers on-demand scoring without a deployment switch and keeps ordinary runs available", async () => {
+  const path = await publish("按需评分自动检查", [record("核对按需评分和普通评测")]);
+  const endpoint = path + "/evaluation-runs";
+  const candidates = endpoint + "/checklist/candidates";
+  const { onDemandEnvironment, selectedEvaluatorMetadata } = await import("../../src/evaluation/on-demand-rules.js");
+  const { evaluatorAssignmentKey } = await import("../../src/evaluation/score-checklist.js");
+  const { sha256 } = await import("../../src/package/contract.js");
+  const environment = onDemandEnvironment(projectId);
+  const environmentFilter = (operator: string, value: string[]) => ({type:"stringOptions",column:"environment",operator,value});
+  const ordinary = {id:"automatic",name:"自动规则",enabled:true,sampling:1,filter:[environmentFilter("none of", [environment])],
+    evaluatorAssignments:[{evaluatorId:"judge-b"}]};
+  const scoped = {id:"scoped",name:"按需规则",enabled:true,sampling:1,filter:[
+    environmentFilter("any of", [environment]),
+    {type:"boolean",column:"isExperimentItemRootSpan",operator:"=",value:true},
+    {type:"stringObject",column:"metadata",key:selectedEvaluatorMetadata,operator:"contains",value:"|" + sha256("judge-a") + "|"},
+  ],evaluatorAssignments:[{evaluatorId:"judge-a"}]};
+  const configId = evaluatorAssignmentKey("scoped", "judge-a");
+  const selected = {configId,label:"同名评估器",rule:"received"};
+  evaluatorDirectoryStatus = 200;
+  testEvaluationRules = [ordinary, scoped];
+  try {
+    expect(await runRead(candidates)).toMatchObject({onDemandScoring:true,candidates:[{id:configId}]});
+    const request = {...await intent(path, 1),scoreMode:"langfuse",scoreChecks:[selected],onDemandScoring:true};
+    const first = await post(endpoint, request);
+    expect(await done(first.id)).toMatchObject({status:"completed",chatRequests:1,checklist:{checks:[{label:selected.label}]}});
+    const {rows:[saved]} = await db.query("SELECT score_checklist FROM evaluation_run WHERE id=$1", [first.id]);
+    expect(saved.score_checklist).toMatchObject({environment,checks:[{configId}]});
+    const stored = [...observations.values()].find(row => row.attributes["langfuse.environment"] === environment);
+    expect(stored?.attributes["langfuse.observation.metadata." + selectedEvaluatorMetadata])
+      .toBe("|" + sha256("judge-a") + "|");
+
+    testEvaluationRules = [{...ordinary,filter:[]}, scoped];
+    expect(await runRead(candidates)).toMatchObject({onDemandScoring:false});
+    const sends = targetPosts.length;
+    await post(endpoint, {...request,requestKey:randomUUID()}, headers, 409);
+    expect(targetPosts).toHaveLength(sends);
+
+    evaluatorDirectoryStatus = 404;
+    expect(await runRead(candidates)).toMatchObject({onDemandScoring:false,source:"history"});
+    const fallback = await post(endpoint, {...await intent(path, 1),scoreMode:"langfuse"});
+    expect(await done(fallback.id)).toMatchObject({status:"completed",chatRequests:1,scoreMode:"langfuse"});
+    expect(await runRead(getRun(fallback.id))).not.toHaveProperty("checklist");
+  } finally {
+    testEvaluationRules = undefined;
     evaluatorDirectoryStatus = 404;
   }
 });
