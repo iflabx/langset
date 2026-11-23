@@ -29,9 +29,7 @@
 }
 .help-bar,
 .help-body {
-  max-width: 1480px;
-  margin: 0 auto;
-  padding-inline: clamp(1rem, 3vw, 3.5rem);
+  padding-inline: clamp(1rem, 2vw, 2.5rem);
 }
 .help-bar {
   height: var(--help-header);
@@ -98,9 +96,8 @@
 }
 .help-body {
   display: grid;
-  grid-template-columns: minmax(220px, 250px) minmax(0, 770px) minmax(135px, 190px);
-  justify-content: space-between;
-  gap: clamp(1.2rem, 3.2vw, 3.75rem);
+  grid-template-columns: clamp(13.75rem, 16vw, 17rem) minmax(0, 1fr) clamp(10.5rem, 13vw, 15rem);
+  gap: clamp(1.25rem, 2.35vw, 3rem);
   padding-top: 2rem;
   padding-bottom: 4.5rem;
 }
@@ -239,6 +236,10 @@
 }
 .help-prose p {
   margin: 0.5rem 0 0.85rem;
+}
+.help-intro,
+.help-prose > :is(p, ol, ul) {
+  max-inline-size: 76rem;
 }
 .help-prose li {
   margin: 0.45rem 0;
@@ -493,8 +494,7 @@
 }
 @media (max-width: 1160px) {
   .help-body {
-    grid-template-columns: 216px minmax(0, 780px);
-    justify-content: center;
+    grid-template-columns: 216px minmax(0, 1fr);
   }
   .help-toc {
     display: none;

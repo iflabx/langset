@@ -2,6 +2,29 @@ import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { commonQuestions, guideGroups } from "../src/help/navigation";
 
+test("wider desktop windows give more space to the guide and its tables", async ({ page }) => {
+  await page.goto("/help/rules");
+  const reading = page.locator(".help-reading");
+  const table = reading.getByRole("table").first();
+  await expect(table).toBeVisible();
+  let previousWidth = 0;
+  for (const width of [1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const left = (await page.locator(".help-sidebar").boundingBox())!;
+    const right = (await page.locator(".help-toc").boundingBox())!;
+    const article = (await reading.boundingBox())!;
+    expect(left.x).toBeGreaterThanOrEqual(0);
+    expect(left.x).toBeLessThanOrEqual(48);
+    expect(right.x + right.width).toBeLessThanOrEqual(width + 1);
+    expect(width - right.x - right.width).toBeLessThanOrEqual(48);
+    expect(article.x).toBeGreaterThan(left.x + left.width);
+    expect(article.x + article.width).toBeLessThan(right.x);
+    expect(article.width).toBeGreaterThan(previousWidth + 200);
+    expect((await table.boundingBox())!.width).toBeCloseTo(article.width, 0);
+    previousWidth = article.width;
+  }
+});
+
 test("the directory hierarchy and the zero-score example are readable at both widths", async ({
   page,
 }) => {
