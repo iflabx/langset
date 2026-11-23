@@ -29,8 +29,20 @@ const markdown = new Marked({
       throw new Error("Unsupported help markup: " + token.raw);
   },
   renderer: {
+    link(token: Tokens.Link) {
+      if (token.href !== "/help-assets/practice.csv") return false;
+      return (
+        '<a href="' +
+        escape(token.href) +
+        '" download>' +
+        this.parser.parseInline(token.tokens) +
+        "</a>"
+      );
+    },
     paragraph(token: Tokens.Paragraph) {
       const first = token.tokens[0];
+      if (token.tokens.length === 1 && first?.type === "link")
+        return '<p class="help-action">' + this.parser.parseInline(token.tokens) + "</p>";
       if (token.tokens.length !== 1 || first?.type !== "image") return false;
       if (!first.text || !first.title)
         throw new Error("Help images need alt text and a caption: " + first.href);

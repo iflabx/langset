@@ -3,7 +3,6 @@ import { Link, useMatch, useNavigate, useRouterState } from "@tanstack/react-rou
 import {
   Activity,
   ArrowLeft,
-  ArrowRight,
   BookOpen,
   Cable,
   Check,
@@ -420,7 +419,6 @@ export function HelpCenter() {
                 {commonQuestions.map((q) => (
                   <li key={q.section}>
                     {topicLink(q, q.label)}
-                    <ArrowRight size={14} />
                   </li>
                 ))}
               </ul>

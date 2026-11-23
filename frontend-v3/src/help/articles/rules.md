@@ -4,27 +4,27 @@
 
 ## 根据「本次评分」选择下一步 {#r-identify}
 
-| 在 LangSet 看到什么 | 接下来怎么做 |
+| 评分方式 | 在「本次评分」里怎么做 |
 | --- | --- |
-| **选择要运行的评分器** | 只勾选「回答质量」（或这次要用的评分器）。看到「本次只运行所选评分器」后，点**开始评测**。完成后可[用这一题核对执行次数](./rules.md#r-verify)。 |
-| **Langfuse 自动评分** | Langfuse 的已有规则决定谁来评分。这里勾选的项目只用于核对报告收到了哪些分数。若必须只运行一个，请维护者[在 Langfuse 准备按需规则](./rules.md#r-prepare)。 |
+| **按需评分** | 看到「选择要运行的评分器」时，只勾选目标评分器。确认「本次只运行所选评分器」后，发 1 题验证。 [核对执行次数](./rules.md#r-verify) |
+| **自动评分** | 看到「Langfuse 自动评分」时，勾选仅用于核对报告收分。要指定运行哪个评分器，请维护者配置规则。 [配置按需规则](./rules.md#r-prepare) |
 
 > 如果你是从外部绑定数据集发起评测，「更多设置 → 获取已有评分（Langfuse）」用来读取现有分数。要指定运行哪个评分器，请改从 LangSet 的本地已发布版本发起。
 
-若提示「原选评分器暂时不可用」，LangSet 会拦住提交。点**刷新列表**后重新选择。如果接受由已有规则评分，可以点**改用自动评分**。
+在「选择要运行的评分器」下保持全部未勾选，也会使用自动评分，由 Langfuse 已有规则决定哪些评分器执行。若提示「原选评分器暂时不可用」，先点**刷新列表**。确认接受自动评分时，可点**改用自动评分**，核对新的设置后再开始。
 
 ## 首次配置时，先检查两个连接 {#r-connect}
 
 | 谁来操作 | 到哪里取值 | 在 LangSet 做什么 |
 | --- | --- | --- |
-| 能管理 Dify 应用的人和 LangSet 管理员 | 在 Dify 的目标应用取得服务地址和应用 API Key | 打开**设置 → 被测应用**，选择对应协议，填写后点**检查连接**，核对识别出的应用名称。 |
-| 有「管理 Langfuse」权限的成员 | 在目标 Langfuse 项目取得服务地址、公钥和密钥 | 打开对应 LangSet 项目的**设置 → Langfuse 连接**，填写并检查连接，核对识别出的项目。 |
+| LangSet 管理员 | 向目标 Dify 应用的维护者取得服务地址和应用 API Key | 打开**设置 → 被测应用**，选择对应协议。点**检查连接**，核对识别出的应用名称后点**确认并启用**。 |
+| LangSet 管理员或有本项目「管理 Langfuse」权限的成员 | 在目标 Langfuse 项目取得服务地址、公钥和密钥 | 在 LangSet 切到对应项目，打开**设置 → Langfuse 连接**。填写后点**检查连接**，核对识别出的项目，再点**确认并启用**。 |
 
-如果还需要给数据处理配置模型，见[服务连接中的模型设置](./connections.md#model-service)。
+已启用的连接可直接沿用。 [查看连接步骤和界面示例](./connections.md#cn-add)
 
 ## 生成规则要用的两个值 {#rule-values}
 
-1. **在 LangSet** 打开这次要发起评测的项目，从浏览器地址复制 `/projects/` 后的项目 ID，填入下方「LangSet 项目 ID」。
+1. **在 LangSet** 打开这次要发起评测的项目，从浏览器地址复制 `/projects/` 后、下一个斜杠前的项目 ID，填入下方「LangSet 项目 ID」。
 2. **在 Langfuse** 的评估器目录核对目标评分器。把它的稳定 ID 填入「Langfuse 评分器 ID」。通过公开 API 查询时，从 `GET /api/public/v2/evaluators` 中读取对应评分器的 `id`。规则 ID 和模板版本 ID 用于标识其他对象。
 3. 点**生成填写值**。计算在当前页面完成。保留结果，下一节填规则时会用到 **Environment**（本项目专用环境值）和 **Metadata 标记**（该评分器的完整标记）。
 
@@ -33,9 +33,9 @@
 以下步骤对应 Langfuse v4.83.0。维护者先核对[项目连接](./rules.md#r-connect)，再[生成规则填写值](./rules.md#rule-values)。如果还没有目标评分器，先[创建并测试一个评分器](./rules.md#judge-create)。
 
 1. 在目标 Langfuse 项目打开 **Evaluators → Rules → New rule**。查看已有规则时，从对应行的 **Actions → Edit** 进入。
-2. 在 **Filter observations** 添加下表三项。只有同时满足三项的作答才会匹配这条规则。
+2. 在 **Filter observations** 只保留下表三项。LangSet 检查按需规则时要求刚好有这三项，同一道题须同时满足它们。
 3. 在 **Sampling rate** 填 **100%**。展开 **Step 2: Attach evaluators**，只关联这次要运行的一个评分器。
-4. 展开该评分器，复用已经验证的变量映射。例如，五个变量都完成映射时会显示 **5/5 variables mapped**。按[下节的样例](./rules.md#r-mapping)核对取值来源，再保存并启用规则。
+4. 展开该评分器，核对每个变量从哪里取值。例如，五个变量都完成映射时会显示 **5/5 variables mapped**。预览一题确认内容后，保存并启用规则。每个拟供选择的评分器在本项目的专用环境中各用一条按需规则。 [核对变量映射](./rules.md#r-mapping)
 
 | Filter observations 字段 | 操作符 | 填写值 |
 | --- | --- | --- |
@@ -49,15 +49,17 @@ Langfuse 的规则创建界面可参照[官方在线评分指南](https://langfu
 
 ## 核对实际回答、参考答案和其他变量 {#r-mapping}
 
-在 Langfuse 的变量映射预览中，选一道**实际回答与参考答案不同**的题。若两项都选 **Output**，评分器会拿实际回答和它自己比较。以下是综合评测器的映射示例，其他评分器按各自的提示词变量填写。
+在 Langfuse 的变量映射预览中，选一道**实际回答与参考答案不同**的题。例如，参考答案是「9 点开门」，应用却答「10 点」，对应的两个变量应该分别出现这两句话。若两项都选 **Output**，评分器会拿实际回答和它自己比较。下表是综合评测器的映射示例，按自己评分器的提示词变量填写。
 
 | 提示词变量 | 映射字段 | 预览里应看到什么 |
 | --- | --- | --- |
 | `case_input` | `input` | 这道题的输入 |
-| `actual_output` | `output` | 被测应用刚生成的实际回答 |
-| `reference_output` | `expected_output` | 测试集为这道题保存的参考答案 |
+| `actual_output` | `output` | 被测应用刚生成的实际回答，例如「10 点」 |
+| `reference_output` | `expected_output` | 测试集为这道题保存的参考答案，例如「9 点开门」 |
 | `case_metadata` | `experiment_item_metadata` | 这道题在测试集中的元数据 |
 | `runtime_context` | `metadata` | 本次作答记录的上下文 |
+
+对于 LangSet 同步的本地版本，若预览中的答案包在 `answer` 字段里，可用 JSONPath `$.answer` 取出答案值。题目元数据的键值条目可从 `$.entries` 读取。逐项确认预览中的值符合提示词要求。
 
 ### 找不到 Rules 或 Expected Output
 
@@ -65,21 +67,26 @@ Langfuse 的规则创建界面可参照[官方在线评分指南](https://langfu
 
 ![旧 Observations 表单中 reference_output 的可选字段](../../../public/help-assets/observation-mapping.png "旧版 Observations 表单中，Output 指实际回答。这个菜单没有 Expected Output。")
 
-页面缺少所需选项时，维护者可以通过 v4 规则 API 读取原规则，复用其中已验证的 `evaluatorAssignments` 和 `variableMapping`。创建规则用 `POST /api/public/v2/evaluation-rules`，更新已有规则用 `PATCH /api/public/v2/evaluation-rules/{id}`。修改过滤条件时提交完整条件列表。[查看 v4.83.0 规则接口定义](https://github.com/langfuse/langfuse/blob/v4.83.0/fern/apis/server/definition/evaluation-rules.yml)
+使用 v4 且页面缺少所需选项时，维护者可以通过规则 API 读取原规则，复用其中已验证的 `evaluatorAssignments` 和 `variableMapping`。创建规则用 `POST /api/public/v2/evaluation-rules`，更新已有的非 Legacy 规则用 `PATCH /api/public/v2/evaluation-rules/{id}`。修改过滤条件时提交完整条件列表。 [查看 v4.83.0 规则接口定义](https://github.com/langfuse/langfuse/blob/v4.83.0/fern/apis/server/definition/evaluation-rules.yml)
 
 ## 让原有自动规则避开按需作答 {#r-isolate}
 
-1. 在 **Langfuse → Evaluators → Rules** 检查同一项目内已启用的其他规则。若环境条件已经排除了这个专用环境，保留该规则即可。若看到启用的 **Legacy** 规则，先请维护者确认其用途和迁移方式。
+1. 在 **Langfuse → Evaluators → Rules** 检查同一项目内已启用、采样率大于零的其他规则。若环境条件已经排除了这个专用环境，可以保留。启用的 **Legacy** 规则如果可能覆盖专用环境，请维护者按原用途安排迁移。v4.83.0 限制对旧规则筛选条件的编辑。 [查看旧规则的操作限制](https://github.com/langfuse/langfuse/blob/v4.83.0/fern/apis/server/definition/evaluation-rules.yml)
 2. 对仍可能匹配本次作答的普通自动规则，保留已有条件，增加 **Environment → none of → 本项目专用环境值**。若已有环境排除列表，直接把新值追加到列表中。
 3. 保存并重新打开规则。例如，原规则用 **Type → any of → GENERATION**，还排除了两个环境，保存后应同时看到原来的 Type 条件、原来的两个环境和新追加的环境值。
 
 > 注意环境条件的方向。本项目的按需规则用 **any of** 选中专用环境，可能与它同时触发的自动规则用 **none of** 排除同一个值。
 
+回到 LangSet 的评测表单点**刷新列表**。看到「选择要运行的评分器」后，核对列表里有刚配置的评分器。仍显示自动评分时，先核对连接是否指向刚编辑的 Langfuse 项目，再检查重复的按需规则或尚未排除该环境的自动规则。提交时和发题前都会复查配置。若这期间规则改变导致检查失败，请修正规则后再发起。
+
 ## 用一道题确认只运行了一个评分器 {#r-verify}
 
-1. **在 LangSet 发题。** 重新打开「发起评测」或点「刷新列表」。选「顺序选取」，题数填 **1**，只勾选「回答质量」并开始评测。若已经按这组条件发过题，直接打开那次评测。
-2. **在 Langfuse 数执行记录。** 从这道题的运行记录定位对应的 trace 和根 observation（实验根记录），查看关联到这道题的**全部评分执行和原始分数**。逐条核对执行 ID、评分器名称和目标记录。例如，「回答质量」应有 **1 次**执行，「内容安全」等其他评分器都应为 **0 次**。若有其他评分器也执行了，回到[自动规则的环境条件](./rules.md#r-isolate)核对。若只有一次执行却没有分值，打开该执行记录查看状态。
-3. **在 LangSet 对分数。** 回到同一次评测的报告，点「回答质量」右侧的**平均分**，再点对应题目。确认能读到这道题的分值和评分理由。报告里选了几列不能用来判断 Langfuse 的执行次数。
+1. **发一道单轮题。** 在 LangSet 打开已发布版本的「发起评测」，选「顺序选取」，题数填 **1**，只勾选目标评分器。看到「本次只运行所选评分器」后开始。已经按这些条件发过题时，打开那次报告即可。
+2. **定位同一次作答。** 在报告的**更多操作 → 查看 Langfuse 运行**打开实验，选这道题。记下它的 trace ID（整道题的追踪记录）和根 observation ID（本题的实验根记录）。若还没有这个入口，先检查本题的运行记录关联。 [核对运行记录](./report-guide.md#rp-action)
+3. **在 Langfuse 数执行。** 请能查看评分执行记录的维护者，按这道题的目标 trace 查全部裁判执行。确认所选评分器的执行指向这道题的根 observation。一次裁判执行可能产生多条记录，按唯一执行 ID 计数。再查同一 trace 的全部原始分数，核对评分器、目标记录以及执行 ID。以本例为准，应查到目标评分器执行 **1 次**，其他评分器执行 **0 次**。若还有别的执行，重新核对其规则。 [检查自动规则的环境条件](./rules.md#r-isolate)
+4. **回 LangSet 对分。** 在同一份报告点目标评分器右侧的结果，再点**第 1 题**，与 Langfuse 的原始分数和理由对照。没有分值时检查执行是否完成或报错。只有报告的一列分数时，还需要上一步的执行记录才能确认实际执行次数。
+
+一次已核对的单题运行中，Dify 作答 1 次，目标评分器执行 1 次，其他评分器执行 0 次。对应实验根记录上有 1 条原始评分，LangSet 报告显示 1 分。自己的练习应核对实际返回的值。
 
 ![LangSet 的单题评分和实际评分理由](../../../public/help-assets/score-reason.png "点平均分进入单题，在这里对照分值和理由。")
 
@@ -92,7 +99,7 @@ Langfuse 的规则创建界面可参照[官方在线评分指南](https://langfu
 
 ## 还没有评分器时，先创建一个 {#judge-create}
 
-1. 在新版 **Langfuse → Evaluators** 点 **New evaluator**，选择 **LLM-as-a-Judge**。
+1. 请维护者确认 Langfuse 项目已配置可用的裁判模型连接。在新版 **Langfuse → Evaluators** 点 **New evaluator**，选择 **LLM-as-a-Judge**。
 2. 填写评分提示词，选择评分类型，写明需要什么评分理由，并核对用来打分的模型。
 3. 用一条已知作答试评。确认分数和理由符合预期后保存评分器，再回到 **Rules** [建立按需规则](./rules.md#r-prepare)。
 

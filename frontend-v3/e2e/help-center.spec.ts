@@ -2,6 +2,33 @@ import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { commonQuestions, guideGroups } from "../src/help/navigation";
 
+test("the scoring guide offers keyboard-accessible next steps and the practice CSV downloads", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/help/rules");
+  const table = page.locator("article table").first();
+  for (const [label, anchor] of [
+    ["配置按需规则", "r-prepare"],
+    ["核对执行次数", "r-verify"],
+  ] as const) {
+    const link = table.getByRole("link", { name: label, exact: true });
+    await expect(link).toHaveCSS("text-decoration-line", "none");
+    await expect(link).toHaveAttribute("href", "/help/rules#" + anchor);
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("h2#" + anchor)).toBeInViewport();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/help\/rules$/);
+  }
+  await page.goto("/help/import-data");
+  const file = page.locator("article a[download]");
+  const downloading = page.waitForEvent("download");
+  await file.click();
+  expect((await downloading).suggestedFilename()).toBe("practice.csv");
+  await expect(page).toHaveURL(/\/help\/import-data$/);
+});
+
 test("wider desktop windows give more space to the guide and its tables", async ({ page }) => {
   await page.goto("/help/rules");
   const reading = page.locator(".help-reading");
