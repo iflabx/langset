@@ -13,7 +13,9 @@ test("the scoring guide offers keyboard-accessible next steps and the practice C
     ["核对执行次数", "r-verify"],
   ] as const) {
     const link = table.getByRole("link", { name: label, exact: true });
-    await expect(link).toHaveCSS("text-decoration-line", "none");
+    await expect(link).toHaveCSS("display", "inline");
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+    await expect(link).toHaveCSS("border-top-width", "0px");
     await expect(link).toHaveAttribute("href", "/help/rules#" + anchor);
     await link.focus();
     await page.keyboard.press("Enter");
@@ -21,6 +23,11 @@ test("the scoring guide offers keyboard-accessible next steps and the practice C
     await page.goBack();
     await expect(page).toHaveURL(/\/help\/rules$/);
   }
+  const ruleSteps = page.locator("article li").getByRole("link", { name: "按需规则配置步骤" });
+  await expect(ruleSteps).toHaveAttribute("href", "/help/rules#r-prepare");
+  expect(await ruleSteps.evaluate((a) => getComputedStyle(a, "::after").content)).toBe("none");
+  await ruleSteps.click();
+  await expect(page.locator("h2#r-prepare")).toBeInViewport();
   await page.goto("/help/import-data");
   const file = page.locator("article a[download]");
   const downloading = page.waitForEvent("download");

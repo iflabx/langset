@@ -264,59 +264,42 @@
   color: var(--muted-foreground);
 }
 .help-prose a,
-.help-topics a,
-.help-foot a,
 .help-intro a {
+  color: color-mix(in srgb, var(--foreground) 55%, var(--primary));
+  font-weight: inherit;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: color-mix(in srgb, currentColor 65%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+.help-prose a:is(:hover, :focus-visible),
+.help-intro a:is(:hover, :focus-visible) {
+  color: var(--primary);
+  text-decoration-style: solid;
+  text-decoration-color: currentColor;
+}
+.help-topics a,
+.help-foot a {
   color: var(--foreground);
   font-weight: 600;
   text-decoration: none;
 }
-.help-prose a::after,
-.help-intro a::after,
 .help-topics a::after {
   content: "\00a0→" / "";
   color: var(--muted-foreground);
   white-space: nowrap;
 }
-.help-prose a[href^="https://"]::after,
-.help-intro a[href^="https://"]::after {
-  content: "\00a0↗" / "";
-}
-.help-prose a[download]::after,
-.help-intro a[download]::after {
-  content: "\00a0↓" / "";
-}
 .help-foot a::before {
   content: "←\00a0" / "";
 }
-.help-reading :is(.help-prose, .help-intro, .help-topics, .help-foot) a:is(:hover, :focus-visible) {
+.help-reading :is(.help-topics, .help-foot) a:is(:hover, :focus-visible) {
   color: var(--primary);
-}
-/* A table cell keeps the instruction and its optional next action on separate lines. */
-.help-prose td a,
-.help-reading .help-action a {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  width: fit-content;
-  max-width: 100%;
-  padding: 0.2rem 0.55rem;
-  border: 1px solid var(--border);
-  border-radius: 0.375rem;
-  background: var(--card);
-  font-size: 0.875rem;
-  line-height: 1.6;
-}
-.help-prose td a {
-  margin-block-start: 0.4rem;
-}
-.help-prose td a:is(:hover, :focus-visible),
-.help-reading .help-action a:is(:hover, :focus-visible) {
-  background: var(--muted);
 }
 @media (forced-colors: active) {
   .help-reading :is(.help-prose, .help-intro, .help-topics, .help-foot) a {
     color: LinkText;
+    text-decoration-color: LinkText;
   }
 }
 .help-prose code,
