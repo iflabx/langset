@@ -1,3 +1,4 @@
+import { HelpLink } from "@/components/help-link";
 import { useRefreshOnChange } from "@/hooks/use-refresh-on-change";
 import { EvaluationProcess } from "@/components/evaluation-process";
 import { EvaluationScoreDetails, displayScore, scoreGroupKey, scoreGroupLabel, scoreSources, scoreSummaryText, type Score, type ScoreGroup, type ScoreGroupSummary } from "@/components/evaluation-score-details";
@@ -523,6 +524,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
             <span>收分情况</span>
             {scoreCount("complete", checklistSummary.complete, "评分已收齐")}
             {scoreCount("waiting", checklistSummary.awaitingScores, "仍缺评分")}
+            <HelpLink article="report-guide" section="rp-action">有回答但还没出分</HelpLink>
           </div>}
           {!run.checklist?.collectionOnly && <>
             {run.checklist?.checks?.filter(check => check.rule !== "received").map((check, index) => <p key={index} className="text-muted-foreground">{check.label} · {scoreCriterionText(check)}</p>)}

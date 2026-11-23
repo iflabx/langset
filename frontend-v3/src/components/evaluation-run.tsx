@@ -1,3 +1,4 @@
+import { HelpLink } from "@/components/help-link";
 import {
   EvaluationScoreFields, scoreCriterionText, type ScoreCriterion, type ScoringCatalog, type ScoringCheck, type ScoringRow,
 } from "@/components/evaluation-checklist-settings";
@@ -632,8 +633,10 @@ function RunForm({
                   {directoryChanged ? <p role="alert" className="text-destructive">评分设置或连接已更新，请刷新列表。</p>
                     : <>
                       {scoringCatalog.isPending && <p role="status">正在读取评估器…</p>}
-                      {!scoringCatalog.isPending && !onDemand &&
-                        <p className="text-xs text-muted-foreground">Langfuse 按已有规则评分。当前无法指定只运行某个评分器。</p>}
+                      {!scoringCatalog.isPending && !onDemand && <>
+                        <p className="text-xs text-muted-foreground">Langfuse 按已有规则评分。当前无法指定只运行某个评分器。</p>
+                        <HelpLink article="rules" section="r-prepare">如何只运行一个评分器</HelpLink>
+                      </>}
                       {data.scoreDefaultsStale && <p className="text-muted-foreground">Langfuse 连接已更新，请按需重新选择评分器。</p>}
                       {selectionUnavailable ? <>
                         <p role="alert">原选评分器暂时不可用。请刷新列表，或改用 Langfuse 自动评分。</p>

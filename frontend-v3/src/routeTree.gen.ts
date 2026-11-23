@@ -11,7 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as EvaluationsRouteImport } from './routes/evaluations'
+import { Route as HelpRouteImport } from './routes/help'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as HelpArticleRouteImport } from './routes/help.$article'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsProjectIdAssistantRouteImport } from './routes/projects.$projectId.assistant'
 import { Route as ProjectsProjectIdAssistantValidationRouteImport } from './routes/projects.$projectId.assistant-validation'
@@ -36,10 +38,20 @@ const EvaluationsRoute = EvaluationsRouteImport.update({
   path: '/evaluations',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => rootRouteImport,
+} as any)
+const HelpArticleRoute = HelpArticleRouteImport.update({
+  id: '/$article',
+  path: '/$article',
+  getParentRoute: () => HelpRoute,
 } as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
@@ -122,7 +134,9 @@ const ProjectsProjectIdDatasetsCollectionIdFilesAssetIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/evaluations': typeof EvaluationsRoute
+  '/help': typeof HelpRouteWithChildren
   '/settings': typeof SettingsRoute
+  '/help/$article': typeof HelpArticleRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/assistant': typeof ProjectsProjectIdAssistantRouteWithChildren
   '/projects/$projectId/assistant-validation': typeof ProjectsProjectIdAssistantValidationRoute
@@ -140,7 +154,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/evaluations': typeof EvaluationsRoute
+  '/help': typeof HelpRouteWithChildren
   '/settings': typeof SettingsRoute
+  '/help/$article': typeof HelpArticleRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$projectId/assistant': typeof ProjectsProjectIdAssistantRouteWithChildren
   '/projects/$projectId/assistant-validation': typeof ProjectsProjectIdAssistantValidationRoute
@@ -159,7 +175,9 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/evaluations': typeof EvaluationsRoute
+  '/help': typeof HelpRouteWithChildren
   '/settings': typeof SettingsRoute
+  '/help/$article': typeof HelpArticleRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/assistant': typeof ProjectsProjectIdAssistantRouteWithChildren
   '/projects/$projectId/assistant-validation': typeof ProjectsProjectIdAssistantValidationRoute
@@ -179,7 +197,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/evaluations'
+    | '/help'
     | '/settings'
+    | '/help/$article'
     | '/projects/'
     | '/projects/$projectId/assistant'
     | '/projects/$projectId/assistant-validation'
@@ -197,7 +217,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/evaluations'
+    | '/help'
     | '/settings'
+    | '/help/$article'
     | '/projects'
     | '/projects/$projectId/assistant'
     | '/projects/$projectId/assistant-validation'
@@ -215,7 +237,9 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/evaluations'
+    | '/help'
     | '/settings'
+    | '/help/$article'
     | '/projects/'
     | '/projects/$projectId/assistant'
     | '/projects/$projectId/assistant-validation'
@@ -234,6 +258,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   EvaluationsRoute: typeof EvaluationsRoute
+  HelpRoute: typeof HelpRouteWithChildren
   SettingsRoute: typeof SettingsRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   ProjectsProjectIdAssistantRoute: typeof ProjectsProjectIdAssistantRouteWithChildren
@@ -261,12 +286,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EvaluationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/help/$article': {
+      id: '/help/$article'
+      path: '/$article'
+      fullPath: '/help/$article'
+      preLoaderRoute: typeof HelpArticleRouteImport
+      parentRoute: typeof HelpRoute
     }
     '/projects/': {
       id: '/projects/'
@@ -362,6 +401,16 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface HelpRouteChildren {
+  HelpArticleRoute: typeof HelpArticleRoute
+}
+
+const HelpRouteChildren: HelpRouteChildren = {
+  HelpArticleRoute: HelpArticleRoute,
+}
+
+const HelpRouteWithChildren = HelpRoute._addFileChildren(HelpRouteChildren)
+
 interface ProjectsProjectIdAssistantRouteChildren {
   ProjectsProjectIdAssistantSessionIdRoute: typeof ProjectsProjectIdAssistantSessionIdRoute
 }
@@ -428,6 +477,7 @@ const ProjectsProjectIdTestSetsRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   EvaluationsRoute: EvaluationsRoute,
+  HelpRoute: HelpRouteWithChildren,
   SettingsRoute: SettingsRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   ProjectsProjectIdAssistantRoute: ProjectsProjectIdAssistantRouteWithChildren,

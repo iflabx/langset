@@ -42,11 +42,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  // Public help is static. It doesn't mount workspace queries, permissions or presence.
+  const help = useRouterState({ select: state => state.matches.some(match => match.routeId === "/help") });
   return (
     <>
       <HeadContent />
       <QueryClientProvider client={queryClient}>
-        <AuthenticatedApp />
+        {help ? <Outlet /> : <AuthenticatedApp />}
       </QueryClientProvider>
     </>
   );

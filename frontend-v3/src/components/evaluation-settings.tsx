@@ -1,3 +1,4 @@
+import { HelpLink } from "@/components/help-link";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -209,6 +210,7 @@ export function EvaluationSettings({
                 {profile ? profile.name : "填写地址和密钥，检查并核对目标。"}
               </DialogDescription>
             </DialogHeader>
+            <HelpLink article="connections" section="cn-add">服务地址和密钥怎么填</HelpLink>
             <ProfileForm
               key={(selected ?? "new") + "-" + reload}
               kind={kind}

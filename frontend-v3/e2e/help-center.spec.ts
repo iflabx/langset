@@ -1,0 +1,93 @@
+import { createHash } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import { commonQuestions, guideGroups } from "../src/help/navigation";
+
+test("public help works without project access and preserves article and image navigation", async ({
+  page,
+}) => {
+  const apiCalls: string[] = [];
+  await page.route("**/api/**", (route) => {
+    apiCalls.push(new URL(route.request().url()).pathname);
+    return route.abort();
+  });
+  await page.goto("/help");
+  await expect(page.getByRole("heading", { name: "LangSet 帮助文档" })).toBeVisible();
+  const sidebar = page.getByRole("navigation", { name: "章节目录" }).first();
+  for (const group of guideGroups) {
+    for (const [slug] of group.entries) {
+      await expect(sidebar.locator('a[href="/help/' + slug + '"]')).toHaveCount(1);
+    }
+  }
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog", { name: "搜索帮助文档" });
+  await search.getByRole("searchbox").fill("上传文件与字段映射");
+  await expect(search.locator('a[href="/help/import-data"]')).toBeVisible();
+  await search.getByRole("searchbox").fill("没出分");
+  await search.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/help\/report-guide#rp-action$/);
+  await expect(page.locator("#rp-action")).toBeInViewport();
+
+  await page.goto("/help/rules#rule-values");
+  await page.getByLabel("LangSet 项目 ID").fill("project-example");
+  await page.getByLabel("Langfuse 评分器 ID").fill("judge-example");
+  await page.getByRole("button", { name: "生成填写值" }).click();
+  const digest = (input: string) => createHash("sha256").update(input).digest("hex");
+  await expect(
+    page.getByText("langset-scoring-" + digest("project-example").slice(0, 20), { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("|" + digest("judge-example") + "|", { exact: true })).toBeVisible();
+  await page.getByLabel("Langfuse 评分器 ID").fill("different");
+  await expect(page.getByText("Metadata 标记", { exact: true })).toHaveCount(0);
+  await page.goto("/help/import-data");
+  const figure = page.getByRole("button", { name: /^放大图片/ }).first();
+  await figure.click();
+  const image = page.getByRole("dialog", { name: "查看原图" }).getByRole("img");
+  await expect(image).toBeVisible();
+  expect(await image.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await expect(figure).toBeFocused();
+  const csv = await page.request.get("/help-assets/practice.csv");
+  expect(await csv.text()).toContain("prompt,reference,category");
+  expect(apiCalls).toEqual([]);
+});
+
+test("every guide and frequently asked question resolves on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/help");
+  await page.getByRole("button", { name: "文档目录" }).click();
+  await page
+    .getByRole("link", { name: "上传文件与字段映射", exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/help\/import-data$/);
+  await page.getByRole("button", { name: "本页目录" }).click();
+  await page
+    .getByRole("link", { name: "选文件，然后核对它的字段" })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page.locator("#import-steps")).toBeInViewport();
+  for (const group of guideGroups) {
+    for (const [slug] of group.entries) {
+      await page.goto("/help/" + slug);
+      await expect(page.locator("article h1")).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      for (const question of commonQuestions.filter((q) => q.slug === slug)) {
+        await expect(page.locator("h2#" + question.section)).toHaveCount(1);
+      }
+      for (const image of await page.locator("article img").all()) {
+        await image.scrollIntoViewIfNeeded();
+        await expect
+          .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+          .toBeGreaterThan(0);
+      }
+    }
+  }
+  await page.goto("/help/no-such-article");
+  await expect(page.getByRole("heading", { name: "文章未找到" })).toBeVisible();
+  await page.getByRole("link", { name: "打开帮助首页" }).click();
+  await expect(page.getByRole("heading", { name: "LangSet 帮助文档" })).toBeVisible();
+});

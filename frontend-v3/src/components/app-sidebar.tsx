@@ -2,6 +2,7 @@ import { useProjectAccess } from "@/hooks/use-project-access";
 import { useState } from "react";
 import {
   Activity,
+  BookOpen,
   ChevronDown,
   ClipboardCheck,
   Database,
@@ -239,6 +240,14 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
         </SidebarContent>
         <SidebarFooter className="border-t border-sidebar-border p-2">
           <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild tooltip="帮助文档">
+                <Link to="/help" aria-label="帮助文档" state={{ helpReturnTo: location.href }}>
+                  <BookOpen className="size-4" aria-hidden="true" />
+                  {!collapsed && <span>帮助文档</span>}
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton asChild isActive={pathname === "/settings"}>
                 <Link

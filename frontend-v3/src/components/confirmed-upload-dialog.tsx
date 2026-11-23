@@ -1,3 +1,4 @@
+import { HelpLink } from "@/components/help-link";
 import type { ChatCase } from "../../../src/evaluation/chat-format";
 import { ChatFormatGuide, ChatQuestions, chatFormatMessage } from "@/components/chat-format";
 import { RecordValue } from "@/components/record-value";
@@ -342,6 +343,7 @@ export function ConfirmedUploadDialog({
                 {item.pending.fileName} · {item.pending.recordCount} 条记录 · 文件 {current + 1}/
                 {queue.length}
               </DialogDescription>
+              <HelpLink article="import-data" section="import-steps">问题和期望输出怎么选</HelpLink>
             </DialogHeader>
             <div className="px-6 pt-5">
               <UploadSteps current={step} />

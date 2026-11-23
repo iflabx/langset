@@ -46,3 +46,10 @@ npm --prefix frontend-v3 run build:formal
 ## 修改约定
 
 正式交互以当前产品合同和已确认变更为准。新页面复用 `src/components/ui/` 的控件和 `src/styles.css` 的样式令牌，沿用现有字体、颜色、间距和密度。冻结原型和历史设计出处见[前端复用说明](../docs/architecture/phase1a-frontend-reuse.md)。
+
+
+## 帮助文档
+
+帮助入口在侧栏「设置」上方。文章位于 `src/help/articles/`，左侧顺序、常见问法与对应小节由 `src/help/navigation.ts` 管理。使用二级标题后缀 `{#stable-id}` 作为长期可分享的锚点，按钮名称或页面位置变化时一并更新教程、相关截图和入口链接。
+
+LangSet 配图使用当前组件与虚构样例，随前端发布于 `public/help-assets/`。截图要有替代文本、图注且不含真实账号、密钥或私有记录。上游 Langfuse 配图使用其文档仓库的 MIT 许可，随图附带 `langfuse-credits.txt`。按需配置值在浏览器内计算。检查发布后的教程可运行 `e2e/help-center.spec.ts`。
