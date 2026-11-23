@@ -2,6 +2,37 @@ import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { commonQuestions, guideGroups } from "../src/help/navigation";
 
+test("the directory hierarchy and the zero-score example are readable at both widths", async ({
+  page,
+}) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/help/report-guide");
+    const isMobile = width === 390;
+    const toggle = page.getByRole("button", { name: "文档目录" });
+    if (isMobile) await toggle.click();
+    const nav = page.locator(isMobile ? ".help-nav-panel" : ".help-sidebar");
+    const group = nav.locator(".help-nav-group").first();
+    const title = group.locator(".help-nav-title").first();
+    const subtitle = group.locator(".help-nav-subtitle").first();
+    await expect(group.getByRole("heading", { name: "入门指南" })).toHaveCSS("font-size", "17px");
+    await expect(title).toHaveCSS("font-size", "15px");
+    await expect(title).toHaveCSS("font-weight", "400");
+    await expect(subtitle).toHaveCSS("font-size", "13px");
+    await expect(subtitle).toHaveText("登录账号、加入项目、分配权限");
+    if (isMobile) await toggle.click();
+    const table = page.locator("article table").first();
+    await expect(table.getByRole("row")).toHaveCount(4);
+    const score = table.getByRole("row", { name: /第 2 题/ });
+    await expect(score.getByRole("cell", { name: "0 分", exact: true })).toBeVisible();
+    await expect(score.getByRole("cell", { name: "未通过" })).toBeVisible();
+    await expect(table.getByRole("row", { name: /第 3 题/ })).toContainText("尚未收到");
+    await expect(page.getByText("当前平均分为 0.5", { exact: true })).toBeVisible();
+    const bounds = await table.boundingBox();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+  }
+});
+
 test("public help works without project access and preserves article and image navigation", async ({
   page,
 }) => {
@@ -47,7 +78,9 @@ test("public help works without project access and preserves article and image n
   ).toBeVisible();
   await expect(page.getByText("|" + digest("judge-example") + "|", { exact: true })).toBeVisible();
   await page.getByLabel("Langfuse 评分器 ID").fill("different");
-  await expect(page.getByText("Metadata 标记", { exact: true })).toHaveCount(0);
+  await expect(
+    page.locator(".help-calculator").getByText("Metadata 标记", { exact: true }),
+  ).toHaveCount(0);
   await page.goto("/help/import-data");
   const figure = page.getByRole("button", { name: /^放大图片/ }).first();
   await figure.click();
