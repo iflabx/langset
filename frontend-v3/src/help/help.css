@@ -98,7 +98,7 @@
 }
 .help-body {
   display: grid;
-  grid-template-columns: minmax(170px, 210px) minmax(0, 770px) minmax(135px, 190px);
+  grid-template-columns: minmax(220px, 250px) minmax(0, 770px) minmax(135px, 190px);
   justify-content: space-between;
   gap: clamp(1.2rem, 3.2vw, 3.75rem);
   padding-top: 2rem;
@@ -128,7 +128,6 @@
 .help-toc a:hover {
   background: var(--muted);
 }
-.help-nav-group p,
 .help-toc > b {
   display: block;
   font-weight: 600;
@@ -136,8 +135,41 @@
   color: var(--muted-foreground);
   margin: 1rem 0 0.35rem;
 }
-.help-nav-group p {
-  padding-left: 0.65rem;
+.help-nav-group {
+  margin-block: 1rem;
+}
+.help-nav-group h2 {
+  margin: 0 0 0.35rem;
+  padding-inline: 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+.help-nav-group a {
+  margin-left: 0.38rem;
+  padding: 0.38rem 0.65rem;
+}
+.help-nav-title,
+.help-nav-subtitle {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.help-nav-title {
+  font-size: 0.89rem;
+  font-weight: 580;
+}
+.help-nav-subtitle {
+  color: var(--muted-foreground);
+  font-size: 0.77rem;
+  line-height: 1.45;
+  margin-top: 0.1rem;
+  font-weight: 400;
+}
+.help-nav-group .help-current {
+  box-shadow: inset 2px 0 var(--primary);
+}
+.help-nav-group .help-current .help-nav-title {
+  font-weight: 700;
 }
 .help-current {
   background: var(--accent);
@@ -180,7 +212,8 @@
   font-size: 1.05rem;
   line-height: 1.8;
 }
-.help-reading h2 {
+.help-reading > h2,
+.help-reading article h2 {
   font-size: clamp(1.2rem, 1.6vw, 1.48rem);
   line-height: 1.45;
   font-weight: 680;
@@ -446,7 +479,7 @@
 }
 @media (max-width: 1160px) {
   .help-body {
-    grid-template-columns: 190px minmax(0, 780px);
+    grid-template-columns: 216px minmax(0, 780px);
     justify-content: center;
   }
   .help-toc {
@@ -524,6 +557,9 @@
   }
   .help-nav-panel {
     display: block;
+    max-height: 60dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--background);
     padding: 0.7rem;
     margin-bottom: 1rem;

@@ -1,40 +1,93 @@
-// Short labels for the sidebar. The article and section titles come from Markdown.
+// Article titles come from the Markdown H1. Subtitles describe what readers can do there.
 export const guideGroups = [
   {
-    title: "快速入门",
+    title: "入门指南",
     entries: [
-      ["permissions", "账号、项目与成员权限"],
-      ["quick", "用现有测试集跑一题"],
+      {
+        slug: "permissions",
+        subtitle: "加入项目，邀请成员并分配权限",
+        aliases: ["账号、项目与成员权限", "接受邀请，找到项目，并判断该找谁开权限"],
+      },
+      {
+        slug: "quick",
+        subtitle: "用已有测试集评测一道题",
+        aliases: ["用现有测试集跑一题", "用现有测试集跑第一题"],
+      },
     ],
   },
   {
-    title: "数据管理",
+    title: "测试集管理",
     entries: [
-      ["import-data", "上传文件与字段映射"],
-      ["draft-selection", "选题与工作草稿"],
-      ["versions", "协作、版本与恢复"],
+      {
+        slug: "import-data",
+        subtitle: "把原始字段对应到问题和答案",
+        aliases: ["上传文件与字段映射", "把一份问答文件导入成可选取的记录"],
+      },
+      {
+        slug: "draft-selection",
+        subtitle: "预览选题，核对实际加入的题数",
+        aliases: ["选题与工作草稿", "选几道题加入草稿，并确认保存成功"],
+      },
+      {
+        slug: "versions",
+        subtitle: "处理编辑冲突，发布或恢复版本",
+        aliases: ["协作、版本与恢复", "解决草稿冲突，发布 v1，再从 v1 改出新版"],
+      },
+    ],
+  },
+  {
+    title: "评分与报告",
+    entries: [
+      {
+        slug: "rules",
+        subtitle: "只运行本次勾选的评分器",
+        aliases: ["只运行所选评分器", "只运行我选择的评分器"],
+      },
+      {
+        slug: "report-guide",
+        subtitle: "查评分理由、补测或下载结果",
+        aliases: ["读报告、补测与下载", "分清作答、收分和通过，再决定要不要重跑"],
+      },
     ],
   },
   {
     title: "数据处理",
     entries: [
-      ["processing", "处理数据与采用候选"],
-      ["assistant-trial", "项目助手（试用）"],
+      {
+        slug: "processing",
+        subtitle: "清洗、改写或扩充题目，保存结果",
+        aliases: ["处理数据与采用候选", "选对处理方式，把好结果保存到草稿"],
+      },
+      {
+        slug: "assistant-trial",
+        subtitle: "让助手选题，确认后写入草稿",
+        aliases: ["在试用助手中预览候选并核对写入结果"],
+      },
     ],
   },
   {
-    title: "评测与连接",
+    title: "外部服务",
     entries: [
-      ["connections", "连接 Dify、Langfuse 与模型"],
-      ["external-data", "同步与绑定外部数据集"],
-      ["rules", "只运行所选评分器"],
-      ["report-guide", "读报告、补测与下载"],
-      ["remote-trigger", "从外部触发评测"],
+      {
+        slug: "connections",
+        subtitle: "接入 Dify、Langfuse 和模型服务",
+        aliases: ["连接 Dify、Langfuse 与模型", "为项目接入 Dify 和 Langfuse"],
+      },
+      {
+        slug: "external-data",
+        subtitle: "同步测试集版本或绑定外部数据集",
+        aliases: ["同步与绑定外部数据集", "同步本地版本，或绑定 Langfuse 已有的数据集"],
+      },
+      {
+        slug: "remote-trigger",
+        subtitle: "从 Langfuse 实验发起评测",
+        aliases: ["从外部触发评测", "让 Langfuse 启动一次已绑定数据集的评测"],
+      },
     ],
   },
 ] as const;
 
-export type GuideSlug = (typeof guideGroups)[number]["entries"][number][0];
+export type GuideSlug = (typeof guideGroups)[number]["entries"][number]["slug"];
 
 export const commonQuestions: {
   label: string;

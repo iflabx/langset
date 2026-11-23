@@ -77,17 +77,39 @@ function productUrl(value: string | undefined) {
 
 type Destination = { slug: string; section?: string | undefined };
 type SearchHit = Destination & { title: string; context: string; preview: string; rank: number };
-const guideLabels = new Map<string, string>(
-  guideGroups.flatMap((group) => group.entries.map(([slug, label]) => [slug, label] as const)),
+const directory = guideGroups.map((group) => ({
+  title: group.title,
+  entries: group.entries.map((entry) => {
+    const article = articles.find((article) => article.slug === entry.slug);
+    if (!article) throw new Error("Missing help article: " + entry.slug);
+    return { ...entry, title: article.title };
+  }),
+}));
+const entriesBySlug = new Map(
+  directory.flatMap((group) =>
+    group.entries.map((entry) => [entry.slug as string, entry] as const),
+  ),
 );
 function searchGuides(value: string): SearchHit[] {
   const term = value.trim().toLocaleLowerCase();
   if (!term) return [];
   const hits: SearchHit[] = [];
   for (const guide of articles) {
-    const matchesTitle = guide.title.toLocaleLowerCase().includes(term);
-    if (matchesTitle || guideLabels.get(guide.slug)?.toLocaleLowerCase().includes(term))
-      hits.push({ slug: guide.slug, title: guide.title, context: "文章", preview: "", rank: 3 });
+    const entry = entriesBySlug.get(guide.slug);
+    if (
+      entry &&
+      [entry.title, entry.subtitle, ...entry.aliases].some((text) =>
+        text.toLocaleLowerCase().includes(term),
+      )
+    ) {
+      hits.push({
+        slug: guide.slug,
+        title: entry.title,
+        context: "文章",
+        preview: entry.subtitle,
+        rank: entry.title.toLocaleLowerCase() === term ? 6 : 3,
+      });
+    }
     for (const section of guide.sections) {
       const alias = commonQuestions.find(
         (q) =>
@@ -141,7 +163,19 @@ export function HelpCenter() {
   const [copied, setCopied] = useState<"ok" | "manual">();
   const [active, setActive] = useState("");
   const sections = guide?.sections ?? (slug ? [] : homeSections);
-  const group = guideGroups.find((item) => item.entries.some((entry) => entry[0] === slug));
+  const group = directory.find((item) => item.entries.some((entry) => entry.slug === slug));
+  const desktopNav = useRef<HTMLElement>(null);
+  const mobilePanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    for (const panel of [desktopNav.current, mobilePanel.current]) {
+      const selected = panel?.querySelector('a[aria-current="page"]');
+      if (!panel?.clientHeight || !selected) continue;
+      const bounds = panel.getBoundingClientRect();
+      const row = selected.getBoundingClientRect();
+      if (row.bottom > bounds.bottom) panel.scrollTop += row.bottom - bounds.bottom + 4;
+      else if (row.top < bounds.top) panel.scrollTop += row.top - bounds.top - 4;
+    }
+  }, [slug, mobileNav]);
   const results = useMemo(() => searchGuides(query), [query]);
   const hash = location.hash;
   const hrefState = { state };
@@ -250,28 +284,32 @@ export function HelpCenter() {
         <Link
           to="/help"
           {...hrefState}
+          activeOptions={{ exact: true }}
           className={!slug ? "help-current" : ""}
           onClick={() => setMobileNav(false)}
         >
           帮助首页
         </Link>
-        {guideGroups.map((g) => (
-          <div key={g.title} className="help-nav-group">
-            <p>{g.title}</p>
-            {g.entries.map(([id, label]) => (
+        {directory.map((g) => (
+          <section key={g.title} className="help-nav-group">
+            <h2>{g.title}</h2>
+            {g.entries.map(({ slug: id, title, subtitle }) => (
               <Link
                 key={id}
                 to="/help/$article"
                 params={{ article: id }}
                 {...hrefState}
+                aria-label={title}
+                aria-description={subtitle}
                 aria-current={id === slug ? "page" : undefined}
                 className={id === slug ? "help-current" : ""}
                 onClick={() => setMobileNav(false)}
               >
-                {label}
+                <span className="help-nav-title">{title}</span>
+                <span className="help-nav-subtitle">{subtitle}</span>
               </Link>
             ))}
-          </div>
+          </section>
         ))}
       </nav>
     );
@@ -324,7 +362,9 @@ export function HelpCenter() {
         </div>
       </header>
       <div className="help-body">
-        <aside className="help-sidebar">{contents()}</aside>
+        <aside ref={desktopNav} className="help-sidebar">
+          {contents()}
+        </aside>
         <main id="help-reading" className="help-reading">
           <div className="help-mobile-tools">
             <button
@@ -351,7 +391,11 @@ export function HelpCenter() {
               </button>
             )}
           </div>
-          {mobileNav && <div className="help-mobile-panel help-nav-panel">{contents()}</div>}
+          {mobileNav && (
+            <div ref={mobilePanel} className="help-mobile-panel help-nav-panel">
+              {contents()}
+            </div>
+          )}
           {mobileToc && <div className="help-mobile-panel">{onPage()}</div>}
           {!slug ? (
             <>
@@ -382,10 +426,10 @@ export function HelpCenter() {
               </ul>
               <h2 id="browse">按功能查找</h2>
               <div className="help-topics">
-                {guideGroups.map((g) => (
+                {directory.map((g) => (
                   <section key={g.title}>
                     <h3>{g.title}</h3>
-                    {g.entries.map(([id, label]) => (
+                    {g.entries.map(({ slug: id, title: label }) => (
                       <p key={id}>{topicLink({ slug: id }, label)}</p>
                     ))}
                   </section>

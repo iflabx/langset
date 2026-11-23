@@ -14,18 +14,28 @@ test("public help works without project access and preserves article and image n
   await expect(page.getByRole("heading", { name: "LangSet 帮助文档" })).toBeVisible();
   const sidebar = page.getByRole("navigation", { name: "章节目录" }).first();
   for (const group of guideGroups) {
-    for (const [slug] of group.entries) {
-      await expect(sidebar.locator('a[href="/help/' + slug + '"]')).toHaveCount(1);
+    for (const { slug, subtitle } of group.entries) {
+      const link = sidebar.locator('a[href="/help/' + slug + '"]');
+      await expect(link).toHaveAccessibleDescription(subtitle);
+      await expect(link.locator(".help-nav-subtitle")).toHaveText(subtitle);
     }
   }
   await page.keyboard.press("Control+k");
   const search = page.getByRole("dialog", { name: "搜索帮助文档" });
   await search.getByRole("searchbox").fill("上传文件与字段映射");
   await expect(search.locator('a[href="/help/import-data"]')).toBeVisible();
+  await search.getByRole("searchbox").fill("查评分理由、补测或下载结果");
+  await expect(search.locator('a[href="/help/report-guide"]')).toBeVisible();
   await search.getByRole("searchbox").fill("没出分");
   await search.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/help\/report-guide#rp-action$/);
   await expect(page.locator("#rp-action")).toBeInViewport();
+  await expect(page.locator("article h1")).toHaveText("评测报告");
+  await expect(sidebar.getByRole("link", { name: "评测报告", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.locator(".help-toc a[href='#rp-action']")).toHaveText("缺分排查与补测");
 
   await page.goto("/help/rules#rule-values");
   await page.getByLabel("LangSet 项目 ID").fill("project-example");
@@ -56,7 +66,7 @@ test("every guide and frequently asked question resolves on a narrow screen", as
   await page.goto("/help");
   await page.getByRole("button", { name: "文档目录" }).click();
   await page
-    .getByRole("link", { name: "上传文件与字段映射", exact: true })
+    .getByRole("link", { name: "文件导入", exact: true })
     .filter({ visible: true })
     .first()
     .click();
@@ -68,8 +78,15 @@ test("every guide and frequently asked question resolves on a narrow screen", as
     .first()
     .click();
   await expect(page.locator("#import-steps")).toBeInViewport();
+  await page.goto("/help/remote-trigger");
+  await page.getByRole("button", { name: "文档目录" }).click();
+  const panel = page.locator(".help-nav-panel");
+  const selected = panel.locator('a[aria-current="page"]');
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveAccessibleName("远程触发评测");
+  await expect(selected).toBeInViewport();
   for (const group of guideGroups) {
-    for (const [slug] of group.entries) {
+    for (const { slug } of group.entries) {
       await page.goto("/help/" + slug);
       await expect(page.locator("article h1")).toBeVisible();
       expect(
