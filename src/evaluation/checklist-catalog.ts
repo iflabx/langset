@@ -1,3 +1,4 @@
+import { isOnDemandRule, onDemandRules } from "./on-demand-rules.js";
 import { evaluatorAssignmentKey } from "./score-checklist.js";
 import { availableVersion } from "./snapshot-source.js";
 import { z } from "zod";
@@ -59,11 +60,17 @@ export async function readEvaluationDirectory<T>(connection: Connection, resourc
   return entries;
 }
 
+export async function readOnDemandRules(connection: Connection, environment: string) {
+  const rules = await readEvaluationDirectory(connection, "evaluation-rules", rule, AbortSignal.timeout(8_000));
+  return onDemandRules(rules, environment);
+}
+
 export async function checklistCatalog(
   db: Pick<Database, "query">,
   projectId: string,
   connection: Connection,
   savedChecks: readonly { configId: string }[],
+  environment?: string,
 ) {
   const secrets = [connection.secretKey, connection.publicKey];
   const label = (name: string) => redactEvaluationText(name, secrets).trim().slice(0, 80);
@@ -81,6 +88,7 @@ export async function checklistCatalog(
         throw new EvaluationProfileError(502, "evaluation_catalog_unauthorized");
       throw new EvaluationProfileError(502, "evaluation_scores_fetch_failed");
     }
+    if (environment) throw new EvaluationProfileError(409, "evaluation_on_demand_rules_changed");
     // Only previously verified, linked scores for the active connection revision can supply choices.
     const { rows } = await db.query<{ id: string; name: string; type: string | null }>(
       `SELECT s.payload->>'evaluatorConfigId' AS id, min(s.payload->>'name') AS name,
@@ -102,19 +110,22 @@ export async function checklistCatalog(
     }));
     return { source: "history" as const, candidates };
   }
+  const onDemand = environment ? onDemandRules(rules, environment) : undefined;
+  if (!onDemand) rules = rules.filter(rule => !isOnDemandRule(rule));
   const savedIds = new Set(savedChecks.map(check => check.configId));
   const candidates: Candidate[] = evaluators.filter(entry => safeId(entry.id) && label(entry.name)).flatMap<Candidate>(entry => {
     const assignments = rules.filter(rule => rule.evaluatorAssignments.some(item => item.evaluatorId === entry.id));
-    if (!assignments.length) return [{ id: "unassigned-" + entry.id, label: label(entry.name), type: entry.outputDefinition?.dataType ?? null, unavailable: true }];
-    return assignments.filter(rule => safeId(rule.id)).map(rule => {
+    if (!assignments.length) return onDemand ? [] : [{ id: "unassigned-" + entry.id, label: label(entry.name), type: entry.outputDefinition?.dataType ?? null, unavailable: true }];
+    return assignments.filter(rule => safeId(rule.id) &&
+      (!onDemand || onDemand.has(evaluatorAssignmentKey(rule.id, entry.id)))).map(rule => {
       const assignmentId = evaluatorAssignmentKey(rule.id, entry.id);
       // Match a saved legacy rule only when its current assignment is unique.
-      const useLegacyId = rule.evaluatorAssignments.length === 1 &&
+      const useLegacyId = !onDemand && rule.evaluatorAssignments.length === 1 &&
         savedIds.has(rule.id) && !savedIds.has(assignmentId);
       return {
         id: useLegacyId ? rule.id : assignmentId,
         label: label(entry.name), type: entry.outputDefinition?.dataType ?? null, ruleName: label(rule.name),
-        enabled: rule.enabled, partial: rule.sampling < 1 || rule.filter.length > 0,
+        enabled: rule.enabled, partial: !onDemand && (rule.sampling < 1 || rule.filter.length > 0),
       };
     });
   });

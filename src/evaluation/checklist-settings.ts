@@ -1,3 +1,4 @@
+import { onDemandEnvironment } from "./on-demand-rules.js";
 import { checklistCatalog } from "./checklist-catalog.js";
 import { z } from "zod";
 import type { Config } from "../config.js";
@@ -92,7 +93,7 @@ export async function evaluationChecklistCandidates(
   const connection = await openEvaluationLangfuse(db, config, scope.projectId);
   const settings = await readChecklistSettings(db, scope.versionId);
   const savedChecks = scoreDefaults(settings, connection, parent).checks;
-  const catalog = await checklistCatalog(db, scope.projectId, connection, savedChecks);
+  const catalog = await checklistCatalog(db, scope.projectId, connection, savedChecks, onDemandEnvironment(config, scope.projectId));
   await checkAccess(db, scope, actorId);
   const active = await openEvaluationLangfuse(db, config, scope.projectId);
   if (active.id !== connection.id || active.revision !== connection.revision)
@@ -110,6 +111,7 @@ export async function resolveScoreChecks(
   connection: Awaited<ReturnType<typeof openEvaluationLangfuse>>,
   checks: ExternalChecks,
   existing: ExternalChecks,
+  environment?: string,
 ): Promise<ExternalChecks> {
   const priorChecks = new Map(existing.map(check => [check.configId, check]));
   const previousIdentity = (check: ExternalChecks[number]) => {
@@ -122,15 +124,15 @@ export async function resolveScoreChecks(
       (check.rule !== "minimum" || (prior.rule === "minimum" && prior.minimum === check.minimum));
   };
   const offered = new Map<string, { label: string; type: string | null }>();
-  if (checks.some(check => !unchanged(check) && (check.rule !== "received" || !previousIdentity(check)))) {
-    const catalog = await checklistCatalog(db, projectId, connection, existing);
+  if (environment || checks.some(check => !unchanged(check) && (check.rule !== "received" || !previousIdentity(check)))) {
+    const catalog = await checklistCatalog(db, projectId, connection, existing, environment);
     for (const candidate of catalog.candidates) if (!candidate.unavailable) offered.set(candidate.id, candidate);
   }
   return checks.map(check => {
-    if (unchanged(check)) return check;
+    if (!environment && unchanged(check)) return check;
     const prior = existing.find(old => old.configId === check.configId);
     const candidate = offered.get(check.configId);
-    if ((!candidate && (!prior || check.rule !== "received")) ||
+    if ((!candidate && (environment || !prior || check.rule !== "received")) ||
         (check.rule === "boolean" && candidate?.type !== "BOOLEAN") ||
         (check.rule === "minimum" && candidate?.type !== "NUMERIC"))
       throw new EvaluationProfileError(422, "evaluation_checklist_invalid");

@@ -1,4 +1,4 @@
-import { evaluatorAssignmentKey } from "./score-checklist.js";
+import { evaluatorAssignmentKey, externalChecklistVersion } from "./score-checklist.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Config } from "../config.js";
@@ -81,6 +81,10 @@ export async function refreshEvaluationScores(
   const run = await getRun(db, projectId, runId);
   if (run.score_mode !== "langfuse" || !terminalRuns.includes(run.status))
     throw new EvaluationProfileError(409, "evaluation_scores_unavailable");
+
+  const checklist = run.score_checklist;
+  const selectedAssignments = checklist?.version === externalChecklistVersion && checklist.environment
+    ? new Set(checklist.checks.map((check) => check.configId)) : undefined;
 
   const signal = AbortSignal.timeout(25_000);
   const token = randomUUID();
@@ -232,6 +236,8 @@ export async function refreshEvaluationScores(
           // Langfuse v4 includes both identifiers in EVAL score execution metadata.
           const ruleId = safeId(entry.metadata?.evaluation_rule_id);
           const evaluatorId = entry.source === "EVAL" ? safeId(entry.metadata?.evaluator_id) : null;
+          const assignmentId = ruleId && evaluatorId ? evaluatorAssignmentKey(ruleId, evaluatorId) : null;
+          if (selectedAssignments && (!assignmentId || !selectedAssignments.has(assignmentId))) continue;
           found.set(entry.id, {
             id: entry.id,
             ordinal: item.ordinal,
@@ -245,7 +251,7 @@ export async function refreshEvaluationScores(
                 : redactEvaluationText(entry.comment, secrets),
             configId: safeId(entry.configId),
             ...(evaluatorConfigId && { evaluatorConfigId }),
-            ...(ruleId && evaluatorId && { evaluatorAssignmentId: evaluatorAssignmentKey(ruleId, evaluatorId) }),
+            ...(assignmentId && { evaluatorAssignmentId: assignmentId }),
             evaluatorVersion: (entry.source === "EVAL" ? safeId(entry.metadata?.evaluator_version_id) : null) ?? safeId(entry.metadata?.evaluatorVersion),
             timestamp: entry.timestamp,
             updatedAt,

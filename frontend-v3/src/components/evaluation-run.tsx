@@ -71,6 +71,7 @@ type Options = {
   }[];
   connection: { id: string; revision: number; readChecked: boolean } | null;
   scoringRevision?: number;
+  onDemandScoring?: boolean;
   scoreDefaults?: ScoringCheck[];
   scoreDefaultsStale?: boolean;
   bindingRevision?: number;
@@ -170,6 +171,7 @@ const errors: Record<string, string> = {
     "所选记录中存在空问题或无法评测的内容，请核对问题、期望输出和 Metadata。尚未开始评测。",
   evaluation_input_unsupported:
     "所选记录或原运行配置需要结构化输入或历史对话，当前应用仅支持单轮文本，尚未开始评测。",
+  evaluation_on_demand_rules_changed: "按需评分规则已变化，无法保证只运行所选评分器。",
   evaluation_checklist_invalid: "请核对所选评估器及及格线。",
   evaluation_checklist_changed: "评分设置或连接已变更。请核对本次评分摘要后再开始。",
   evaluation_pilot_retired: "草稿试点已结束。请用当前表单重新发起外部评测。",
@@ -627,7 +629,8 @@ function RunForm({
                         onChange={rows => setScoreDraft({ connectionKey, rows })} />
                     </>}
                   {!scoreRows.length && <p className="text-muted-foreground">收取 Langfuse 返回的评分</p>}
-                  <p className="text-xs text-muted-foreground">评分器按 Langfuse 的规则运行。</p>
+                  <p className="text-xs text-muted-foreground">{data.onDemandScoring && scoreRows.length
+                    ? "本次只运行所选评分器。" : "评分器按 Langfuse 的规则运行。"}</p>
                 </>}
               {retiredChecklist && <p>原草稿试点已结束，本次补测按普通外部评测运行。</p>}
             </section>}

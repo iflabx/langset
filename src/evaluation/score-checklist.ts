@@ -61,10 +61,11 @@ function freezeEvidenceChecklist() {
   };
 }
 
-export function freezeExternalChecklist(checks: ExternalChecks) {
+export function freezeExternalChecklist(checks: ExternalChecks, environment?: string) {
   return {
     version: externalChecklistVersion as typeof externalChecklistVersion,
     title: "必评项",
+    ...(environment && { environment }),
     checks: checks.map((check, index) => ({ ...check, required: true, id: "required-" + (index + 1) })),
   };
 }

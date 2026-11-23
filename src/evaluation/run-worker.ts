@@ -1,5 +1,8 @@
 import {sanitizeDifyProcess} from "./dify-events.js";
 import type { PoolClient } from "pg";
+import { readOnDemandRules } from "./checklist-catalog.js";
+import { onDemandEnvironment, selectedEvaluatorMetadata } from "./on-demand-rules.js";
+import { externalChecklistVersion } from "./score-checklist.js";
 import { trace } from "@opentelemetry/api";
 import type { Config } from "../config.js";
 import type { Database } from "../db/pool.js";
@@ -549,6 +552,19 @@ export async function runEvaluationWorker(
       !matchesSnapshotConnection(source, connection)
     )
       throw new RunBlocked("evaluation_connection_changed");
+    const scopedChecklist = run.score_checklist?.version === externalChecklistVersion && run.score_checklist.environment
+      ? run.score_checklist : undefined;
+    const environment = scopedChecklist?.environment;
+    let marker: string | undefined;
+    if (scopedChecklist && environment && !repair) {
+      if (environment !== onDemandEnvironment(config, run.project_id))
+        throw new RunBlocked("evaluation_on_demand_rules_changed");
+      const routes = await readOnDemandRules(connection, environment);
+      const markers = scopedChecklist.checks.map(check => routes.get(check.configId));
+      if (markers.some(value => !value))
+        throw new RunBlocked("evaluation_on_demand_rules_changed");
+      marker = markers.join("");
+    }
     let datasetVersion = source.external_dataset_version;
     if (source.external_binding_id && !source.completed_at) {
       const selection = job.payload.externalSelection;
@@ -564,7 +580,7 @@ export async function runEvaluationWorker(
       await verifyReports(
         db, artifacts, run, job, connection, guard,
         { datasetId: source.dataset_id, name: run.version_name },
-        false, Date.now() + 20_000, true,
+        false, Date.now() + 20_000, !environment,
       );
       await guard("report");
       await refreshEvaluationScores(db, config, run.project_id, run.id, job.actor_id, {
@@ -745,6 +761,10 @@ export async function runEvaluationWorker(
                 const ids = trace.getActiveSpan()?.spanContext();
                 if (!entry || !ids)
                   throw new RunBlocked("evaluation_runner_protocol");
+                if (environment) trace.getActiveSpan()?.setAttributes({
+                  "langfuse.environment": environment,
+                  ["langfuse.observation.metadata." + selectedEvaluatorMetadata]: "",
+                });
                 let deadline: number;
                 try {
                   deadline = await beginSend(
@@ -903,6 +923,9 @@ export async function runEvaluationWorker(
                           : null,
                       ],
                     ),
+                  );
+                  if (marker) trace.getActiveSpan()?.setAttribute(
+                    "langfuse.observation.metadata." + selectedEvaluatorMetadata, marker,
                   );
                   return encodeLangfuseAnswer(answer);
                 } catch (error) {

@@ -40,6 +40,7 @@ import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import { chatFormat, chatTurnLimit } from "./chat-format.js";
 import { matchesScoreFilter, evaluatorAssignmentPrefix, type ScoreFilter, checklistSelection, externalChecklistChecks, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
+import { onDemandEnvironment } from "./on-demand-rules.js";
 import { checklistLabels, checklistMatchesConnection, readChecklistSettings, resolveScoreChecks, scoreDefaults } from "./checklist-settings.js";
 import { runTransaction } from "./run-transaction.js";
 import { draftEvidenceVersion, readDraftEvidence } from "./draft-evidence.js";
@@ -348,12 +349,16 @@ export async function evaluationRunOptions(
           FILTER (WHERE ordinal<=$3),'[]') AS prefix FROM items`,
     [scope.versionId, chatFormat, maxEvaluationItems, sessionQuestionLimit],
   );
-  const defaults = scoreDefaults(settings, options.connection, parent);
+  const environment = onDemandEnvironment(config, scope.projectId);
+  const useDefaults = !environment || (parent?.score_checklist?.version === externalChecklistVersion &&
+    parent.score_checklist.environment === environment);
+  const defaults = useDefaults ? scoreDefaults(settings, options.connection, parent) : { checks: [], stale: false };
   return {
     source,
     shape,
     ...options,
     scoreDefaults: defaults.checks,
+    onDemandScoring: Boolean(environment),
     scoreDefaultsStale: defaults.stale,
     scoringRevision: settings?.revision ?? 0,
     scoringStale: Boolean(settings?.checks.length && !checklistMatchesConnection(settings, options.connection)),
@@ -459,8 +464,10 @@ export async function admitEvaluationRun(
     } else if (intent.scoreChecks?.length) {
       const settings = await readChecklistSettings(client, scope.versionId);
       const defaults = scoreDefaults(settings, connection, parent);
+      const environment = onDemandEnvironment(config, scope.projectId);
       checklist = freezeExternalChecklist(
-        await resolveScoreChecks(client, scope.projectId, connection, intent.scoreChecks, defaults.checks),
+        await resolveScoreChecks(client, scope.projectId, connection, intent.scoreChecks, defaults.checks, environment),
+        environment,
       );
     } else if (intent.checklist || intent.scoringRevision !== undefined) {
       const settings = await readChecklistSettings(client, scope.versionId);
@@ -1055,8 +1062,8 @@ export async function queueEvaluationRepair(
     const needsRepair = await client.query(
       `SELECT 1 FROM evaluation_run_item i WHERE i.run_id=$1 AND i.status='succeeded' AND (
          (NOT $2 AND (i.link_status<>'linked' OR i.trace_status<>'verified'))
-         OR ($2 AND i.trace_status='verified')) LIMIT 1`,
-      [run.id, reconcileScores],
+         OR ($2 AND (i.trace_status='verified' OR $3))) LIMIT 1`,
+      [run.id, reconcileScores, Boolean(run.score_checklist?.version === externalChecklistVersion && run.score_checklist.environment)],
     );
     if (!needsRepair.rowCount) return { id: run.id };
     if (run.report_job_id) {
