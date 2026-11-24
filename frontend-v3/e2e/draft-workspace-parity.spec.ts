@@ -70,9 +70,12 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
   let derivedEdited = false;
   let selectedFileCount = 1;
   let includeSixthFile = false;
+  let writtenRecords = 0;
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    if (path.endsWith("/collaborative-drafts/draft_new/records") && route.request().method() === "POST")
+      writtenRecords++;
     if (path === "/api/installation")
       return route.fulfill({ json: { needsAdministrator: false, needsMigration: false } });
     if (path === "/api/session")
@@ -187,6 +190,14 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
   await expect(page.getByRole("button", { name: "保存并返回" })).toBeVisible();
   await expect(page.getByRole("button", { name: "发布为 v1" })).toBeDisabled();
   await expect(page.getByLabel("记录编辑区")).toHaveCount(0);
+  await page.getByRole("button", { name: "添加题目", exact: true }).click();
+  await page.getByRole("menuitem", { name: "多轮对话", exact: true }).click();
+  const newChat = page.getByLabel("记录编辑区");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(newChat.getByLabel("第 1 轮提问")).toBeFocused();
+  await newChat.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(newChat).toHaveCount(0);
+  expect(writtenRecords).toBe(0);
   await page.getByRole("button", { name: "更多操作", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "处理数据" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "删除当前草稿" })).toBeVisible();

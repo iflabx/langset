@@ -1,6 +1,5 @@
 import type { ChatCase } from "../../../src/evaluation/chat-format";
-import { ChatCaseEditor, ChatFormatGuide, chatFormatMessage } from "@/components/chat-format";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ChatCaseEditor, chatFormatMessage } from "@/components/chat-format";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { registerAssistantFlush, flushAssistantInput } from "@/services/assistant-page-bridge";
 import { useEffect, useRef, useState } from "react";
@@ -76,7 +75,10 @@ function DraftWorkspace() {
   const access = useProjectAccess(projectId);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [newChat, setNewChat] = useState<string>();
+  const [newChat, setNewChat] = useState<{ chat: ChatCase; expectedOutput: string }>();
+  const [creatingChat, setCreatingChat] = useState(false);
+  const [creationUnconfirmed, setCreationUnconfirmed] = useState(false);
+  const creatingChatTask = useRef<Promise<boolean> | undefined>(undefined);
   const [tab, setTab] = useState<"records" | "sources">("records");
   const [selectionNotice, setSelectionNotice] = useState("");
   const [recordSearch, setRecordSearch] = useState("");
@@ -98,6 +100,7 @@ function DraftWorkspace() {
   const [publishing, setPublishing] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<"draft" | "record" | null>(null);
   const editorPanelRef = useRef<HTMLDivElement>(null);
+  const focusChatAfterMenu = useRef(false);
   const focusNewQuestion = useRef<string | undefined>(undefined);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
@@ -278,6 +281,16 @@ function DraftWorkspace() {
       ? selectedSnapshot
       : undefined);
   const selectedIndex = data?.records.findIndex((record) => record.id === selectedId) ?? -1;
+  const enteringChat = !!newChat;
+  useEffect(() => {
+    if (!enteringChat) return;
+    const frame = requestAnimationFrame(() => {
+      const panel = editorPanelRef.current;
+      panel?.querySelector("textarea")?.focus({ preventScroll: true });
+      panel?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [enteringChat]);
   useEffect(() => {
     const panel = editorPanelRef.current;
     if (!selected || !panel || tab !== "records") return;
@@ -407,7 +420,8 @@ function DraftWorkspace() {
     (removedRecord ||
       (nameBaseline && name !== undefined && name !== nameBaseline.value) ||
       (purposeBaseline && purpose !== undefined && purpose !== purposeBaseline.value) ||
-      unsavedRecordInput),
+      unsavedRecordInput || newChat?.expectedOutput.trim() ||
+      newChat?.chat.input.messages.some((turn) => turn.content.trim())),
   );
   useEffect(() => {
     if (dirty) setSaveState("dirty");
@@ -680,6 +694,7 @@ function DraftWorkspace() {
           pending.push(saveField("metadata"));
       }
       if (!(await Promise.all(pending)).every(Boolean)) return false;
+      if (newChat && !(await saveNewChat())) return false;
       await draftQuery.refetch();
       return true;
     } finally {
@@ -737,6 +752,7 @@ function DraftWorkspace() {
   }
   async function selectRecord(record: SharedDraftRecord) {
     if (dirty && !(await save())) return;
+    setNewChat(undefined);
     setSelectedId(record.id);
     setSelectedSnapshot(record);
     setRemovedRecord(false);
@@ -750,27 +766,106 @@ function DraftWorkspace() {
   }
   async function collapseRecord() {
     if (dirty && !(await save())) return;
+    setNewChat(undefined);
     setSelectedId(undefined);
     setSelectedSnapshot(undefined);
     setEdit(undefined);
   }
-  async function addRecord(chat?: ChatCase) {
+  async function beginChat() {
+    if (newChat) {
+      editorPanelRef.current?.querySelector("textarea")?.focus();
+      return;
+    }
+    if ((dirty || savingPromises.current.size) && !(await save())) return;
+    setSelectedId(undefined);
+    setSelectedSnapshot(undefined);
+    setEdit(undefined);
+    setError("");
+    setSelectionNotice("");
+    setCreationUnconfirmed(false);
+    creatingChatTask.current = undefined;
+    setNewChat({ chat: { input: { messages: [{ role: "user", content: "" }] }, metadata: {} }, expectedOutput: "" });
+  }
+  async function openCreatedRecord(record: SharedDraftRecord, focus: boolean) {
+    let ordinal = record.activeOrdinal;
+    if (!ordinal) {
+      try {
+        ordinal = (await getSharedDraft(projectId, draftId, { limit: 1 })).total;
+      } catch {
+        ordinal = (draftCount ?? 0) + 1;
+      }
+    }
+    setRecordFilterInput("");
+    setRecordSearch("");
+    setRecordPage(Math.floor(Math.max(0, ordinal - 1) / 20));
+    focusNewQuestion.current = focus ? record.id : undefined;
+    setSelectedId(record.id);
+    setSelectedSnapshot(record);
+    setEdit({ question: record.question, expectedOutput: record.expectedOutput, metadata: [{ key: "", value: "" }] });
+    setRemovedRecord(false);
+    setSelectionNotice("");
+    await queryClient.invalidateQueries({ queryKey: ["shared-draft", projectId, draftId] });
+  }
+  function saveNewChat(verifiedAbsent = false): Promise<boolean> {
+    if (!newChat) return Promise.resolve(true);
+    if (verifiedAbsent && creationUnconfirmed && !creatingChat) {
+      creatingChatTask.current = undefined;
+      setCreationUnconfirmed(false);
+    }
+    if (creatingChatTask.current) return creatingChatTask.current;
+    if (!newChat.expectedOutput.trim() && newChat.chat.input.messages.every((turn) => !turn.content.trim()))
+      return Promise.resolve(true);
+    if (!canEdit || syncIssue || conflict || (creationUnconfirmed && !verifiedAbsent)) return Promise.resolve(false);
+    if (!navigator.onLine) {
+      setError("当前离线，恢复连接后可重试保存。");
+      setSaveState("failed");
+      return Promise.resolve(false);
+    }
+    const missing = newChat.chat.input.messages.findIndex((turn) => !turn.content.trim());
+    if (missing !== -1) {
+      setError(`请填写第 ${missing + 1} 轮提问，或移除空白轮次。`);
+      setSaveState("failed");
+      return Promise.resolve(false);
+    }
+    setCreatingChat(true);
+    setSaveState("saving");
+    setError("");
+    const task = (async () => {
+      let canRetry = false;
+      try {
+        const { record } = await addSharedDraftRecord(projectId, draftId, newChat);
+        setNewChat(undefined);
+        setSaveState("saved");
+        await openCreatedRecord(record, false);
+        return true;
+      } catch (cause) {
+        const status = Number((cause as { status?: number } | null)?.status);
+        if (!status || status >= 500) {
+          setCreationUnconfirmed(true);
+          setError("保存结果待核对。请先在题目列表核对是否已添加；仍可复制这里的输入。");
+          void draftQuery.refetch();
+        } else {
+          canRetry = true;
+          setError(chatFormatMessage(cause) ?? (cause instanceof Error ? cause.message : "保存失败，请重试。"));
+        }
+        setSaveState("failed");
+        return false;
+      } finally {
+        // A blur and the following click can both carry the same pending editor state.
+        if (canRetry) creatingChatTask.current = undefined;
+        setCreatingChat(false);
+      }
+    })();
+    creatingChatTask.current = task;
+    return task;
+  }
+  async function addRecord() {
     if (dirty && !(await save())) return;
     setBusy(true);
     try {
-      const created = await addSharedDraftRecord(projectId, draftId, chat ? { chat } : {});
+      const created = await addSharedDraftRecord(projectId, draftId);
       setNewChat(undefined);
-      const unfiltered = await getSharedDraft(projectId, draftId, { limit: 1 });
-      setRecordFilterInput("");
-      setRecordSearch("");
-      setRecordPage(Math.floor((unfiltered.total - 1) / 20));
-      await queryClient.invalidateQueries({ queryKey: ["shared-draft", projectId, draftId] });
-      focusNewQuestion.current = created.record.id;
-      setSelectionNotice("");
-      setSelectedId(created.record.id);
-      setSelectedSnapshot(created.record);
-      setRemovedRecord(false);
-      setEdit({ question: created.record.question, expectedOutput: "", metadata: [{ key: "", value: "" }] });
+      await openCreatedRecord(created.record, true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "新增记录失败。");
     } finally {
@@ -840,6 +935,7 @@ function DraftWorkspace() {
   }
   async function changeTab(next: "records" | "sources") {
     if ((dirty || savingPromises.current.size) && !(await save())) return;
+    setNewChat(undefined);
     if (next === "sources") setSelectionNotice("");
     setTab(next);
   }
@@ -973,7 +1069,9 @@ function DraftWorkspace() {
   const emptyDraft = draftCount === 0 && !recordSearch && !selected;
   const addLocked = !canEdit || busy || conflict || !!syncIssue;
   const addMenu = (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} onOpenChange={(open) => {
+      if (open) focusChatAfterMenu.current = false;
+    }}>
       <DropdownMenuTrigger asChild>
         <Button variant={emptyDraft ? "outline" : "default"} disabled={addLocked}>
           {emptyDraft ? <ListPlus /> : <Plus />}
@@ -981,7 +1079,11 @@ function DraftWorkspace() {
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={emptyDraft ? "start" : "end"}>
+      <DropdownMenuContent align={emptyDraft ? "start" : "end"} onCloseAutoFocus={(event) => {
+        if (!focusChatAfterMenu.current) return;
+        event.preventDefault();
+        editorPanelRef.current?.querySelector<HTMLTextAreaElement>("[data-new-chat] textarea")?.focus();
+      }}>
         {!emptyDraft && (
           <>
             <DropdownMenuItem onSelect={() => void changeTab("sources")}>
@@ -991,7 +1093,10 @@ function DraftWorkspace() {
           </>
         )}
         <DropdownMenuItem onSelect={() => void addRecord()}><MessageSquare /> 单轮问答</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setNewChat("")}><MessagesSquare /> 多轮对话</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => {
+          focusChatAfterMenu.current = true;
+          void beginChat();
+        }}><MessagesSquare /> 多轮对话</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -1015,6 +1120,10 @@ function DraftWorkspace() {
   );
   if (accessLost) {
     const localInputs = [
+      ...(newChat?.chat.input.messages.map((turn, i) => ({
+        label: `第 ${i + 1} 轮提问`, value: turn.content,
+      })).filter((item) => item.value.trim()) ?? []),
+      newChat?.expectedOutput.trim() ? { label: "期望输出", value: newChat.expectedOutput } : null,
       nameBaseline && name !== undefined && name !== nameBaseline.value
         ? { label: "测试集名称", value: name }
         : null,
@@ -1141,7 +1250,7 @@ function DraftWorkspace() {
                   ? "已暂停"
                   : saveState === "failed"
                     ? "保存失败"
-                    : savingFields.size
+                    : savingFields.size || creatingChat
                       ? "保存中"
                       : dirty
                         ? "未保存"
@@ -1258,7 +1367,7 @@ function DraftWorkspace() {
                           </Button>
                         </div>
                       )}
-                      {!conflict && saveState === "failed" && canEdit && (
+                      {!conflict && saveState === "failed" && canEdit && !creationUnconfirmed && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -1331,21 +1440,21 @@ function DraftWorkspace() {
             {selectionNotice && tab === "records" && (
               <p role="status" className="mb-4 text-sm font-medium text-foreground">{selectionNotice}</p>
             )}
-            {tab === "records" && emptyDraft && (
+            {tab === "records" && (
+              <div className={selected || newChat ? "draft-record-layout with-editor" : "draft-record-layout"}>
+                {emptyDraft ? (
               <Card>
                 <CardHeader className="px-5 pt-5 pb-3">
-                  <h2 className="text-lg font-semibold">{canEdit ? "第一道题从哪里来？" : "草稿中还没有题目"}</h2>
+                  <h2 className="text-lg font-semibold">{canEdit && !newChat ? "第一道题从哪里来？" : "草稿中还没有已保存的题目"}</h2>
                 </CardHeader>
-                {canEdit && (
+                {canEdit && !newChat && (
                   <CardContent className="flex flex-wrap gap-3 px-5 pb-5">
                     <Button disabled={addLocked} onClick={() => void changeTab("sources")}><Files /> 从已有资料选题</Button>
                     {addMenu}
                   </CardContent>
                 )}
               </Card>
-            )}
-            {tab === "records" && !emptyDraft && (
-              <div className={selected ? "draft-record-layout with-editor" : "draft-record-layout"}>
+                ) : (
                 <Card className="min-w-0">
                   <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 px-5 py-[18px]">
                     <div className="relative min-w-0 flex-1">
@@ -1437,11 +1546,15 @@ function DraftWorkspace() {
                     </div>
                     {(total > 20 || recordPage > 0) && pager(total, recordPage, (page) => void changeRecordPage(page), 20)}
                   </CardContent>
-                </Card>
-                {selected && <Card
+                </Card>)}
+                {(selected || newChat) && <Card
                   ref={editorPanelRef}
                   className="draft-editor-panel min-w-0"
                   aria-label="记录编辑区"
+                  onBlurCapture={(event) => {
+                    if (newChat && !event.currentTarget.contains(event.relatedTarget as Node | null))
+                      void saveNewChat();
+                  }}
                 >
                   <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 px-5 py-[18px]">
                     <div className="min-w-0">
@@ -1449,19 +1562,56 @@ function DraftWorkspace() {
                         编辑记录
                       </CardTitle>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        {sourceLabel(selected)}{selectedNumber ? ` · 第 ${selectedNumber} 条` : ""}
+                        {selected ? sourceLabel(selected) + (selectedNumber ? ` · 第 ${selectedNumber} 条` : "") : "新增多轮对话"}
                       </p>
                     </div>
                       <Button
                         variant="ghost"
                         size="sm"
-                        disabled={busy || conflict}
-                        onClick={() => void collapseRecord()}
+                        disabled={busy || creatingChat || conflict}
+                        onClick={() => {
+                          if (newChat) {
+                            setNewChat(undefined);
+                            setCreationUnconfirmed(false);
+                            setError("");
+                            setSaveState("saved");
+                          }
+                          else void collapseRecord();
+                        }}
                       >
-                        收起
+                        {newChat ? (creationUnconfirmed ? "关闭本页输入" : "取消") : "收起"}
                       </Button>
                   </CardHeader>
-                  {edit && (
+                  {newChat && (
+                    <CardContent data-new-chat className="grid gap-5 border-t p-5">
+                      <ChatCaseEditor chat={newChat.chat}
+                        disabled={!canEdit || busy || creatingChat || creationUnconfirmed}
+                        onChange={(chat) => setNewChat({ ...newChat, chat })}
+                      />
+                      <div className="grid gap-2">
+                        <Label htmlFor="draft-answer">期望输出</Label>
+                        <Textarea id="draft-answer" rows={5} value={newChat.expectedOutput}
+                          disabled={!canEdit || busy || creatingChat || creationUnconfirmed}
+                          onChange={(event) => setNewChat({ ...newChat, expectedOutput: event.target.value })}
+                        />
+                      </div>
+                      {creationUnconfirmed ? (
+                        <div className="space-y-2 border-t pt-4 text-sm">
+                          <p>请核对这道题是否已加入。若已找到，可关闭本页输入。</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button asChild variant="outline" size="sm">
+                              <a href={window.location.pathname} target="_blank" rel="noopener noreferrer">在新标签页核对草稿</a>
+                            </Button>
+                            <Button variant="outline" size="sm" disabled={creatingChat || !canEdit || !!syncIssue || conflict}
+                              onClick={() => void saveNewChat(true)}>已核对未添加，重新保存</Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="border-t pt-4 text-xs text-muted-foreground">填写提问后，离开编辑区会自动保存。</p>
+                      )}
+                    </CardContent>
+                  )}
+                  {selected && edit && (
                     <CardContent className="grid gap-5 border-t p-5">
                       <div className="grid gap-2">
                         <div className="flex items-center gap-1">
@@ -1665,23 +1815,6 @@ function DraftWorkspace() {
           </>
         )}
       </StateView>
-      <Dialog open={newChat !== undefined} onOpenChange={(open) => { if (!open && !busy) setNewChat(undefined); }}>
-        <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>添加多轮对话</DialogTitle>
-            <DialogDescription>填写第一轮问题，保存后可继续添加提问。</DialogDescription>
-          </DialogHeader>
-          <ChatFormatGuide />
-          <Label htmlFor="first-chat-question">第一轮提问</Label>
-          <Textarea id="first-chat-question" value={newChat ?? ""} onChange={(event) => setNewChat(event.target.value)} />
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <DialogFooter>
-            <Button disabled={busy || !newChat?.trim()} onClick={() => {
-              if (newChat?.trim()) void addRecord({ input: { messages: [{ role: "user", content: newChat }] }, metadata: {} });
-            }}>添加到草稿</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
       <AlertDialog
         open={confirmTarget !== null}
         onOpenChange={(open) => !open && !busy && setConfirmTarget(null)}
