@@ -162,6 +162,13 @@
   .draft-record-layout.with-editor .draft-question-table {
     min-width: 0;
   }
+  .draft-record-layout.with-editor .draft-question-list {
+    position: sticky;
+    top: 4.4rem;
+    max-height: calc(100dvh - 5.5rem);
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
   @container draft-questions (width < 550px) {
     .draft-record-layout.with-editor .draft-question-table .draft-secondary-column,
     .draft-record-layout.with-editor .draft-question-table .draft-question-audit {

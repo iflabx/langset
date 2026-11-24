@@ -74,7 +74,7 @@ function PasteBox({ target, entries, apply, close }: {
           <p className="break-words text-sm text-muted-foreground">{target.name}</p>
         </header>
         <label className="grid gap-1.5 text-sm font-medium">JSON 原文
-          <Textarea autoFocus rows={5} className="font-mono text-sm" value={source}
+          <Textarea aria-label="JSON 原文" autoFocus rows={5} className="font-mono text-sm" value={source}
             onChange={(event) => { setSource(event.target.value); setError(""); setPreview(undefined); }} />
         </label>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
