@@ -29,7 +29,9 @@ function pack(key: string, form: ValueNode): DraftMetadataEntry {
   } catch { return { key, format: "json", form, value: " " }; }
 }
 
-type Paste = { id: number; path: number[]; name: string; kind: ValueKind; snapshot: string; trigger: string };
+const pasteLabels = { array: "粘贴列表", object: "粘贴对象" } as const;
+type StructuredKind = keyof typeof pasteLabels;
+type Paste = { id: number; path: number[]; name: string; kind: StructuredKind; snapshot: string; trigger: string };
 
 function PasteBox({ target, entries, apply, close }: {
   target: Paste; entries: DraftMetadataEntry[]; apply: (node: ValueNode) => void; close: () => void;
@@ -44,12 +46,15 @@ function PasteBox({ target, entries, apply, close }: {
   const [preview, setPreview] = useState<ValueNode>();
   const [error, setError] = useState("");
   const root = target.path.length === 0;
+  const title = root ? "粘贴整段 JSON" : pasteLabels[target.kind];
   const changed = JSON.stringify(entries) !== target.snapshot;
   function inspect() {
     try {
       const v = jsonValue(source);
       const node = fromValue(v);
-      if (node.kind !== target.kind) throw Error("这里需要" + valueTypes[target.kind] + "类型。");
+      if (node.kind !== target.kind) {
+        throw Error(target.kind === "array" ? "请输入 JSON 数组，外层使用方括号 [ ]。" : "请输入 JSON 对象，外层使用花括号 { }。");
+      }
       nodeValue(node, target.name);
       if (root && "children" in node) {
         const keys = new Set<string>();
@@ -66,15 +71,16 @@ function PasteBox({ target, entries, apply, close }: {
   }
   const keys = new Set(entries.map(e => e.key));
   return (
-    <dialog ref={dialog} className="metadata-paste-dialog" aria-label={"粘贴 JSON 到" + target.name}
+    <dialog ref={dialog} className="metadata-paste-dialog" aria-label={root ? title : title + "到" + target.name}
       onCancel={(event) => { event.preventDefault(); close(); }}>
       <div className="grid min-w-0 gap-4 p-5">
         <header className="space-y-1">
-          <h3 className="text-base font-semibold">粘贴 JSON</h3>
+          <h3 className="text-base font-semibold">{title}</h3>
           <p className="break-words text-sm text-muted-foreground">{target.name}</p>
         </header>
         <label className="grid gap-1.5 text-sm font-medium">JSON 原文
           <Textarea aria-label="JSON 原文" autoFocus rows={5} className="font-mono text-sm" value={source}
+            placeholder={target.kind === "array" ? '["第一项", "第二项"]' : '{"字段名": "字段值"}'}
             onChange={(event) => { setSource(event.target.value); setError(""); setPreview(undefined); }} />
         </label>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -85,7 +91,7 @@ function PasteBox({ target, entries, apply, close }: {
             <dd className="break-words">{preview.children.filter((entry) => !keys.has(entry.key)).map((entry) => entry.key).join("、") || "无"}</dd>
             <dt className="text-muted-foreground">更新同名字段</dt>
             <dd className="break-words">{preview.children.filter((entry) => keys.has(entry.key)).map((entry) => entry.key).join("、") || "无"}</dd>
-          </dl> : <p>将替换「{target.name}」的值{"children" in preview && " · " + preview.children.length + " 项"}</p>}
+          </dl> : <p className="break-words">将替换「{target.name}」的值{"children" in preview && " · " + preview.children.length + " 项"}</p>}
           <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-words">{JSON.stringify(nodeValue(preview, target.name), null, 2)}</pre>
         </div>}
         <footer className="flex flex-wrap justify-end gap-2">
@@ -138,7 +144,7 @@ export function DraftMetadataEditor({ entries, disabled, recordId, onChange, tur
       : entry), commit);
   }
 
-  function openPaste(path: number[], name: string, kind: ValueKind, trigger: string) {
+  function openPaste(path: number[], name: string, kind: StructuredKind, trigger: string) {
     setPaste({ id: ++pasteSequence.current, path, name, kind, trigger, snapshot: JSON.stringify(entries) });
   }
 
@@ -244,10 +250,12 @@ export function DraftMetadataEditor({ entries, disabled, recordId, onChange, tur
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent {...(frame ? { container: frame } : {})} align="end">
-            <DropdownMenuItem aria-label={name + " 粘贴 JSON"} onSelect={() => openPaste(path, name, node.kind, menuId)}>
-              <ClipboardPaste />粘贴 JSON
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {structural && <>
+              <DropdownMenuItem aria-label={name + " " + pasteLabels[node.kind]} onSelect={() => openPaste(path, name, node.kind, menuId)}>
+                <ClipboardPaste />{pasteLabels[node.kind]}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>}
             {actions.map((action) => <DropdownMenuItem key={action.label} aria-label={action.accessibleName}
               disabled={action.disabled ?? false} onSelect={action.run}
               className={action.label === "删除" ? "text-destructive focus:text-destructive" : undefined}>

@@ -389,10 +389,11 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
   const ruleActions = panel.getByRole("button", { name: "规则 › 第 1 项 操作", exact: true });
   const savedBeforePreview = savedFields.filter((field) => field === "metadata").length;
   await ruleActions.click();
-  await page.getByRole("menuitem", { name: "规则 › 第 1 项 粘贴 JSON", exact: true }).click();
-  await paste.getByLabel("JSON 原文").fill('{"数量":9,"标准":[]}');
-  await paste.getByRole("button", { name: "预览", exact: true }).click();
-  await paste.getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("menuitem", { name: "规则 › 第 1 项 粘贴对象", exact: true }).click();
+  const objectPaste = panel.getByRole("dialog", { name: "粘贴对象到规则 › 第 1 项", exact: true });
+  await objectPaste.getByLabel("JSON 原文").fill('{"数量":9,"标准":[]}');
+  await objectPaste.getByRole("button", { name: "预览", exact: true }).click();
+  await objectPaste.getByRole("button", { name: "取消", exact: true }).click();
   await expect(ruleActions).toBeFocused();
   await expect(amount).toHaveValue("3");
   expect(savedFields.filter((field) => field === "metadata")).toHaveLength(savedBeforePreview);
@@ -410,4 +411,30 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
   await page.getByRole("menuitem", { name: "规则 › 第 1 项 › 标准 › 第 2 项 上移", exact: true }).click();
   await expect.poll(() => record.chat?.metadata).toEqual({ 编号:"001", 规则:[{ 数量:3, 标准:["乙","甲"] }] });
 
+  await panel.getByRole("button", { name: "规则 › 第 1 项 › 数量 操作", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: /粘贴/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await panel.getByRole("button", { name: "规则 › 第 1 项 › 标准 操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "规则 › 第 1 项 › 标准 粘贴列表", exact: true }).click();
+  const arrayPaste = panel.getByRole("dialog", { name: "粘贴列表到规则 › 第 1 项 › 标准", exact: true });
+  await arrayPaste.getByLabel("JSON 原文").fill('{"子字段":[]}');
+  await arrayPaste.getByRole("button", { name: "预览", exact: true }).click();
+  await expect(arrayPaste.getByRole("alert")).toContainText("JSON 数组");
+  await expect(arrayPaste.getByRole("button", { name: "应用", exact: true })).toBeDisabled();
+  await arrayPaste.getByLabel("JSON 原文").fill('["丙", "丁"]');
+  await arrayPaste.getByRole("button", { name: "预览", exact: true }).click();
+  expect(record.chat?.metadata).toEqual({ 编号:"001", 规则:[{ 数量:3, 标准:["乙","甲"] }] });
+  await arrayPaste.getByRole("button", { name: "应用", exact: true }).click();
+  await expect.poll(() => record.chat?.metadata).toEqual({ 编号:"001", 规则:[{ 数量:3, 标准:["丙","丁"] }] });
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const rawText = '{"原文":[1,2]}';
+  await page.evaluate((value) => navigator.clipboard.writeText(value), rawText);
+  const textValue = panel.getByLabel("规则 › 第 1 项 › 标准 › 第 2 项 值", { exact: true });
+  await textValue.fill("");
+  await textValue.press("Control+V");
+  await expect(textValue).toHaveValue(rawText);
+  await textValue.blur();
+  await expect.poll(() => record.chat?.metadata).toEqual({ 编号:"001", 规则:[{ 数量:3, 标准:["丙",rawText] }] });
 });
