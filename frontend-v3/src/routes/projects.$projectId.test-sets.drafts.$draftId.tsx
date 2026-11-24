@@ -493,20 +493,21 @@ function DraftWorkspace() {
     await queryClient.invalidateQueries({ queryKey: ["shared-drafts", projectId] });
     return result.data;
   }
-  function saveField(field: RecordField | "name" | "purpose"): Promise<boolean> {
+  function saveField(field: RecordField | "name" | "purpose", submitted?: string | MetadataEntry[]): Promise<boolean> {
     const pending = savingPromises.current.get(field);
     if (pending) return pending;
     const isDraftField = field === "name" || field === "purpose";
     const baseline =
       field === "name" ? nameBaseline : field === "purpose" ? purposeBaseline : selectedSnapshot;
-    const value =
+    const value = submitted ??
+      (
       field === "name"
         ? name
         : field === "purpose"
           ? purpose
           : field === "metadata"
             ? edit?.metadata.filter((entry) => entry.key.trim() || entry.value)
-            : edit?.[field];
+            : edit?.[field]);
     if (!baseline || value === undefined) return Promise.resolve(false);
     const oldValue = isDraftField
       ? (baseline as { value: string }).value
@@ -1604,7 +1605,13 @@ function DraftWorkspace() {
                           <DraftQuestionsEditor recordId={selected.id} questions={readQuestions(edit.question)}
                             checks={selected.literalMetadata ? undefined : selected.chat?.metadata["turn_checks"]}
                             disabled={!canEdit || busy || savingFields.has("question")}
-                            onChange={(questions) => setEdit({ ...edit, question: JSON.stringify(questions) })} />
+                            onChange={(questions, commit) => {
+                              if (savingPromises.current.has("question")) return;
+                              const question = JSON.stringify(questions);
+                              setEdit({ ...edit, question });
+                              if (commit && questions.messages.every((turn) => turn.content.trim()))
+                                void saveField("question", question);
+                            }} />
                         </div>
                         {fieldAuthor(selected, "question")}
                       </div>
@@ -1644,7 +1651,11 @@ function DraftWorkspace() {
                         <OnlineAvatars users={editingUsers(selected.id, "metadata")} small editingField="Metadata" />
                         <DraftMetadataEditor key={selected.id} recordId={selected.id} entries={edit.metadata}
                           disabled={!canEdit || busy || savingFields.has("metadata")}
-                          onChange={(metadata) => setEdit({ ...edit, metadata })} />
+                          onChange={(metadata, commit) => {
+                            if (savingPromises.current.has("metadata")) return;
+                            setEdit({ ...edit, metadata });
+                            if (commit) void saveField("metadata", metadata.filter((entry) => entry.key.trim() || entry.value));
+                          }} />
                         {fieldAuthor(selected, "metadata")}
                       </div>
                       <div className="flex justify-between border-t pt-4 text-xs text-muted-foreground">

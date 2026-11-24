@@ -65,13 +65,13 @@ export function ChatQuestions({ input }: { input: ChatInput }) {
 }
 
 export function DraftQuestionsEditor({ questions, disabled, onChange, recordId, checks }: {
-  questions: DraftQuestions; disabled: boolean; onChange: (questions: DraftQuestions) => void;
+  questions: DraftQuestions; disabled: boolean; onChange: (questions: DraftQuestions, commit?: boolean) => void;
   recordId?: string; checks?: unknown;
 }) {
   const { messages, turnOrder } = questions;
   const multiple = messages.length > 1;
   function reorder(order: number[]) {
-    onChange({ messages: order.map((index) => messages[index]!), turnOrder: order.map((index) => turnOrder[index]!) });
+    onChange({ messages: order.map((index) => messages[index]!), turnOrder: order.map((index) => turnOrder[index]!) }, true);
   }
   function move(index: number, offset: number) {
     const order = messages.map((_, i) => i);
@@ -111,7 +111,7 @@ export function DraftQuestionsEditor({ questions, disabled, onChange, recordId, 
 }
 
 export function DraftMetadataEditor({ entries, disabled, onChange, recordId }: {
-  entries: DraftMetadataEntry[]; disabled: boolean; onChange: (entries: DraftMetadataEntry[]) => void; recordId?: string;
+  entries: DraftMetadataEntry[]; disabled: boolean; onChange: (entries: DraftMetadataEntry[], commit?: boolean) => void; recordId?: string;
 }) {
   const [expanded, setExpanded] = useState(() => entries.length <= 4);
   const count = entries.filter((entry) => entry.key || entry.value).length;
@@ -147,7 +147,7 @@ export function DraftMetadataEditor({ entries, disabled, onChange, recordId }: {
                   value={entry.value} onChange={(event) => update(index, { ...entry, value: event.target.value })} />}
           </label>
           <Button className="metadata-remove" type="button" variant="ghost" size="sm" aria-label={`删除第 ${index + 1} 项 Metadata`}
-            disabled={disabled} onClick={() => onChange(entries.filter((_, i) => i !== index))}>删除</Button>
+            disabled={disabled} onClick={() => onChange(entries.filter((_, i) => i !== index), true)}>删除</Button>
         </div>;
       })}
       {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}

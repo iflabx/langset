@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { ChatCase, ChatInput } from "../../src/evaluation/chat-format";
 
 const projectId = "project_browser";
 const draftId = "draft_auto";
@@ -33,9 +34,10 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
     caseId: null,
     beforeRevisionId: null,
     question: "旧问题",
+    chat: undefined as ChatCase | undefined,
     expectedOutput: "旧答案",
     metadata: [] as Array<{ key: string; value: string }>,
-    source: null,
+    source: { assetId: "source_original", ordinal: 1 },
     sourceFileName: null,
     rowRevision: 0,
     questionRevision: 0,
@@ -125,7 +127,7 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
     ) {
       const body = route.request().postDataJSON() as {
         field: "question" | "expectedOutput" | "metadata";
-        value: string | Array<{key:string;value:string}> | { fields: Record<string, unknown> };
+        value: string | Array<{key:string;value:string}> | { fields: Record<string, unknown> } | ChatInput;
       };
       if (body.field === "question" && conflictNextQuestion) {
         conflictNextQuestion = false;
@@ -146,8 +148,14 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
         return route.fulfill({ status: 503, json: { error: { code: "temporary_failure" } } });
       }
       if (body.field === "question") await new Promise((resolve) => setTimeout(resolve, 400));
+      const value = body.value;
+      if (typeof value === "object" && "messages" in value)
+        record.chat = { input: { messages: value.messages }, metadata: record.chat?.metadata ?? Object.fromEntries(record.metadata.map(({key, value}) => [key,value])) };
+      if (record.chat && typeof value === "object" && "fields" in value)
+        record.chat = { ...record.chat, metadata: value.fields };
       Object.assign(record, {
-        [body.field]: typeof body.value === "object" && !Array.isArray(body.value) ? Object.entries(body.value.fields).map(([key,value]) => ({key,value})) : body.value,
+        [body.field]: typeof value === "object" && "fields" in value ? Object.entries(value.fields).map(([key, text]) => ({key, value: text}))
+          : typeof value === "object" && "messages" in value ? value.messages[0]!.content : value,
         [`${body.field}Revision`]: record[`${body.field}Revision`] + 1,
         rowRevision: record.rowRevision + 1,
       });
@@ -304,4 +312,39 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
     await expect(page.getByText("已保存", { exact: true })).toBeVisible();
     expect(draft[field]).toBe(`后续${field}`);
   }
+
+  // The delete button disappears when two turns become one. Saving must not depend on its blur.
+  const panel = page.getByLabel("记录编辑区");
+  await panel.getByRole("button", { name: "添加追问" }).click();
+  await panel.getByLabel("第 2 轮提问").fill("资料追问");
+  await panel.getByLabel("期望输出（最后一轮）").focus();
+  await expect.poll(() => record.chat?.input.messages.length).toBe(2);
+  await panel.getByRole("button", { name: "上移第 2 轮" }).click();
+  await expect(panel.getByRole("button", { name: "下移第 1 轮" })).toBeDisabled();
+  await panel.getByRole("button", { name: "下移第 1 轮" }).click();
+  await panel.getByRole("button", { name: "上移第 2 轮" }).click();
+  await expect.poll(() => record.chat?.input.messages[0]?.content).toBe("资料追问");
+  const savedQuestions = savedFields.filter((field) => field === "question").length;
+  await panel.getByRole("button", { name: "删除第 2 轮" }).click();
+  await panel.getByLabel("期望输出", { exact: true }).fill("新的参考答案");
+  await page.getByLabel("测试集名称", { exact: true }).focus();
+  await expect(page.getByText("已保存", { exact: true })).toBeVisible();
+  expect(savedFields.filter((field) => field === "question")).toHaveLength(savedQuestions + 1);
+  expect(record.chat?.input.messages).toEqual([{ role: "user", content: "资料追问" }]);
+  expect(record.expectedOutput).toBe("新的参考答案");
+  await page.reload();
+  await page.getByRole("row", { name: /资料追问/ }).click();
+  await expect(panel.getByLabel("问题", { exact: true })).toHaveValue("资料追问");
+  await expect(panel.getByLabel("期望输出", { exact: true })).toHaveValue("新的参考答案");
+  const savedMetadata = savedFields.filter((field) => field === "metadata").length;
+  await panel.getByRole("button", { name: "删除第 1 项 Metadata" }).click();
+  await panel.getByLabel("期望输出", { exact: true }).fill("移除字段后的答案");
+  await page.getByLabel("测试集名称", { exact: true }).focus();
+  await expect(page.getByText("已保存", { exact: true })).toBeVisible();
+  expect(savedFields.filter((field) => field === "metadata")).toHaveLength(savedMetadata + 1);
+  expect(record.chat?.metadata).toEqual({});
+  await page.reload();
+  await page.getByRole("row", { name: /资料追问/ }).click();
+  await expect(panel.getByLabel("第 1 项 Metadata 字段名")).toHaveValue("");
+  await expect(panel.getByLabel("期望输出", { exact: true })).toHaveValue("移除字段后的答案");
 });
