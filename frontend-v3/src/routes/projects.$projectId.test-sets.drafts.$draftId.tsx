@@ -101,7 +101,7 @@ function DraftWorkspace() {
   const [confirmTarget, setConfirmTarget] = useState<"draft" | "record" | null>(null);
   const editorPanelRef = useRef<HTMLDivElement>(null);
   const focusChatAfterMenu = useRef(false);
-  const focusNewQuestion = useRef<string | undefined>(undefined);
+  const revealEditor = useRef<{ id: string; focusQuestion: boolean } | undefined>(undefined);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [fieldConflicts, setFieldConflicts] = useState<
@@ -293,13 +293,14 @@ function DraftWorkspace() {
   }, [enteringChat]);
   useEffect(() => {
     const panel = editorPanelRef.current;
-    if (!selected || !panel || tab !== "records") return;
-    if (focusNewQuestion.current === selected.id) {
+    const request = revealEditor.current;
+    if (!selected || !panel || !edit || tab !== "records" || request?.id !== selected.id) return;
+    if (request.focusQuestion) {
       const question = panel.querySelector<HTMLTextAreaElement>("textarea");
       if (!question) return;
       question.focus({ preventScroll: true });
-      focusNewQuestion.current = undefined;
     }
+    revealEditor.current = undefined;
     if ((panel.closest("main")?.clientWidth ?? window.innerWidth) <= 1080) {
       panel.scrollIntoView({ block: "start" });
     }
@@ -753,6 +754,7 @@ function DraftWorkspace() {
   async function selectRecord(record: SharedDraftRecord) {
     if (dirty && !(await save())) return;
     setNewChat(undefined);
+    if (record.id !== selected?.id) revealEditor.current = { id: record.id, focusQuestion: false };
     setSelectedId(record.id);
     setSelectedSnapshot(record);
     setRemovedRecord(false);
@@ -798,7 +800,7 @@ function DraftWorkspace() {
     setRecordFilterInput("");
     setRecordSearch("");
     setRecordPage(Math.floor(Math.max(0, ordinal - 1) / 20));
-    focusNewQuestion.current = focus ? record.id : undefined;
+    revealEditor.current = focus ? { id: record.id, focusQuestion: true } : undefined;
     setSelectedId(record.id);
     setSelectedSnapshot(record);
     setEdit({ question: record.question, expectedOutput: record.expectedOutput, metadata: [{ key: "", value: "" }] });
