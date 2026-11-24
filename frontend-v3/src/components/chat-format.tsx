@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-export { DraftMetadataEditor } from "./metadata-form-editor";
 import { type DraftQuestions } from "@/services/draft-editor";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";

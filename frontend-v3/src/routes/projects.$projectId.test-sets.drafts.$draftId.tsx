@@ -1,5 +1,7 @@
 import { editQuestions, editorRecord, metadataFields, metadataProblem, questionText, readQuestions, type DraftMetadataEntry, type DraftQuestions } from "@/services/draft-editor";
-import { DraftQuestionsEditor, DraftMetadataEditor, chatFormatMessage } from "@/components/chat-format";
+import { DraftQuestionsEditor, chatFormatMessage } from "@/components/chat-format";
+import { DraftMetadataEditor } from "@/components/metadata-form-editor";
+import { DraftRecordResize } from "@/components/draft-record-resize";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { registerAssistantFlush, flushAssistantInput } from "@/services/assistant-page-bridge";
 import { useEffect, useRef, useState } from "react";
@@ -75,6 +77,7 @@ function newRecordBody(questions: DraftQuestions, expectedOutput: string, entrie
 function DraftWorkspace() {
   const { projectId, draftId } = Route.useParams();
   const access = useProjectAccess(projectId);
+  const recordLayout = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [newChat, setNewChat] = useState<{ questions: DraftQuestions; expectedOutput: string; metadata: DraftMetadataEntry[] }>();
@@ -304,7 +307,7 @@ function DraftWorkspace() {
       question.focus({ preventScroll: true });
     }
     revealEditor.current = undefined;
-    if ((panel.closest("main")?.clientWidth ?? window.innerWidth) <= 1080) {
+    if ((recordLayout.current?.clientWidth ?? window.innerWidth) < 800) {
       panel.scrollIntoView({ block: "start" });
     }
   }, [selected?.id, !!edit, tab]);
@@ -1426,7 +1429,7 @@ function DraftWorkspace() {
               <p role="status" className="mb-4 text-sm font-medium text-foreground">{selectionNotice}</p>
             )}
             {tab === "records" && (
-              <div className={selected || newChat ? "draft-record-layout with-editor" : "draft-record-layout"}>
+              <div ref={recordLayout} className={selected || newChat ? "draft-record-layout with-editor" : "draft-record-layout"}>
                 {emptyDraft ? (
               <Card>
                 <CardHeader className="px-5 pt-5 pb-3">
@@ -1437,7 +1440,7 @@ function DraftWorkspace() {
                 )}
               </Card>
                 ) : (
-                <Card className="min-w-0">
+                <Card className="draft-question-list min-w-0">
                   <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 px-5 py-[18px]">
                     <div className="relative min-w-0 flex-[1_1_14rem]">
                       <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
@@ -1453,13 +1456,13 @@ function DraftWorkspace() {
                   </CardHeader>
                   <CardContent className="p-0">
                     <div className="max-w-full overflow-x-auto">
-                      <table className="w-full min-w-[660px] table-fixed text-sm">
+                      <table className="draft-question-table w-full table-fixed text-sm">
                         <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                           <tr>
-                            <th className="w-[88px] px-4 py-2">序号</th>
-                            <th className="px-4 py-2">问题 / 最近修改</th>
-                            <th className="px-4 py-2">期望输出</th>
-                            <th className="px-4 py-2">来源</th>
+                            <th className="draft-secondary-column w-[76px] px-4 py-2">序号</th>
+                            <th className="px-4 py-2">问题<span className="draft-question-audit"> / 最近修改</span></th>
+                            <th className="draft-secondary-column px-4 py-2">期望输出</th>
+                            <th className="draft-secondary-column px-4 py-2">来源</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1478,7 +1481,7 @@ function DraftWorkspace() {
                                   }
                                 }}
                               >
-                                <td className="px-4 py-3">
+                                <td className="draft-secondary-column px-4 py-3">
                                   <span className="inline-flex items-center gap-1">
                                     {record.activeOrdinal ?? recordPage * 20 + index + 1}
                                     <OnlineAvatars
@@ -1490,9 +1493,9 @@ function DraftWorkspace() {
                                 </td>
                                 <td className="max-w-[260px] px-4 py-3">
                                   <p className="truncate">{(readQuestions(record.question).messages[0]?.content) || "未填写"}</p>
-                                  {record.chat && record.chat.input.messages.length > 1 && <small className="text-muted-foreground">{record.chat.input.messages.length} 轮提问</small>}
+                                  {record.chat && record.chat.input.messages.length > 1 && <small className="draft-question-audit text-muted-foreground">{record.chat.input.messages.length} 轮提问</small>}
                                   {(!record.caseId || record.rowRevision > 0) && (
-                                    <small className="text-muted-foreground">
+                                    <small className="draft-question-audit text-muted-foreground">
                                       {authorMarkup(
                                         record.updatedBy,
                                         record.updatedAt,
@@ -1501,10 +1504,10 @@ function DraftWorkspace() {
                                     </small>
                                   )}
                                 </td>
-                                <td className="max-w-[220px] truncate px-4 py-3">
+                                <td className="draft-secondary-column max-w-[220px] truncate px-4 py-3">
                                   {record.expectedOutput || "未填写"}
                                 </td>
-                                <td className="px-4 py-3 text-xs text-muted-foreground">
+                                <td className="draft-secondary-column px-4 py-3 text-xs text-muted-foreground">
                                   {record.sourcePresentation ? (
                                     <SourceInfo value={record.sourcePresentation} />
                                   ) : (
@@ -1529,8 +1532,10 @@ function DraftWorkspace() {
                     {(total > 20 || recordPage > 0) && pager(total, recordPage, (page) => void changeRecordPage(page), 20)}
                   </CardContent>
                 </Card>)}
+                {(selected || newChat) && <DraftRecordResize layout={recordLayout} />}
                 {(selected || newChat) && <Card
                   ref={editorPanelRef}
+                  id="draft-record-editor"
                   className="draft-editor-panel min-w-0"
                   aria-label="记录编辑区"
                   onBlurCapture={(event) => {

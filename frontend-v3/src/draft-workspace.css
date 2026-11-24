@@ -1,6 +1,6 @@
 .draft-workspace {
   min-width: 0;
-  container-type: inline-size;
+  container: draft-workspace / inline-size;
 }
 .draft-page-actions {
   display: flex;
@@ -19,22 +19,180 @@
 .draft-editor-panel {
   scroll-margin-top: 4.5rem;
 }
+/* Use the pane width here so the table simplifies while the separator moves. */
+.draft-question-list {
+  container: draft-questions / inline-size;
+}
+.draft-question-table {
+  min-width: 660px;
+}
+.draft-record-resize {
+  display: none;
+}
 .draft-metadata {
   container: metadata / inline-size;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
 }
-/* A branch opens as its own page when the editor has little horizontal room. */
-.meta-item { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; min-width: 0; }
-.meta-item > input, .meta-root > label { flex: 1 1 7rem; min-width: 4.5rem; }
-.meta-root { border-top: 1px solid var(--border); padding-top: .65rem; align-items: end; }
-.meta-item > button { white-space: normal; }
-.meta-branch { flex-basis: 100%; min-width: 0; }
-.meta-branch > summary { cursor: pointer; font-size: .875rem; color: var(--muted-foreground); }
-.meta-children { display: grid; gap: .5rem; border-left: 2px solid var(--border); padding: .5rem 0 .25rem .65rem; }
-.meta-children > button { justify-self: start; }
-.meta-children > .meta-item + .meta-item { border-top: 1px solid var(--border); padding-top: .5rem; }
-@container (min-width: 1081px) {
+.metadata-fields {
+  display: grid;
+  min-width: 0;
+  margin-top: .75rem;
+}
+.metadata-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  padding-bottom: .5rem;
+}
+.metadata-table-head,
+.metadata-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.2rem minmax(0, 1.4fr) 2rem;
+  column-gap: .5rem;
+  align-items: start;
+  min-width: 0;
+}
+.metadata-table-head {
+  background: var(--muted);
+  border-radius: .375rem;
+  color: var(--muted-foreground);
+  font-size: .75rem;
+  padding: .45rem .5rem;
+}
+.metadata-row {
+  grid-template-areas: "name type value actions" "error error error error" "branch branch branch branch";
+  padding: .5rem 0;
+}
+.metadata-root-row {
+  border-bottom: 1px solid var(--border);
+}
+.metadata-name { grid-area: name; min-width: 0; }
+.metadata-value, .metadata-branch-toggle { grid-area: value; min-width: 0; }
+.metadata-branch-toggle { justify-self: start; }
+.metadata-row-menu { grid-area: actions; }
+.metadata-error { grid-area: error; margin-top: .35rem; }
+.metadata-branch {
+  grid-area: branch;
+  min-width: 0;
+}
+.metadata-branch[hidden] { display: none; }
+.metadata-type {
+  grid-area: type;
+  width: 100%;
+  height: 2.125rem;
+  border: 1px solid var(--border);
+  background: var(--background);
+  border-radius: .375rem;
+  padding: 0 .4rem;
+  font-size: .875rem;
+}
+.metadata-type:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.metadata-row input, .metadata-row .metadata-text-value {
+  height: 2.125rem;
+  min-height: 2.125rem;
+  box-shadow: none;
+}
+.metadata-row .metadata-text-value {
+  height: auto;
+  max-height: 9rem;
+  field-sizing: content;
+  resize: vertical;
+  overflow-wrap: anywhere;
+  padding-top: .35rem;
+  padding-bottom: .35rem;
+}
+.metadata-item-number {
+  display: block;
+  padding: .45rem .2rem;
+  font-size: .8rem;
+  color: var(--muted-foreground);
+}
+.metadata-children {
+  display: grid;
+  min-width: 0;
+  padding: .2rem 0 0 .6rem;
+  margin-top: .4rem;
+  border-left: 2px solid var(--border);
+}
+.metadata-children .metadata-row + .metadata-row {
+  border-top: 1px solid var(--border);
+}
+.metadata-branch[data-deep] > .metadata-children {
+  padding-left: 0;
+  border-left: 0;
+}
+.metadata-paste-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(100% - 2rem, 31rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  color: var(--foreground);
+  background: var(--card);
+  box-shadow: 0 16px 48px #0003;
+}
+.metadata-paste-dialog::backdrop {
+  background: #101a2a66;
+}
+@container metadata (width < 420px) {
+  .metadata-table-head {
+    grid-template-columns: minmax(0, 1fr) 6.2rem 2rem;
+  }
+  .metadata-table-head > :last-child { display: none; }
+  .metadata-row {
+    grid-template-columns: minmax(0, 1fr) 6.2rem 2rem;
+    grid-template-areas: "name type actions" "value value value" "error error error" "branch branch branch";
+    row-gap: .25rem;
+  }
+  .metadata-children { padding-left: .4rem; }
+}
+@container draft-workspace (min-width: 800px) {
   .draft-record-layout.with-editor {
-    grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+    grid-template-columns: var(--draft-list-width, 54%) 16px minmax(0, 1fr);
+    gap: 0;
+  }
+  .draft-record-layout.with-editor .draft-question-table {
+    min-width: 0;
+  }
+  @container draft-questions (width < 550px) {
+    .draft-record-layout.with-editor .draft-question-table .draft-secondary-column,
+    .draft-record-layout.with-editor .draft-question-table .draft-question-audit {
+      display: none;
+    }
+    .draft-record-layout.with-editor .draft-question-table td > p {
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow-wrap: anywhere;
+    }
+  }
+  .draft-record-resize {
+    display: grid;
+    position: sticky;
+    top: 4.4rem;
+    height: 72px;
+    place-items: center;
+    align-self: start;
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+    color: var(--muted-foreground);
+    border-radius: .35rem;
+  }
+  .draft-record-resize:is(:hover, :focus-visible) {
+    background: var(--accent);
+    color: var(--primary);
+    outline: 1px solid var(--ring);
   }
   .draft-editor-panel {
     position: sticky;

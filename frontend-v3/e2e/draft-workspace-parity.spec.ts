@@ -215,7 +215,10 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
   await newChat.getByRole("button", { name: "添加 Metadata 字段" }).click();
   await newChat.getByLabel("第 2 项 Metadata 字段名").fill("规则");
   await newChat.getByLabel("第 2 项 Metadata 类型").selectOption("object");
-  await newChat.getByRole("button", { name: "规则 粘贴 JSON" }).click();
+  const ruleActions = newChat.getByRole("button", { name: "规则 操作", exact: true });
+  await ruleActions.focus();
+  await ruleActions.press("Enter");
+  await page.getByRole("menuitem", { name: /粘贴 JSON/ }).click();
   const fieldPaste = newChat.getByRole("dialog");
   const raw = fieldPaste.getByRole("textbox", { name: "JSON 原文" });
   for (const source of ["{", '{"confidence":1e400}', '{"x":1,"x":2}', '[]']) {
@@ -239,6 +242,7 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
   await expect(allPaste.getByText(/新增字段.*层级/)).toBeVisible();
   await expect(allPaste.getByText(/更新同名字段.*规则/)).toBeVisible();
   await allPaste.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(newChat.getByRole("button", { name: "粘贴整段 JSON" })).toBeFocused();
   await expect(newChat.getByLabel("第 3 项 Metadata 字段名")).toHaveCount(0);
   await expect(newChat.getByRole("alert")).toHaveCount(0);
   await newChat.getByRole("button", { name: "取消", exact: true }).click();
@@ -295,6 +299,39 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
   const table = await page.getByRole("columnheader", { name: "期望输出" }).boundingBox();
   const editor = await page.getByLabel("记录编辑区").boundingBox();
   expect(editor!.y).toBeGreaterThan(table!.y);
+  const separator = page.getByRole("separator", { name: "调整编辑记录宽度" });
+  await expect(separator).toBeHidden();
+
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await firstRow.click();
+  const recordEditor = page.getByLabel("记录编辑区");
+  await expect(separator).toBeVisible();
+  const initialWidth = (await recordEditor.boundingBox())!.width;
+  const handle = (await separator.boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(2, handle.y + handle.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(async () => (await recordEditor.boundingBox())!.width).toBeGreaterThan(initialWidth + 100);
+  await expect(page.getByRole("columnheader", { name: /问题/ })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "期望输出" })).toBeHidden();
+  await expect(page.getByRole("columnheader", { name: "序号" })).toBeHidden();
+  await expect(page.getByRole("columnheader", { name: "来源" })).toBeHidden();
+  await page.getByRole("row", { name: /第二条唯一问题/ }).click();
+  await expect(recordEditor.getByLabel("问题", { exact: true })).toHaveValue("第二条唯一问题");
+
+  const widest = (await recordEditor.boundingBox())!.width;
+  await separator.focus();
+  await separator.press("ArrowRight");
+  await expect.poll(async () => (await recordEditor.boundingBox())!.width).toBeLessThan(widest);
+  await separator.press("Home");
+  await expect(page.getByRole("columnheader", { name: "期望输出" })).toBeVisible();
+  await separator.press("End");
+  await expect.poll(async () => (await recordEditor.boundingBox())!.width).toBe(widest);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(separator).toBeHidden();
+  await expect(recordEditor.getByLabel("问题", { exact: true })).toHaveValue("第二条唯一问题");
+  await page.setViewportSize({ width: 800, height: 900 });
 
   await page.goto(`/projects/${projectId}/test-sets/drafts/draft_derived`);
   await expect(page.getByText("基于 v2 创建草稿")).toBeVisible();
