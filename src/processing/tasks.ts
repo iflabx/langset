@@ -684,7 +684,14 @@ export async function createProcessingTaskRound(
   if (
     !isPlainObject(body) ||
     Object.keys(body).some(
-      (k) => !["expectedRevision", "mode", "resultIds", "options"].includes(k),
+      (k) =>
+        ![
+          "expectedRevision",
+          "mode",
+          "resultIds",
+          "options",
+          "modelRevision",
+        ].includes(k),
     ) ||
     !Number.isSafeInteger(body.expectedRevision) ||
     !["continue", "rerun", "complete", "saved"].includes(String(body.mode))
@@ -751,7 +758,7 @@ export async function createProcessingTaskRound(
         },
       },
       key,
-      { source, options },
+      { source, options, modelRevision: body.modelRevision },
     );
   } else if (prior) {
     const run = await getProcessingRun(db, scope, prior.id);
@@ -932,8 +939,9 @@ export async function createProcessingTaskRound(
     parentId,
     key,
     mode === "rerun"
-      ? { options }
+      ? { options, modelRevision: body.modelRevision }
       : {
+          modelRevision: body.modelRevision,
           resultIds:
             (body.resultIds as string[] | undefined) ??
             records!.map((_, i) => `0:${i}`),

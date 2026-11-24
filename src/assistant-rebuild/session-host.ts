@@ -203,7 +203,11 @@ export class FormalSessionHost {
       if (ctl.signal.aborted) throw new SessionError("runtime_interrupted");
       await (this.initialized ??= this.saver.setup());
       const input = await this.store.guard(proof),
-        connection = await configuredChatConnection(this.db, this.config);
+        connection = await configuredChatConnection(
+          this.db,
+          this.config,
+          input.modelRevision,
+        );
       const canWrite = await import("../security/project-access.js").then((m) =>
         m.hasProjectCapability(
           this.db,
@@ -242,6 +246,7 @@ export class FormalSessionHost {
           processing: () => waits[0].invoke({}),
           confirmation: () => waits[1].invoke({}),
         },
+        input.processingModelRevision,
       );
       const rounds = processingTools(
         this.store,
@@ -253,6 +258,7 @@ export class FormalSessionHost {
           processing: () => waits[0].invoke({}),
           confirmation: () => waits[1].invoke({}),
         },
+        input.processingModelRevision,
       );
       registry.tools.push(...rounds.tools);
       for (const name of rounds.readOnly) registry.readOnly.add(name);

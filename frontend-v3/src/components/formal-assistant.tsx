@@ -1,3 +1,4 @@
+import { ProjectModelPicker, useProjectModelChoice } from "@/components/project-model-picker";
 import { pureControlAction } from "../../../src/assistant-rebuild/control-intent";
 import { AssistantManagementBridge } from "./assistant-management-bridge";
 import { getSharedDraft } from "@/services/drafts";
@@ -218,6 +219,8 @@ export function FormalAssistant({
   selectionMissing: boolean;
   selectionToken?: string | undefined;
 }) {
+  const assistantModel = useProjectModelChoice(projectId, "assistant");
+  const processingModel = useProjectModelChoice(projectId, "processing");
   const queryClient = useQueryClient();
   const navigate = useNavigate(),
     [sessions, setSessions] = useState<SessionItem[]>([]),
@@ -625,6 +628,8 @@ export function FormalAssistant({
           !nativeSource && pageContext && "inputSelection" in pageContext
             ? pageContext.inputSelection?.sourceRevision
             : undefined,
+          assistantModel.revision,
+          processingModel.revision,
         );
     setPending(envelope);
     saveDraft(draft, envelope);
@@ -656,6 +661,15 @@ export function FormalAssistant({
         !latestSnapshot.current?.turns.some((t) => t.submission_id === envelope.submissionId)
       ) {
         setError(errorText(e));
+        if (
+          e instanceof Error &&
+          ["model_connection_unavailable", "model_connection_invalid"].includes(e.message)
+        ) {
+          setPending(null);
+          saveDraft(draftRef.current, null);
+          assistantModel.refresh();
+          return;
+        }
         setConflict(
           [400, 403, 404, 409, 413, 415, 422].includes((e as { status?: number }).status ?? 0),
         );
@@ -2151,6 +2165,23 @@ export function FormalAssistant({
                           )}
                         </div>
                       ))}
+                    </div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-2">
+                      <ProjectModelPicker
+                        label="助手模型"
+                        selection={assistantModel}
+                        disabled={readOnlyHistory || busy || !!pending}
+                      />
+                      <details className="min-w-0 text-xs text-muted-foreground">
+                        <summary className="cursor-pointer">助手发起的处理任务</summary>
+                        <div className="pt-2">
+                          <ProjectModelPicker
+                            label="处理模型"
+                            selection={processingModel}
+                            disabled={readOnlyHistory || busy || !!pending}
+                          />
+                        </div>
+                      </details>
                     </div>
                     <Textarea
                       ref={input}

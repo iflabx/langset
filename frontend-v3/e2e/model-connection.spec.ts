@@ -12,16 +12,17 @@ test("administrator saves a model connection without exposing a saved key", asyn
       return route.fulfill({ json: { projects: [], pagination: { total: 0 } } });
     if (path === "/api/me")
       return route.fulfill({
-        json: { id: "admin", displayName: "管理员", avatarColor: "#2563eb" },
+        json: { account: { id: "admin", displayName: "管理员", avatarColor: "#2563eb" } },
       });
     if (path === "/api/me/invitations") return route.fulfill({ json: { invitations: [] } });
     if (path === "/api/settings/model-connection") {
-      if (route.request().method() === "PUT") {
+      if (route.request().method() === "POST") {
         const payload = route.request().postDataJSON();
         expect(payload.apiKey).toBe("synthetic-key");
         saves++;
         connection = {
           revision: 1,
+          connectionId: "first",
           name: payload.name,
           endpoint: payload.endpoint,
           model: payload.model,
@@ -32,7 +33,14 @@ test("administrator saves a model connection without exposing a saved key", asyn
           testCode: null,
         };
       }
-      return route.fulfill({ json: { connection, encryptionReady: true } });
+      return route.fulfill({
+        json: {
+          connection,
+          choices: connection ? [connection] : [],
+          defaults: { assistant: connection ? 1 : null, processing: connection ? 1 : null },
+          encryptionReady: true,
+        },
+      });
     }
     if (path.endsWith("/model-connection/test"))
       return route.fulfill({
@@ -43,6 +51,8 @@ test("administrator saves a model connection without exposing a saved key", asyn
             testOk: true,
             testCode: null,
           },
+          choices: [{ ...connection, testedAt: "2026-10-04T00:00:00Z", testOk: true }],
+          defaults: { assistant: 1, processing: 1 },
           encryptionReady: true,
           test: { ok: true, code: null },
         },
@@ -51,16 +61,20 @@ test("administrator saves a model connection without exposing a saved key", asyn
   });
   await page.goto("/settings?section=models");
   await expect(page.getByRole("heading", { name: "模型连接", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "添加连接" }).click();
   await page.getByLabel("连接名称").fill("测试连接");
   await page.getByLabel("服务地址").fill("https://model.example.test/v1");
-  await page.getByLabel("模型名称").fill("example-model");
-  await page.getByLabel("API key").fill("synthetic-key");
+  await page.getByLabel("模型 ID 1").fill("example-model");
+  await page.getByLabel("API Key").fill("synthetic-key");
   await page.getByRole("button", { name: "保存连接" }).click();
   await expect.poll(() => saves).toBe(1);
-  await expect(page.getByLabel("API key")).toHaveValue("");
-  await page.getByRole("button", { name: "测试连接", exact: true }).click();
-  await expect(page.getByText("连接测试通过。")).toBeVisible();
-  await expect(page.getByLabel("API key")).toHaveAttribute("type", "password");
+  await expect(page.getByText("测试连接", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "测试连接", exact: true }).last().click();
+  await expect(page.getByRole("status")).toContainText("测试通过");
+  await page.getByRole("button", { name: "编辑连接" }).click();
+  await page.getByRole("button", { name: "更换密钥" }).click();
+  await expect(page.getByLabel("API Key")).toHaveValue("");
+  await expect(page.getByLabel("API Key")).toHaveAttribute("type", "password");
   await page.setViewportSize({ width: 800, height: 900 });
   expect(
     await page.evaluate(

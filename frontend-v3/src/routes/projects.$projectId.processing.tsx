@@ -1,3 +1,4 @@
+import { ProjectModelPicker, useProjectModelChoice } from "@/components/project-model-picker";
 import type { ChatCase } from "../../../src/evaluation/chat-format";
 import { RecordPreview, RecordSection } from "@/components/record-content";
 import { RecordModeControl, type RecordMode } from "@/components/record-reader";
@@ -116,6 +117,8 @@ type Receipt = {
   fileName?: string;
 };
 type Run = {
+  modelName?: string | null;
+  modelConnectionName?: string | null;
   taskId?: string;
   title?: string;
   roundCount?: number;
@@ -291,7 +294,9 @@ const errors: Record<string, string> = {
   processing_task_changed: "任务已变化，输入已保留，请刷新当前成果后重新核对。",
   processing_task_not_found: "当前任务不可访问，或来源已被删除。",
   processing_saved_range_unavailable: "保存范围无法确认，请从已保存的草稿继续处理。",
-  model_connection_unavailable: "请先由管理员在设置中启用模型连接。",
+  model_connection_unavailable:
+    "当前模型连接不可用。请重新选择可用模型，或请管理员检查连接和默认模型。",
+  model_connection_invalid: "模型选择无效，请重新选择。",
   processing_source_unavailable: "来源已回收或不可用，恢复来源后可继续。",
   processing_scope_changed: "选中的记录已变化，请重新选择。",
   processing_mapping_required: "请先整理字段，或填写需要模型完成的清洗要求。",
@@ -736,6 +741,7 @@ function ProcessingForm({
   onCreated: (id: string) => Promise<void>;
 }) {
   const queryClient = useQueryClient();
+  const processingModel = useProjectModelChoice(projectId, "processing");
   const navigate = Route.useNavigate();
   const cacheKey = ["processing-config", actorId, projectId, JSON.stringify(source)];
   const followup = ["results", "rerun", "saved"].includes(String(source["kind"]));
@@ -1039,19 +1045,23 @@ function ProcessingForm({
   const invalidCount =
     operation === "augment" &&
     (!Number.isSafeInteger(Number(count)) || Number(count) < 1 || Number(count) > 10000);
-  const reason = input.isError
-    ? "来源读取失败，请先处理左侧提示。"
-    : input.isPending || input.isFetching
-      ? "正在读取来源，请稍候。"
-      : !selected.size
-        ? "请先勾选输入记录。"
-        : !allowedFields.length
-          ? "请至少选择一项处理内容。"
-          : invalidCount
-            ? "新增数量须为 1–10,000 的整数。"
-            : operation !== "clean" && !instructions.trim()
-              ? `请填写${labels[operation]}要求。`
-              : "";
+  const usesModel = operation !== "clean" || Boolean(instructions.trim());
+  const reason =
+    usesModel && processingModel.unavailable
+      ? "原选模型已失效，请重新选择。"
+      : input.isError
+        ? "来源读取失败，请先处理左侧提示。"
+        : input.isPending || input.isFetching
+          ? "正在读取来源，请稍候。"
+          : !selected.size
+            ? "请先勾选输入记录。"
+            : !allowedFields.length
+              ? "请至少选择一项处理内容。"
+              : invalidCount
+                ? "新增数量须为 1–10,000 的整数。"
+                : operation !== "clean" && !instructions.trim()
+                  ? `请填写${labels[operation]}要求。`
+                  : "";
   async function submit() {
     if (
       busy ||
@@ -1086,7 +1096,14 @@ function ProcessingForm({
               ...(operation === "augment" ? { outputCount: Number(count) } : {}),
             },
           };
-      pendingSubmission.current ??= { key: operationKey, body };
+      pendingSubmission.current ??= {
+        key: operationKey,
+        body: {
+          ...body,
+          ...(usesModel &&
+            processingModel.revision !== undefined && { modelRevision: processingModel.revision }),
+        },
+      };
       queryClient.setQueryData(cacheKey, {
         ...queryClient.getQueryData<object>(cacheKey),
         pendingSubmission: pendingSubmission.current,
@@ -1513,6 +1530,13 @@ function ProcessingForm({
               <h2 className="font-semibold">处理要求</h2>
             </CardHeader>
             <CardContent className="space-y-4 p-4">
+              {usesModel && (
+                <ProjectModelPicker
+                  label="本次处理模型"
+                  selection={processingModel}
+                  onChange={change}
+                />
+              )}
               <div className="space-y-2 text-sm">
                 <TooltipProvider delayDuration={250}>
                   <div className="flex gap-2" role="group" aria-label="处理方式">
@@ -1892,6 +1916,7 @@ function ProcessingResults({
   const path = `/api/projects/${encodeURIComponent(projectId)}/processing-tasks/${encodeURIComponent(runId)}`;
   const queryClient = useQueryClient();
   const actorId = queryClient.getQueryData<{ actor: { id: string } }>(["session"])?.actor.id ?? "";
+  const completionModel = useProjectModelChoice(projectId, "processing");
   const cacheKey = ["processing-result-position", actorId, projectId, runId];
   queryClient.setQueryDefaults(["processing-result-position"], { gcTime: Infinity });
   const position = useRef(
@@ -2041,23 +2066,38 @@ function ProcessingResults({
     unknownSave,
   ]);
 
-  const completionSubmission = useRef<string | null>(null);
+  const continuationUsesModel = Boolean(
+    value && (value.run.options.operation !== "clean" || value.run.options.instructions?.trim()),
+  );
+  const completionSubmission = useRef<{
+    key: string;
+    body: { mode: string; expectedRevision: number; modelRevision?: number };
+  } | null>(null);
   async function completeMissing() {
+    if (continuationUsesModel && completionModel.unavailable) {
+      setError("原选模型已失效，请重新选择。");
+      return;
+    }
     setBusy(true);
     setError("");
-    const submitKey = completionSubmission.current ?? createRequestId();
-    completionSubmission.current = submitKey;
+    const submission = (completionSubmission.current ??= {
+      key: createRequestId(),
+      body: {
+        mode: "complete",
+        expectedRevision: value!.task!.revision,
+        ...(continuationUsesModel &&
+          completionModel.revision !== undefined && { modelRevision: completionModel.revision }),
+      },
+    });
     try {
-      await post<{ run: { id: string } }>(
-        `${path}/rounds`,
-        { mode: "complete", expectedRevision: value!.task!.revision },
-        submitKey,
-      );
+      await post<{ run: { id: string } }>(`${path}/rounds`, submission.body, submission.key);
       completionSubmission.current = null;
       await queryClient.invalidateQueries({ queryKey: ["processing-runs", projectId] });
       await data.refetch();
       onCreated(value!.task!.id);
     } catch (e) {
+      if (e instanceof Error && /^(processing_|model_|idempotency_)/.test(e.message))
+        completionSubmission.current = null;
       setError(errorText(e));
     } finally {
       setBusy(false);
@@ -2205,6 +2245,12 @@ function ProcessingResults({
                 className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
               >
                 <ProcessingStatus run={run} />
+                {run.modelName && (
+                  <span>
+                    本轮模型 ·{" "}
+                    {[run.modelConnectionName, run.modelName].filter(Boolean).join(" · ")}
+                  </span>
+                )}
                 <span>
                   {value.task?.generation
                     ? `有效 ${value.task.generation.validCount} / ${value.task.generation.targetCount} 条 · 当前未保存 ${value.task.unsavedCount} 条`
@@ -2243,6 +2289,13 @@ function ProcessingResults({
                 >
                   基于已保存草稿继续
                 </Button>
+              )}
+              {terminal && value.recovery?.canContinue && continuationUsesModel && (
+                <ProjectModelPicker
+                  label="续跑模型"
+                  selection={completionModel}
+                  disabled={busy || Boolean(completionSubmission.current)}
+                />
               )}
               {terminal && value.recovery?.canContinue && (
                 <Button

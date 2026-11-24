@@ -43,6 +43,8 @@ import {
   type SessionRequirements,
 } from "./session-contract.js";
 
+import { resolveModelRevision } from "../model/connection.js";
+
 export type SessionScope = { projectId: string; actorId: string };
 export type TurnProof = SessionScope & {
   sessionId: string;
@@ -366,6 +368,17 @@ export class SessionStore {
           true,
         );
       }
+      const modelRevision = await resolveModelRevision(
+        client,
+        "assistant",
+        payload.modelRevision,
+      );
+      if (payload.processingModelRevision !== undefined)
+        await resolveModelRevision(
+          client,
+          "processing",
+          payload.processingModelRevision,
+        );
       const turnId = opaque("turn"),
         revision = session.revision + 1;
       await client.query(
@@ -375,7 +388,7 @@ export class SessionStore {
           id,
           payload.submissionId,
           hash,
-          JSON.stringify(payload),
+          JSON.stringify({ ...payload, modelRevision }),
           revision,
         ],
       );
@@ -455,6 +468,8 @@ export class SessionStore {
     ).rows[0];
     if (!row) throw new SessionError("runtime_interrupted");
     return row.payload as {
+      modelRevision?: number;
+      processingModelRevision?: number;
       text: string;
       context?: Source;
       attachments?: string[];

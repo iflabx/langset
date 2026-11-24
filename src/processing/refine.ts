@@ -31,6 +31,7 @@ import {
   assertProcessingBackgroundAvailable,
   processingRunSummary,
   processingAccess,
+  processingModelRevision,
   readProcessingRun,
   ProcessingError,
   type InputSnapshot,
@@ -77,6 +78,7 @@ export async function createRefinementRun(
     !isPlainObject(body) ||
     Object.keys(body).some(
       (k) =>
+        k !== "modelRevision" &&
         !(
           mode === "refine"
             ? ["resultIds", "instructions", "allowedFields"]
@@ -121,6 +123,9 @@ export async function createRefinementRun(
     canonicalJson({
       parentId,
       mode,
+      ...(body.modelRevision !== undefined
+        ? { modelRevision: body.modelRevision }
+        : {}),
       resultIds: Array.isArray(body.resultIds)
         ? [...body.resultIds].sort()
         : [],
@@ -324,19 +329,11 @@ export async function createRefinementRun(
       Buffer.byteLength(canonicalJson({ records, refinement })) > 100000000
     )
       throw new ProcessingError(422, "processing_capacity_exceeded");
-    const model =
-      options.operation !== "clean" || options.instructions
-        ? (
-            await client.query(
-              "SELECT revision,enabled FROM model_connection ORDER BY revision DESC LIMIT 1",
-            )
-          ).rows[0]
-        : null;
-    if (
-      (options.operation !== "clean" || options.instructions) &&
-      !model?.enabled
-    )
-      throw new ProcessingError(409, "model_connection_unavailable");
+    const modelRevision = await processingModelRevision(
+      client,
+      body.modelRevision,
+      options.operation !== "clean" || Boolean(options.instructions),
+    );
     await guardOperationCommit(client, scope);
     const rootOperation = generatesRecords(options.operation)
       ? options.operation
@@ -371,7 +368,7 @@ export async function createRefinementRun(
             parentRunId: parentId,
           })
         : input.background;
-    if (model?.enabled) {
+    if (modelRevision !== null) {
       // A partial edit keeps its frozen native review policy, including legacy absence.
       const inheritedPolicy =
         scope.taskRound?.kind === "complete" ||
@@ -544,7 +541,7 @@ export async function createRefinementRun(
         stored.objectRef,
         stored.sha256,
         records.length,
-        model?.revision ?? null,
+        modelRevision,
         options.operation === "generate" && parent.source.kind === "draft"
           ? parent.source.id
           : (parent.target_draft_id ?? generationRoot?.target_draft_id),
@@ -782,6 +779,7 @@ export async function completeProcessingRun(
   scope: ProcessingScope,
   parentId: string,
   key: unknown,
+  modelRevision?: number,
 ) {
   const data = await readProcessingRun(
     db,
@@ -815,6 +813,7 @@ export async function completeProcessingRun(
     parentId,
     key,
     {
+      modelRevision,
       ...(kept.length ? { resultIds: plan.keptIds } : {}),
       options: { ...data.run.options, outputCount: missing },
     },

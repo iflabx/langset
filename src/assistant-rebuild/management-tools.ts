@@ -223,7 +223,7 @@ export function managementTools(
         const prior = await execution.receipt(proof, proof.sessionId, op.id);
         if (prior) return prior;
         const current = await modelConnectionSettings(store.db, config);
-        if (current.connection?.revision !== a.revision)
+        if (!current.choices.some(choice => choice.revision === a.revision))
           throw new SessionError("model_connection_conflict");
         const unknown = {
           test: {

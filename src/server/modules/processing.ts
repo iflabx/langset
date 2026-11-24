@@ -50,11 +50,9 @@ export function registerProcessing({
       return await action();
     } catch (error) {
       if (error instanceof ChatFormatError)
-        return reply
-          .code(422)
-          .send({
-            error: { code: "processing_chat_invalid", field: error.field },
-          });
+        return reply.code(422).send({
+          error: { code: "processing_chat_invalid", field: error.field },
+        });
       if (error instanceof ProcessingError)
         return reply.code(error.status).send({ error: { code: error.code } });
       throw error;
@@ -298,7 +296,7 @@ export function registerProcessing({
       const { mode, ...body } = request.body;
       return respond(reply, async () => {
         if (mode === "complete") {
-          if (Object.keys(body).length)
+          if (Object.keys(body).some((field) => field !== "modelRevision"))
             throw new ProcessingError(422, "processing_scope_invalid");
           const result = await completeProcessingRun(
             db,
@@ -306,6 +304,7 @@ export function registerProcessing({
             { projectId: request.params.projectId, actorId: actor.id },
             request.params.runId,
             request.headers["idempotency-key"],
+            body.modelRevision as number | undefined,
           );
           return reply.code(result.replayed ? 200 : 201).send(result);
         }

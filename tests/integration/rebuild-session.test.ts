@@ -4103,4 +4103,100 @@ describe("REBUILD-02 formal session and Deep Agents host", () => {
     expect(changed.draft.name).toBe(name);
     expect(changed.draft.purpose).toBe("字段编辑验收");
   });
+  it("uses the selected model and credentials on each turn of the same session", async () => {
+    const sent: { model: string; auth: string | undefined }[] = [];
+    const secondary = createServer(async (req, res) => {
+      let text = "";
+      for await (const chunk of req) text += chunk;
+      const body = JSON.parse(text);
+      sent.push({ model: body.model, auth: req.headers.authorization });
+      await sendFormalCompletion(
+        res,
+        body,
+        sent.length === 1
+          ? call("read_project", {})
+          : { role: "assistant", content: "Secondary reply" },
+        false,
+      );
+    });
+    await new Promise<void>((resolve) =>
+      secondary.listen(0, "127.0.0.1", resolve),
+    );
+    // The streaming SDK estimates tokens even when the relay returns usage. Serve its
+    // tokenizer dictionary from the installed dependency in this network-isolated fixture.
+    const actualFetch = globalThis.fetch;
+    const offline = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = new URL(
+          input instanceof Request ? input.url : String(input),
+        );
+        const dictionary = /^\/js\/([a-z0-9_]+)\.json$/.exec(url.pathname);
+        if (url.origin === "https://tiktoken.pages.dev" && dictionary) {
+          const rank = await import(`js-tiktoken/ranks/${dictionary[1]}`);
+          return Response.json(rank.default);
+        }
+        return actualFetch(input, init);
+      });
+    try {
+      const settingsPath = "/api/settings/model-connection";
+      const primaryRevision = (await api("GET", settingsPath)).json().defaults
+        .assistant;
+      const registered = await api("POST", settingsPath, {
+        name: "Secondary test provider",
+        model: "second-model",
+        revision: 0,
+        enabled: true,
+        endpoint:
+          "http://127.0.0.1:" +
+          (secondary.address() as { port: number }).port +
+          "/v1",
+        apiKey: "second-synthetic-key",
+      });
+      expect(registered.statusCode, registered.body).toBe(200);
+      const selected = registered.json().connection.revision;
+      const id = await fresh();
+      const first = await submit(id, "Read the project name", {
+        modelRevision: selected,
+      });
+      expect(first.statusCode, first.body).toBe(202);
+      await host.runPending(scope(), id, first.json().turnId, {
+        summaryTokens: 0,
+        graphSteps: 15,
+      });
+      expect(sent.length).toBeGreaterThan(0);
+      expect(
+        sent.every(
+          (r) =>
+            r.model === "second-model" &&
+            r.auth === "Bearer second-synthetic-key",
+        ),
+      ).toBe(true);
+      const count = sent.length,
+        originalCalls = requests.length;
+      outputs = [call("read_project", {})];
+      const next = await submit(id, "Read the current project", {
+        modelRevision: primaryRevision,
+      });
+      expect(next.statusCode, next.body).toBe(202);
+      await host.runPending(scope(), id, next.json().turnId, {
+        summaryTokens: 0,
+        graphSteps: 15,
+      });
+      expect(requests.length).toBeGreaterThan(originalCalls);
+      expect(
+        requests.slice(originalCalls).every((r) => r.model === "synthetic"),
+      ).toBe(true);
+      expect(sent).toHaveLength(count);
+      const invalid = await submit(id, "Reject unavailable selection", {
+        modelRevision: 2147483647,
+      });
+      expect(invalid.statusCode).toBe(409);
+      expect(invalid.json().error.code).toBe("model_connection_unavailable");
+    } finally {
+      offline.mockRestore();
+      secondary.closeAllConnections();
+      await new Promise<void>((resolve) => secondary.close(() => resolve()));
+    }
+  }, 120000);
 });

@@ -6,6 +6,7 @@ import {
   availableModelConnection,
   modelConnectionSettings,
   saveModelConnection,
+  setModelDefaults,
   testModelConnection,
   ModelConnectionError,
 } from "../../model/connection.js";
@@ -45,6 +46,16 @@ export function registerModelConnection({
   app.get(path, { preHandler: authenticate }, (request, reply) =>
     authorized(request, reply, false, () =>
       modelConnectionSettings(db, config),
+    ),
+  );
+  app.post(path, { preHandler: authenticate }, (request, reply) =>
+    authorized(request, reply, true, (actorId) =>
+      saveModelConnection(db, config, actorId, request.body, true),
+    ),
+  );
+  app.put(path + "/defaults", { preHandler: authenticate }, (request, reply) =>
+    authorized(request, reply, true, () =>
+      setModelDefaults(db, config, request.body),
     ),
   );
   app.put<{ Body: unknown }>(

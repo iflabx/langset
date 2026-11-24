@@ -1,3 +1,4 @@
+import { modelCatalogSchema } from "./model-catalog.js";
 import {
   evaluationExternalAnswerMappingSchema,
   evaluationExternalInputMappingSchema,
@@ -1660,6 +1661,7 @@ export async function migrate(
       updated_by text NOT NULL REFERENCES app_user(id), created_at timestamptz NOT NULL DEFAULT now(),
       tested_at timestamptz, test_ok boolean, test_code text
     )`);
+    await client.query(modelCatalogSchema);
     await client.query(`
       CREATE TABLE IF NOT EXISTS selection_preview (
         id text PRIMARY KEY,

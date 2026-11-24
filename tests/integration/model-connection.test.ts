@@ -385,4 +385,112 @@ describe("administrator model connection", () => {
       await db.end();
     }
   });
+  it("isolates keys by connection, preserves historical credentials and switches each usage default independently", async () => {
+    const url = "/api/settings/model-connection";
+    const payload = {
+      revision: 0,
+      name: "Second account",
+      endpoint,
+      model: "small",
+      models: ["large", "small"],
+      enabled: true,
+    };
+    const previous = (await app.inject({ method: "GET", url, headers })).json();
+    const add = (fields: object) =>
+      app.inject({
+        method: "POST",
+        url,
+        headers,
+        payload: { ...payload, ...fields },
+      });
+    expect((await add({})).statusCode).toBe(422);
+    const added = await add({ apiKey: "second-fixture-key" });
+    expect(added.statusCode, added.body).toBe(200);
+    expect(added.body).not.toContain("second-fixture-key");
+    expect((await add({ apiKey: "duplicate-fixture-key" })).statusCode).toBe(
+      409,
+    );
+    const data = added.json();
+    expect(data.defaults).toEqual(previous.defaults);
+    const group = data.choices.filter(
+      (c: { connectionId: string }) =>
+        c.connectionId === data.connection.connectionId,
+    );
+    expect(group.map((c: { model: string }) => c.model)).toEqual([
+      "small",
+      "large",
+    ]);
+    const [small, large] = group;
+    const defaults = { ...data.defaults, processing: large.revision };
+    const changeDefault = () =>
+      app.inject({
+        method: "PUT",
+        url: url + "/defaults",
+        headers,
+        payload: { expected: data.defaults, defaults },
+      });
+    expect((await changeDefault()).json().defaults).toEqual(defaults);
+    expect((await changeDefault()).statusCode).toBe(409);
+    const check = await app.inject({
+      method: "POST",
+      url: url + "/test",
+      headers,
+      payload: { revision: large.revision },
+    });
+    expect(check.json().test.ok).toBe(true);
+    expect(requestAuthorization).toBe("Bearer second-fixture-key");
+    const edit = (values: object) =>
+      app.inject({
+        method: "PUT",
+        url,
+        headers,
+        payload: { ...payload, revision: small.revision, ...values },
+      });
+    expect((await edit({ enabled: false })).statusCode).toBe(409);
+    const rotated = await edit({ apiKey: "rotated-fixture-key" });
+    expect(rotated.statusCode, rotated.body).toBe(200);
+    expect(rotated.json().defaults.assistant).toBe(defaults.assistant);
+    const { resolveModelRevision, configuredModel, availableModelConnection } =
+      await import("../../src/model/connection.js");
+    const { generateText } = await import("ai");
+    const db = createPool(databaseUrl);
+    try {
+      const current = await resolveModelRevision(db, "processing");
+      expect(current).toBe(rotated.json().defaults.processing);
+      await expect(
+        resolveModelRevision(db, "processing", large.revision),
+      ).rejects.toMatchObject({ status: 409 });
+      const publicCatalog = JSON.stringify(await availableModelConnection(db));
+      for (const hidden of [endpoint, "fixture-key", "credential"])
+        expect(publicCatalog).not.toContain(hidden);
+      const cfg = { ...loadConfig(), databaseUrl, modelEncryptionKey };
+      for (const [rev, expected] of [
+        [large.revision, "second-fixture-key"],
+        [current, "rotated-fixture-key"],
+        [defaults.assistant, "synthetic-secret-token"],
+      ] as const) {
+        const snapshot = await configuredModel(db, cfg, rev);
+        await generateText({
+          model: snapshot.model,
+          prompt: "OK",
+          maxRetries: 0,
+        });
+        expect(requestAuthorization).toBe("Bearer " + expected);
+      }
+      const disabled = await edit({
+        revision: rotated.json().connection.revision,
+        enabled: false,
+        replacements: { processing: defaults.assistant },
+      });
+      expect(disabled.statusCode, disabled.body).toBe(200);
+      expect(disabled.json().defaults).toEqual(previous.defaults);
+      expect(
+        (await availableModelConnection(db)).choices.every(
+          (c) => c.connectionId !== small.connectionId,
+        ),
+      ).toBe(true);
+    } finally {
+      await db.end();
+    }
+  });
 });

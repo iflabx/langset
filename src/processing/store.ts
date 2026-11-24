@@ -57,12 +57,34 @@ import {
   type GenerationPlan,
 } from "./generation.js";
 
+import {
+  ModelConnectionError,
+  resolveModelRevision,
+} from "../model/connection.js";
+
 export class ProcessingError extends Error {
   constructor(
     public status: number,
     public code: string,
   ) {
     super(code);
+  }
+}
+export async function processingModelRevision(
+  db: Pick<Database, "query">,
+  requested?: unknown,
+  usesModel = true,
+) {
+  if (requested === undefined && !usesModel) return null;
+  if (requested !== undefined && typeof requested !== "number")
+    throw new ProcessingError(422, "model_connection_invalid");
+  try {
+    const revision = await resolveModelRevision(db, "processing", requested);
+    return usesModel ? revision : null;
+  } catch (e) {
+    if (e instanceof ModelConnectionError)
+      throw new ProcessingError(e.status, e.code);
+    throw e;
   }
 }
 export type ProcessingScope = {
@@ -145,6 +167,8 @@ export type ProcessingRun = {
   input_ref: string | null;
   input_hash: string;
   model_revision: number | null;
+  model_connection_name?: string | null;
+  model_name?: string | null;
   input_count: number;
   execution_config: Omit<typeof PROCESSING_EXECUTION, "recipeVersion"> & {
     recipeVersion: string;
@@ -426,7 +450,13 @@ async function snapshot(
       expectedOutput: row.expected_output,
       metadata: row.metadata,
       ...(row.chat_case
-        ? chatFields(readChatCase(row.chat_case.input, row.chat_case.metadata, row.chat_case.metadataMode))
+        ? chatFields(
+            readChatCase(
+              row.chat_case.input,
+              row.chat_case.metadata,
+              row.chat_case.metadataMode,
+            ),
+          )
         : {}),
       source: row.source,
       revisions: {
@@ -487,6 +517,8 @@ export function processingRunSummary(row: ProcessingRun) {
     options: row.options,
     inputCount: row.input_count,
     modelRevision: row.model_revision,
+    modelConnectionName: row.model_connection_name ?? null,
+    modelName: row.model_name ?? null,
     execution: row.execution_config,
     outputCount: Number(row.output_count ?? 0),
     missingCount: missingCount(row),
@@ -513,7 +545,7 @@ export function processingRunSummary(row: ProcessingRun) {
 }
 const summary = processingRunSummary;
 export const runStatusColumns =
-  "j.payload->>'continuationKind' AS continuation_kind,j.status,j.progress,j.error_code,(SELECT coalesce(sum(output_count),0) FROM processing_batch WHERE run_id=r.id AND result_ref IS NOT NULL) AS output_count,(SELECT coalesce(sum(jsonb_array_length(issues)),0) FROM processing_batch WHERE run_id=r.id) AS issue_count,EXISTS(SELECT 1 FROM processing_batch pb CROSS JOIN LATERAL jsonb_array_elements(pb.issues) issue WHERE pb.run_id=r.id AND issue->>'code' NOT IN('empty_question','duplicate_content')) AS has_execution_issues";
+  "(SELECT name FROM model_connection WHERE revision=r.model_revision) AS model_connection_name,(SELECT model FROM model_connection WHERE revision=r.model_revision) AS model_name,j.payload->>'continuationKind' AS continuation_kind,j.status,j.progress,j.error_code,(SELECT coalesce(sum(output_count),0) FROM processing_batch WHERE run_id=r.id AND result_ref IS NOT NULL) AS output_count,(SELECT coalesce(sum(jsonb_array_length(issues)),0) FROM processing_batch WHERE run_id=r.id) AS issue_count,EXISTS(SELECT 1 FROM processing_batch pb CROSS JOIN LATERAL jsonb_array_elements(pb.issues) issue WHERE pb.run_id=r.id AND issue->>'code' NOT IN('empty_question','duplicate_content')) AS has_execution_issues";
 const selectRun = `SELECT r.*,j.result,${runStatusColumns} FROM processing_run r JOIN job j ON j.id=r.job_id`;
 export async function getProcessingRun(
   db: Pick<Database, "query">,
@@ -546,7 +578,8 @@ export async function createProcessingRun(
     key.length > 200 ||
     !isPlainObject(input) ||
     Object.keys(input).some(
-      (k) => !["source", "options", "targetDraftId"].includes(k),
+      (k) =>
+        !["source", "options", "targetDraftId", "modelRevision"].includes(k),
     ) ||
     (input.targetDraftId !== undefined &&
       (typeof input.targetDraftId !== "string" ||
@@ -576,6 +609,9 @@ export async function createProcessingRun(
       source,
       options,
       target,
+      ...(input.modelRevision !== undefined
+        ? { modelRevision: input.modelRevision }
+        : {}),
       ...(scope.taskRound
         ? {
             task: {
@@ -659,15 +695,15 @@ export async function createProcessingRun(
         metadata: row.metadata,
       }));
     }
-    let modelRevision: number | null = null;
-    if (options.operation !== "clean" || options.instructions) {
-      const model = await client.query(
-        "SELECT revision,enabled FROM model_connection ORDER BY revision DESC LIMIT 1",
-      );
-      if (!model.rows[0]?.enabled)
-        throw new ProcessingError(409, "model_connection_unavailable");
-      modelRevision = Number(model.rows[0].revision);
-    } else if (data.records.some((row) => row.raw !== undefined))
+    const modelRevision = await processingModelRevision(
+      client,
+      input.modelRevision,
+      options.operation !== "clean" || Boolean(options.instructions),
+    );
+    if (
+      modelRevision === null &&
+      data.records.some((row) => row.raw !== undefined)
+    )
       throw new ProcessingError(422, "processing_mapping_required");
     await guardOperationCommit(client, scope);
     const frozenBackground = await freezeOperationBackground(client, scope, {

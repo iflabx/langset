@@ -144,6 +144,8 @@ export const requirementCreationSchema = requirementChangeSchema
 export type RequirementCommand = "create" | "update";
 export const messageSubmissionSchema = z
   .object({
+    modelRevision: z.number().int().positive().optional(),
+    processingModelRevision: z.number().int().positive().optional(),
     submissionId: z
       .string()
       .min(16)

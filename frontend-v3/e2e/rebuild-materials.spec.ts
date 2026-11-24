@@ -13,6 +13,7 @@ async function fixture(page: Page, count = 3, viewer = false) {
     recordGate: undefined as Promise<void> | undefined,
     posts: [] as { path: string; body: any; key?: string | undefined }[],
     scopes: [] as any[],
+    rejectModel: false,
     cancelled: 0,
     confirmations: 0,
     uploadBytes: "",
@@ -77,6 +78,14 @@ async function fixture(page: Page, count = 3, viewer = false) {
         },
       });
     if (await mockAccountRoute(route)) return;
+    if (path === root + "/model-connection")
+      return reply({
+        choices: [
+          { revision: 3, connectionId: "a", name: "供应商甲", model: "同名模型" },
+          { revision: 7, connectionId: "b", name: "供应商乙", model: "同名模型" },
+        ],
+        defaults: { assistant: 3, processing: 7 },
+      });
     if (path === "/api/projects")
       return reply({ projects: [{ id: project, name: "资料验收" }], pagination: { total: 1 } });
     if (path === root + "/collections")
@@ -136,6 +145,7 @@ async function fixture(page: Page, count = 3, viewer = false) {
       });
     if (path.endsWith("/messages")) {
       state.posts.push({ path, body: req.postDataJSON() });
+      if (state.rejectModel) return reply({ error: { code: "model_connection_unavailable" } }, 409);
       return reply({ turnId: "turn1" }, 202);
     }
     if (path === root + "/pending-uploads") {
@@ -375,4 +385,30 @@ test("R05 viewer can query but cannot upload background or raw materials", async
   expect(state.posts).toHaveLength(0);
   await page.getByRole("textbox", { name: "描述你的需求" }).fill("查看当前项目资料");
   await expect(page.getByRole("button", { name: "发送", exact: true })).toBeEnabled();
+});
+
+test("a rejected explicit model preserves the assistant draft and permits choosing a different connection", async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  await page.goto(assistant + "/r05_session");
+  const input = page.getByRole("textbox", { name: "描述你的需求" });
+  const picker = page.getByLabel("助手模型", { exact: true });
+  await picker.selectOption({ label: "供应商乙 · 同名模型" });
+  await page.getByText("助手发起的处理任务", { exact: true }).click();
+  await page.getByLabel("处理模型", { exact: true }).selectOption({ label: "供应商甲 · 同名模型" });
+  await input.fill("说明下一步怎么做");
+  state.rejectModel = true;
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect.poll(() => state.posts.length).toBe(1);
+  expect(state.posts[0]!.body).toMatchObject({ modelRevision: 7, processingModelRevision: 3 });
+  await expect(input).toHaveValue("说明下一步怎么做");
+  await expect(picker).toBeEnabled();
+  state.rejectModel = false;
+  await picker.selectOption("");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect.poll(() => state.posts.length).toBe(2);
+  expect(state.posts[1]!.body).not.toHaveProperty("modelRevision");
+  expect(state.posts[1]!.body.processingModelRevision).toBe(3);
+  expect(state.posts[1]!.body.submissionId).not.toBe(state.posts[0]!.body.submissionId);
 });
