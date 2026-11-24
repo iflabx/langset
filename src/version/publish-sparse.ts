@@ -18,9 +18,10 @@ import {
   createCheckpoint,
   replayCost,
 } from "./checkpoint.js";
-import { chatReference, readChatCase, storedChatInput } from "../evaluation/chat-case.js";
+import { chatReference, readChatCase } from "../evaluation/chat-case.js";
 import {
   draftSnapshotRecord,
+  publishedQuestionInput,
   snapshotPayloadHash,
   storedRecord,
   type SparseRecord,
@@ -562,7 +563,7 @@ export async function publishSparseVersion(
           revision_id: change.afterRevisionId!,
           case_id: change.caseId,
           parent_revision_id: change.beforeRevisionId,
-          input: after.chat ? storedChatInput(after.chat.input) : { question: after.question },
+          input: publishedQuestionInput(after),
           expected_output: { text: after.expectedOutput },
           metadata: after.chat?.metadata ?? after.metadata,
           source_record_ordinal: after.source?.ordinal ?? 0,
@@ -652,8 +653,8 @@ export async function publishSparseVersion(
          (id,test_set_id,sequence,candidate_id,schema_revision_id,payload_hash,
           evidence_hash,manifest_hash,manifest_object_ref,item_count,published_by,
           published_at,parent_version_id,publication_order,generation,branch_number,
-          version_label,storage_format)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'delta_v1')`,
+          version_label,storage_format,question_format)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'delta_v1','messages-v1')`,
       [
         versionId,
         request.testSetId,

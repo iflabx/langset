@@ -5,7 +5,7 @@ import { registerAssistantFlush, flushAssistantInput } from "@/services/assistan
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Files, ListPlus, MessageSquare, MessagesSquare, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
+import { Files, MessageSquare, MessagesSquare, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -100,7 +100,6 @@ function DraftWorkspace() {
   const [publishing, setPublishing] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<"draft" | "record" | null>(null);
   const editorPanelRef = useRef<HTMLDivElement>(null);
-  const focusChatAfterMenu = useRef(false);
   const revealEditor = useRef<{ id: string; focusQuestion: boolean } | undefined>(undefined);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
@@ -774,7 +773,7 @@ function DraftWorkspace() {
     setEdit(undefined);
   }
   async function beginChat() {
-    if (newChat) {
+    if (newChat && !dirty) {
       editorPanelRef.current?.querySelector("textarea")?.focus();
       return;
     }
@@ -1070,37 +1069,18 @@ function DraftWorkspace() {
     access.canWrite && !accessLost && data?.draft.status === "editing" && !data.draft.suspended;
   const emptyDraft = draftCount === 0 && !recordSearch && !selected;
   const addLocked = !canEdit || busy || conflict || !!syncIssue;
-  const addMenu = (
-    <DropdownMenu modal={false} onOpenChange={(open) => {
-      if (open) focusChatAfterMenu.current = false;
-    }}>
-      <DropdownMenuTrigger asChild>
-        <Button variant={emptyDraft ? "outline" : "default"} disabled={addLocked}>
-          {emptyDraft ? <ListPlus /> : <Plus />}
-          {emptyDraft ? "手动加题" : "添加题目"}
-          <ChevronDown />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align={emptyDraft ? "start" : "end"} onCloseAutoFocus={(event) => {
-        if (!focusChatAfterMenu.current) return;
-        event.preventDefault();
-        editorPanelRef.current?.querySelector<HTMLTextAreaElement>("[data-new-chat] textarea")?.focus();
-      }}>
-        {!emptyDraft && (
-          <>
-            <DropdownMenuItem onSelect={() => void changeTab("sources")}>
-              <Files /> 从已有资料选题
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuItem onSelect={() => void addRecord()}><MessageSquare /> 单轮问答</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => {
-          focusChatAfterMenu.current = true;
-          void beginChat();
-        }}><MessagesSquare /> 多轮对话</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+  const addActions = (
+    <div role="group" aria-label="添加题目" className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+      <Button className="col-span-2" disabled={addLocked} onClick={() => void changeTab("sources")}>
+        <Files /> 从已有资料选题
+      </Button>
+      <Button variant="outline" disabled={addLocked} onClick={() => void addRecord()}>
+        <MessageSquare /> 单轮问答
+      </Button>
+      <Button variant="outline" disabled={addLocked} onClick={() => void beginChat()}>
+        <MessagesSquare /> 多轮对话
+      </Button>
+    </div>
   );
   const pager = (total: number, page: number, setPage: (value: number) => void, size: number) => (
     <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3 text-sm text-muted-foreground">
@@ -1449,17 +1429,14 @@ function DraftWorkspace() {
                 <CardHeader className="px-5 pt-5 pb-3">
                   <h2 className="text-lg font-semibold">{canEdit && !newChat ? "第一道题从哪里来？" : "草稿中还没有已保存的题目"}</h2>
                 </CardHeader>
-                {canEdit && !newChat && (
-                  <CardContent className="flex flex-wrap gap-3 px-5 pb-5">
-                    <Button disabled={addLocked} onClick={() => void changeTab("sources")}><Files /> 从已有资料选题</Button>
-                    {addMenu}
-                  </CardContent>
+                {canEdit && (
+                  <CardContent className="px-5 pb-5">{addActions}</CardContent>
                 )}
               </Card>
                 ) : (
                 <Card className="min-w-0">
                   <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 px-5 py-[18px]">
-                    <div className="relative min-w-0 flex-1">
+                    <div className="relative min-w-0 flex-[1_1_14rem]">
                       <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
                       <Input
                         aria-label="搜索草稿记录"
@@ -1469,7 +1446,7 @@ function DraftWorkspace() {
                         onChange={(event) => setRecordFilterInput(event.target.value)}
                       />
                     </div>
-                    {canEdit && addMenu}
+                    {canEdit && addActions}
                   </CardHeader>
                   <CardContent className="p-0">
                     <div className="max-w-full overflow-x-auto">
@@ -1585,7 +1562,7 @@ function DraftWorkspace() {
                       </Button>
                   </CardHeader>
                   {newChat && (
-                    <CardContent data-new-chat className="grid gap-5 border-t p-5">
+                    <CardContent className="grid gap-5 border-t p-5">
                       <ChatCaseEditor chat={newChat.chat}
                         disabled={!canEdit || busy || creatingChat || creationUnconfirmed}
                         onChange={(chat) => setNewChat({ ...newChat, chat })}

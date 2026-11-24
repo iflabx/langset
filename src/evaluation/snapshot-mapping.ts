@@ -1,5 +1,6 @@
-import { chatReference, ChatFormatError, isStoredChatInput, readStoredChatCase } from "./chat-case.js";
-import { chatFormat } from "./chat-format.js";
+import { chatReference, ChatFormatError, isStoredChatInput, readStoredChatCase, versionMessageInput } from "./chat-case.js";
+import { chatFormat, isSerializedChatInput } from "./chat-format.js";
+import { plainEvaluationMetadata, validPlainInput } from "./standard-question.js";
 import { z } from "zod";
 import { encodeLangfuseAnswer } from "./langfuse-answer.js";
 import { canonicalJson, sha256 } from "../package/contract.js";
@@ -14,10 +15,12 @@ export type EvaluationMapping = z.infer<typeof evaluationMapping>;
 const mappingV1 = "langset-answer-object-v1";
 export const evaluationMappingVersion = mappingV1;
 export const chatMappingVersion = mappingV1 + "+" + chatFormat;
+export const messagesMappingVersion = "langset-messages-answer-v1";
 
 export function evaluationMapper(version: string) {
   if (version === mappingV1) return mapEvaluationItem;
   if (version === chatMappingVersion) return mapVersionEvaluationItem;
+  if (version === messagesMappingVersion) return mapMessagesEvaluationItem;
   throw new EvaluationProfileError(
     409,
     "evaluation_mapping_version_unsupported",
@@ -189,7 +192,19 @@ export function mapVersionEvaluationItem(record: EvaluationSourceRecord, mapping
     throw error;
   }
 }
-export type EvaluationItem = ReturnType<typeof mapVersionEvaluationItem>;
+
+export function mapMessagesEvaluationItem(record: EvaluationSourceRecord, mapping: EvaluationMapping) {
+  if (isStoredChatInput(record.input)) return mapVersionEvaluationItem(record, mapping);
+  const fail = (field: string): never => { throw new EvaluationMappingError(record.ordinal, field); };
+  const input = versionMessageInput(record.input);
+  if (!validPlainInput(input) || mapping.questionMode !== "text" || mapping.historyMetadataKey) return fail("input");
+  if (isSerializedChatInput(input.messages[0].content)) return fail("question.messages");
+  const item = mapEvaluationItem(record, mapping);
+  const fields = Object.fromEntries(item.metadata.entries.map(({key, value}) => [key, value]));
+  return { input, metadata: plainEvaluationMetadata(fields),
+    ...(item.expectedOutput !== undefined && item.expectedOutput.answer !== "" ? { expectedOutput: item.expectedOutput } : {}) };
+}
+export type EvaluationItem = ReturnType<ReturnType<typeof evaluationMapper>>;
 
 export function evaluationItemHash(item: {
   input: unknown;

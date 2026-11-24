@@ -15,6 +15,15 @@ test("selecting files only scopes the preview; stale configuration cannot be app
     ordinal: 1,
     fileName: "资料.csv",
     question: "示例问题",
+    chat: {
+      input: {
+        messages: [
+          { role: "user", content: "示例问题" },
+          { role: "user", content: "第二轮追问" },
+        ],
+      },
+      metadata: { "类别": "普通" },
+    },
     expectedOutput: "示例答案",
     metadata: [{ key: "类别", value: "普通" }],
     selected: true,
@@ -130,7 +139,9 @@ test("selecting files only scopes the preview; stale configuration cannot be app
   await expect(page.getByRole("heading", { name: "第一道题从哪里来？" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "搜索草稿记录" })).toHaveCount(0);
   await expect(page.getByLabel("记录编辑区")).toHaveCount(0);
-  await page.getByRole("button", { name: "从已有资料选题", exact: true }).click();
+  const addActions = page.getByRole("group", { name: "添加题目" });
+  await expect(addActions.getByRole("button")).toHaveText(["从已有资料选题", "单轮问答", "多轮对话"]);
+  await addActions.getByRole("button", { name: "从已有资料选题", exact: true }).click();
   await expect(page.getByRole("radio", { name: "全部题目" })).toBeChecked();
   await page.getByRole("checkbox", { name: "选择 资料.csv" }).click();
   expect(applications).toBe(0);
@@ -160,14 +171,17 @@ test("selecting files only scopes the preview; stale configuration cannot be app
   sourcesUnavailable = false;
   await retry.click();
   await expect(apply).toBeEnabled();
-  await page.getByRole("row", { name: /示例问题/ }).click();
+  const conversation = page.getByRole("row", { name: /示例问题/ });
+  await expect(conversation).toContainText("2 轮提问");
+  await conversation.click();
   await expect(page.getByRole("dialog")).toContainText("示例答案");
+  await expect(page.getByRole("dialog")).toContainText("第二轮追问");
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: test.info().outputPath("selection-desktop.png"), fullPage: true });
   await apply.click();
   await expect(page.getByText(/已加入 1 道题/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "添加题目" })).toBeVisible();
+  await expect(addActions.getByRole("button", { name: "单轮问答" })).toBeVisible();
   expect(applications).toBe(1);
   await page.setViewportSize({ width: 800, height: 900 });
   expect(

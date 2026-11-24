@@ -190,8 +190,9 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
   await expect(page.getByRole("button", { name: "保存并返回" })).toBeVisible();
   await expect(page.getByRole("button", { name: "发布为 v1" })).toBeDisabled();
   await expect(page.getByLabel("记录编辑区")).toHaveCount(0);
-  await page.getByRole("button", { name: "添加题目", exact: true }).click();
-  await page.getByRole("menuitem", { name: "多轮对话", exact: true }).click();
+  const addActions = page.getByRole("group", { name: "添加题目" });
+  await expect(addActions.getByRole("button")).toHaveText(["从已有资料选题", "单轮问答", "多轮对话"]);
+  await addActions.getByRole("button", { name: "多轮对话", exact: true }).click();
   const newChat = page.getByLabel("记录编辑区");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(newChat.getByLabel("第 1 轮提问")).toBeFocused();
@@ -234,8 +235,7 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
     .locator('[data-sidebar="content"]')
     .evaluate((node) => node.scrollWidth - node.clientWidth);
   expect(sidebarOverflow).toBeLessThanOrEqual(0);
-  await page.getByRole("button", { name: "添加题目" }).click();
-  await page.getByRole("menuitem", { name: "从已有资料选题" }).click();
+  await addActions.getByRole("button", { name: "从已有资料选题" }).click();
   await expect(page.getByRole("button", { name: "选择本页文件" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "全部题目" })).toBeChecked();
   await page.getByRole("checkbox", { name: "选择 资料A.json" }).click();
@@ -269,8 +269,7 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
   selectedFileCount = 5;
   includeSixthFile = true;
   await page.goto(`/projects/${projectId}/test-sets/drafts/draft_new`);
-  await page.getByRole("button", { name: "添加题目" }).click();
-  await page.getByRole("menuitem", { name: "从已有资料选题" }).click();
+  await addActions.getByRole("button", { name: "从已有资料选题" }).click();
   await expect(page.getByRole("checkbox", { name: "选择 资料F.json" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "选择本页文件" })).toBeDisabled();
   await expect(page.getByRole("checkbox", { name: "选择 资料A.json" })).toBeEnabled();

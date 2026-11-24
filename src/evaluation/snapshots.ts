@@ -8,11 +8,10 @@ import { EvaluationProfileError } from "./profile-types.js";
 import {
   evaluationMappingHash,
   evaluationMappingVersion,
-  chatMappingVersion,
   type EvaluationMapping,
 } from "./snapshot-mapping.js";
 import {
-  evaluationVersionHasChat,
+  versionMappingContract,
   evaluationVersionSource,
   type EvaluationVersion,
 } from "./snapshot-source.js";
@@ -151,17 +150,17 @@ export async function listEvaluationSnapshots(
   scope: EvaluationVersion,
 ) {
   const source = await evaluationVersionSource(db, scope);
-  const [{ rows }, options, hasChat] = await Promise.all([
+  const [{ rows }, options, mappingContract] = await Promise.all([
     db.query<SnapshotStatus>(
       statusSelect +
         "WHERE s.project_id=$1 AND s.test_set_id=$2 AND s.version_id=$3 ORDER BY s.created_at DESC,s.id DESC LIMIT 10",
       [scope.projectId, scope.testSetId, scope.versionId],
     ),
     evaluationOptions(db, config, scope.projectId),
-    evaluationVersionHasChat(db, scope.versionId),
+    versionMappingContract(db, scope.versionId, source),
   ]);
   return {
-    version: { label: source.label, count: source.count, hasChat },
+    version: { label: source.label, count: source.count, hasChat: mappingContract !== evaluationMappingVersion },
     connectionReady: options.connection?.readChecked === true,
     snapshots: rows.map(summary),
   };
@@ -245,8 +244,7 @@ export async function enqueueEvaluationSnapshot(
       config,
       scope.projectId,
     );
-    const version = await evaluationVersionHasChat(client, scope.versionId)
-      ? chatMappingVersion : evaluationMappingVersion;
+    const version = await versionMappingContract(client, scope.versionId, source);
     const mappingHash = evaluationMappingHash(mapping, version);
     const { rows } = await client.query<SnapshotStatus>(
       statusSelect +

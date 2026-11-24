@@ -1,4 +1,5 @@
-import { readStoredChatCase } from "../evaluation/chat-case.js";
+import { readStoredChatCase, storedChatInput } from "../evaluation/chat-case.js";
+import { singleTurnInput } from "../evaluation/chat-format.js";
 import type { ChatCase } from "../evaluation/chat-format.js";
 import { canonicalJson, sha256 } from "../package/contract.js";
 
@@ -9,6 +10,14 @@ export type SparseRecord = {
   chat?: ChatCase;
   source?: { assetId: string; ordinal: number };
 };
+
+// Keep the display question for existing editors/search, without changing the logical
+// record hashed by sparse deltas. Both the manifest and the DB receive this same input.
+export function publishedQuestionInput(record: Pick<SparseRecord, "question" | "chat">) {
+  return record.chat ? storedChatInput(record.chat.input)
+    : { question: record.question, ...singleTurnInput(record.question) };
+}
+
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null &&

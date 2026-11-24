@@ -19,9 +19,11 @@
 2. 在版本摘要核对版本号、记录总数和资料来源。要看某道题的改动，点**查看来源与修改**，对照来源记录或修改前后的值。
 3. 核对当前选中的版本，打开**下载**。只要题目时选**下载 CSV**。需要一起交付来源时选**下载数据与溯源**，会得到包含 `data.csv` 和 `provenance.csv` 的 ZIP 文件。要取被测应用的回答和分数，进入对应评测运行，点**下载结果**。
 
-CSV 每行是一道题。只有普通问答时，`question` 列直接写问题。如果每行都是对话用例，第一列叫 `input`，每个单元格的 `messages` 数组按顺序保存这道题的全部提问。普通问答与对话用例混合时，第一列叫 `question`，普通行保留文本，对话行保留完整的 `messages`。
+新发布的标准问答版本导出 `input`、`expected_output` 和 `metadata` 三列。每行是一道题。单轮题在 `input.messages` 中有一条提问，多轮题按发送顺序保存多条提问。`expected_output` 是最后一轮的参考答案，可留空。手写题与文件选题使用相同表头。要将这种 CSV 再导入 LangSet，上传时勾选[按聊天测试集格式导入](./import-data.md#chat-import)。如果草稿有空白问题，请先补齐要参与评测的提问。
 
-要让 Dify 回答多轮问题，在版本页点**发起评测**并选支持多轮的应用。若你自行向 Langfuse v4.83.0 导入 CSV，在默认字段映射界面把 `input`（混合版本选 `question`）这一列映射到 **Input**，将 `expected_output` 映射到 **Expected Output**。保持 **Force Objects** 关闭，打开一条多轮用例，核对 Input 的顶层有 `messages`，其中每一项对应一轮提问。
+要让 Dify 回答多轮问题，在版本页点**发起评测**并选支持多轮的应用。若你自行向 Langfuse v4.83.0 导入标准 CSV，在默认字段映射界面把 `input` 列映射到 **Input**，将 `expected_output` 映射到 **Expected Output**。保持 **Force Objects** 关闭，打开一条多轮用例，核对 Input 的顶层有 `messages`，其中每一项对应一轮提问。
+
+以前发布的版本保留原有导出格式。旧文件如果使用 `question` 列，请选择这列作为 **Input**，然后预览一条记录，核对轮数和发送顺序。
 
 如果要使用这份 Langfuse 数据集测试 Dify，可在 LangSet [绑定数据集并预览每轮提问](./external-data.md#xd-choose)，再发起评测。LangSet 会等待上一轮的真实回答，在同一会话中发送下一轮。
 

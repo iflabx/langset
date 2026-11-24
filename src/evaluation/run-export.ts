@@ -1,7 +1,8 @@
 import { Readable } from "node:stream";
 import type { Database } from "../db/pool.js";
 import type { ArtifactRepository } from "../storage/artifacts.js";
-import { isChatInput, isStoredChatInput } from "./chat-case.js";
+import { isChatInput, isStoredChatInput, versionMessageInput } from "./chat-case.js";
+import { messagesVersionFormat } from "./chat-format.js";
 import { evaluationAnswerBytes } from "./dify.js";
 import { getRun, runVersion } from "./runs.js";
 import { evaluationVersionSource } from "./snapshot-source.js";
@@ -27,7 +28,7 @@ export async function evaluationRunCsv(
 ) {
   const run = await getRun(db, projectId, runId);
   const version = runVersion(run);
-  if (version) await evaluationVersionSource(db, version);
+  const source = version ? await evaluationVersionSource(db, version) : undefined;
   async function* rows() {
     yield "\uFEFF" +
       csvRow([
@@ -97,6 +98,7 @@ export async function evaluationRunCsv(
           JSON.stringify(
             item.scores.map(({ id, comment }) => ({ id, comment })),
           ),
+          source?.questionFormat === messagesVersionFormat ? JSON.stringify(versionMessageInput(item.input)) :
           isStoredChatInput(item.input) || (!version && isChatInput(item.input))
             ? JSON.stringify({ messages: item.input.messages }) : "",
           item.turns ? JSON.stringify(item.turns) : "",

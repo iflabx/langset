@@ -1,4 +1,4 @@
-import { chatCsv } from "../../evaluation/chat-format.js";
+import { chatCsv, messagesVersionFormat } from "../../evaluation/chat-format.js";
 import { versionOperations } from "../../version/store.js";
 import { DraftOperationError } from "../../drafts/operations.js";
 import { type AssistantGuard } from "../../operations/commit.js";
@@ -11,6 +11,7 @@ import {
   type SparseOperation,
 } from "../../version/publish-sparse.js";
 import { storedRecord } from "../../version/snapshot-record.js";
+import { versionCsvCase } from "../../evaluation/standard-question.js";
 import type { ServerContext } from "../context.js";
 import {
   AuthenticatedRequest,
@@ -495,11 +496,11 @@ export function registerVersions(
                 .code(404)
                 .send({ error: { code: "version_not_found" } });
             }
-            const chats = result.current.flatMap((record) =>
-              record.chat ? [{ ...record.chat, expectedOutput: record.expectedOutput }] : [],
-            );
-            document = name === "data.csv" && chats.length && chats.length === result.current.length
-              ? chatCsv(chats) : csvDocument(rows(result));
+            if (name === "data.csv" && result.version.question_format === messagesVersionFormat)
+              document = chatCsv(result.current.map(versionCsvCase));
+            else if (name === "data.csv" && result.current.length && result.current.every(record => record.chat))
+              document = chatCsv(result.current.map(record => ({ ...record.chat!, expectedOutput: record.expectedOutput })));
+            else document = csvDocument(rows(result));
             await lock.query(
               `INSERT INTO version_export_cache
              (version_id,export_type,serializer_version,evidence_fingerprint,document)

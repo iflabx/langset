@@ -17,16 +17,14 @@ import {
 import {
   evaluationMapping,
   evaluationMappingHash,
-  mapVersionEvaluationItem,
-  chatMappingVersion,
-  evaluationMappingVersion,
+  evaluationMapper,
   EvaluationMappingError,
   type EvaluationSourceRecord,
   type EvaluationMapping,
 } from "./snapshot-mapping.js";
 import {
   evaluationVersionSource,
-  evaluationVersionHasChat,
+  versionMappingContract,
   type EvaluationVersion,
 } from "./snapshot-source.js";
 import {
@@ -35,10 +33,10 @@ import {
   type Snapshot,
 } from "./snapshots.js";
 
-import { readStoredChatCase } from "./chat-case.js";
+import { readStoredChatCase, versionMessageInput } from "./chat-case.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
-import { chatFormat, chatTurnLimit } from "./chat-format.js";
+import { chatFormat, chatTurnLimit, messagesVersionFormat } from "./chat-format.js";
 import { matchesScoreFilter, evaluatorAssignmentPrefix, type ScoreFilter, checklistSelection, externalChecklistChecks, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
 import { onDemandEnvironment } from "./on-demand-rules.js";
 import { checklistLabels, checklistMatchesConnection, readChecklistSettings, resolveScoreChecks, scoreDefaults } from "./checklist-settings.js";
@@ -334,7 +332,7 @@ export async function evaluationRunOptions(
     prefix: { turns: number; fixture: boolean; tooLong: boolean }[];
   }>(
     `WITH items AS (
-       SELECT vm.ordinal, coalesce(cr.input->>'format'=$2,false) AS chat,
+       SELECT vm.ordinal, ($5 OR coalesce(cr.input->>'format'=$2,false)) AS chat,
          CASE WHEN cr.input->>'format'=$2 AND jsonb_typeof(cr.input->'messages')='array'
            THEN jsonb_array_length(cr.input->'messages') ELSE 1 END AS turns,
          coalesce(cr.input->>'format'=$2 AND cr.metadata->>'execution_mode'='fixture_required',false) AS fixture,
@@ -349,7 +347,7 @@ export async function evaluationRunOptions(
        coalesce(sum(turns) FILTER (WHERE NOT fixture),0)::int AS "totalTurns",
        coalesce(jsonb_agg(jsonb_build_object('turns',turns,'fixture',fixture,'tooLong',too_long) ORDER BY ordinal)
           FILTER (WHERE ordinal<=$3),'[]') AS prefix FROM items`,
-    [scope.versionId, chatFormat, maxEvaluationItems, sessionQuestionLimit],
+    [scope.versionId, chatFormat, maxEvaluationItems, sessionQuestionLimit, source.questionFormat === messagesVersionFormat],
   );
   const defaults = scoreDefaults(settings, options.connection, parent);
   const scoreDefaultsOnDemand = parent?.score_checklist?.version === externalChecklistVersion &&
@@ -487,6 +485,7 @@ export async function admitEvaluationRun(
       (parent!.connection_id !== connection.id || parent!.connection_revision !== connection.revision))
       fail("evaluation_score_connection_changed");
 
+    const mappingContract = await versionMappingContract(client, scope.versionId, source);
     let snapshotId = intent.snapshotId;
     if (snapshotId) {
       const {
@@ -499,8 +498,7 @@ export async function admitEvaluationRun(
         !snapshot?.completed_at ||
         snapshot.job_status !== "succeeded" ||
         snapshot.source_hash !== source.evidence ||
-        snapshot.mapping_hash !== evaluationMappingHash(intent.mapping,
-          await evaluationVersionHasChat(client, scope.versionId) ? chatMappingVersion : evaluationMappingVersion) ||
+          snapshot.mapping_hash !== evaluationMappingHash(intent.mapping, mappingContract) ||
         !matchesSnapshotConnection(snapshot, connection)
       )
         fail("evaluation_snapshot_changed");
@@ -553,15 +551,18 @@ export async function admitEvaluationRun(
        WHERE i.run_id=$1`,
       [runId],
     );
+    const map = evaluationMapper(mappingContract);
     let runnable = 0;
     for (const record of selected.rows) {
       try {
-        const item = mapVersionEvaluationItem(record, intent.mapping);
+        const item = map(record, intent.mapping);
         const script = evaluationScript(item, target);
         if (script.skip === "evaluation_chat_format_required") fail("evaluation_chat_format_required", 422);
         if (script.questions)
           runnable += 1;
       } catch (error) {
+        if (error instanceof EvaluationMappingError && error.field === "question.messages")
+          fail("evaluation_chat_format_required", 422);
         if (error instanceof EvaluationMappingError)
           fail("evaluation_input_invalid", 422);
         throw error;
@@ -903,7 +904,7 @@ export async function evaluationRunAnswer(
 ) {
   const run = await getRun(db, projectId, runId);
   const version = runVersion(run);
-  if (version) await evaluationVersionSource(db, version);
+  const source = version ? await evaluationVersionSource(db, version) : undefined;
   const {
     rows: [item],
   } = await db.query<
@@ -955,6 +956,7 @@ export async function evaluationRunAnswer(
     } : chat
       ? { script: chat.input, reference: storedReferenceText(item.expected_output), metadata: chat.metadata }
       : {
+          ...(source?.questionFormat === messagesVersionFormat && { script: versionMessageInput(item.input) }),
           reference: storedReferenceText(item.expected_output),
           metadata: storedMetadata(item.metadata),
         }),

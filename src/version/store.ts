@@ -1,4 +1,4 @@
-import { chatMetadataEntries, chatReference, readChatCase, storedChatInput } from "../evaluation/chat-case.js";
+import { chatMetadataEntries, chatReference, readChatCase } from "../evaluation/chat-case.js";
 import type { ChatCase } from "../evaluation/chat-format.js";
 import { DraftOperationError, type DraftScope } from "../drafts/errors.js";
 import type { Database } from "../db/pool.js";
@@ -18,6 +18,7 @@ import { hasProjectCapability } from "../security/project-access.js";
 import { encodeDeltaManifest } from "../version/publish-sparse.js";
 import {
   draftSnapshotRecord,
+  publishedQuestionInput,
   snapshotPayloadHash,
   storedRecord,
 } from "../version/snapshot-record.js";
@@ -169,7 +170,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
   ) {
     const version = await queryClient.query(
       `SELECT ts.id AS test_set_id, ts.name, v.id, v.version_label, v.item_count,
-              v.parent_version_id, v.published_at, v.evidence_hash
+              v.parent_version_id, v.published_at, v.evidence_hash, v.question_format
          FROM test_set ts
          JOIN test_set_version v ON v.test_set_id = ts.id
         WHERE ts.project_id = $1 AND ts.id = $2 AND v.id = $3
@@ -489,8 +490,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
     client: PoolClient,
   ) {
     const state = await client.query(
-      `SELECT v.version_label, v.parent_version_id, to_jsonb(v) AS version_evidence,
-              to_jsonb(p) AS parent_evidence, p.status AS parent_status,
+      `SELECT v.version_label, v.parent_version_id,
+              CASE WHEN v.question_format IS NULL THEN to_jsonb(v)-'question_format' ELSE to_jsonb(v) END AS version_evidence,
+              CASE WHEN p.question_format IS NULL THEN to_jsonb(p)-'question_format' ELSE to_jsonb(p) END AS parent_evidence, p.status AS parent_status,
               p.cleanup_pending AS parent_cleanup_pending, p.manifest_object_ref AS parent_manifest,
               EXISTS(SELECT 1 FROM version_provenance_cut_state c
                      WHERE c.version_id=v.id AND c.parent_version_id=p.id) AS parent_cut
@@ -888,7 +890,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
                  SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(asset_id text, ordinal integer)
                )
                SELECT selected.asset_id, selected.ordinal, da.size_bytes, pv.id AS parsed_view_id,
-                      sr.locator, sr.record_hash, pv.display_mapping
+                      sr.locator, sr.record_hash, pv.display_mapping, sr.value->'plainQuestion' AS plain_question
                  FROM selected
                  JOIN data_asset da ON da.id = selected.asset_id AND da.project_id = $1
                  JOIN parsed_view pv ON pv.asset_id = da.id AND pv.is_current AND pv.status = 'ready' AND pv.mapping_ready
@@ -933,6 +935,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       const draftId = opaqueId("draft");
       const schemaId = opaqueId("schema");
       if (testRecords.some((record) => record.source && !record.chat &&
+        sourceByKey.get(`${record.source.assetId}:${record.source.ordinal}`)?.plain_question !== true &&
         normalizeDisplayMapping(sourceByKey.get(`${record.source.assetId}:${record.source.ordinal}`)?.display_mapping)?.chatFormat))
         throw new DraftOperationError(422, { error: { code: "chat_edit_required" } });
       const candidateId = opaqueId("candidate");
@@ -1004,7 +1007,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
             revision_id: item.revisionId,
             case_id: item.caseId,
             parent_revision_id: null,
-            input: item.record.chat ? storedChatInput(item.record.chat.input) : { question: item.record.question },
+            input: publishedQuestionInput(item.record),
             expected_output: { text: item.record.expectedOutput },
             metadata: item.record.chat?.metadata ?? item.record.metadata,
             source_record_ordinal: item.record.source?.ordinal ?? 0,
@@ -1067,9 +1070,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
              (id, test_set_id, sequence, candidate_id, schema_revision_id, payload_hash,
               evidence_hash, manifest_hash, manifest_object_ref, item_count, published_by,
               published_at, publication_order, generation, branch_number, version_label,
-              storage_format)
+              storage_format, question_format)
            VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, 1, NULL, 'v1',
-                   'delta_v1')`,
+                   'delta_v1', 'messages-v1')`,
         [
           versionId,
           testSetId,
@@ -1101,7 +1104,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
         planned.map((item) => ({
           id: item.revisionId,
           case_id: item.caseId,
-          input: item.record.chat ? storedChatInput(item.record.chat.input) : { question: item.record.question },
+          input: publishedQuestionInput(item.record),
           expected_output: { text: item.record.expectedOutput },
           metadata: item.record.chat?.metadata ?? { entries: item.record.metadata },
           ordinal: item.record.source?.ordinal ?? 0,

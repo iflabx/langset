@@ -1,4 +1,5 @@
-import { chatFormat } from "./chat-format.js";
+import { chatFormat, messagesVersionFormat } from "./chat-format.js";
+import { chatMappingVersion, evaluationMappingVersion, messagesMappingVersion } from "./snapshot-mapping.js";
 import type { Database } from "../db/pool.js";
 import { EvaluationProfileError } from "./profile-types.js";
 import type { EvaluationSourceRecord } from "./snapshot-mapping.js";
@@ -8,7 +9,7 @@ export type EvaluationVersion = {
   testSetId: string;
   versionId: string;
 };
-type Source = { name: string; label: string; count: number; evidence: string };
+type Source = { name: string; label: string; count: number; evidence: string; questionFormat: string | null };
 export const availableVersion = `
   ts.status='available' AND v.status='published'
   AND NOT EXISTS (
@@ -25,7 +26,7 @@ export async function evaluationVersionSource(
   lock = false,
 ): Promise<Source> {
   const result = await db.query<Source>(
-    "SELECT ts.name,v.version_label AS label,v.item_count::int AS count,v.evidence_hash AS evidence " +
+    'SELECT ts.name,v.version_label AS label,v.item_count::int AS count,v.evidence_hash AS evidence,v.question_format AS "questionFormat" ' +
       "FROM test_set ts JOIN test_set_version v ON v.test_set_id=ts.id " +
       `WHERE ts.project_id=$1 AND ts.id=$2 AND v.id=$3 AND ${availableVersion}` + (lock ? " FOR SHARE OF ts,v" : ""),
     [scope.projectId, scope.testSetId, scope.versionId],
@@ -35,16 +36,18 @@ export async function evaluationVersionSource(
   return result.rows[0];
 }
 
-export async function evaluationVersionHasChat(
+export async function versionMappingContract(
   db: Pick<Database, "query">,
   versionId: string,
-): Promise<boolean> {
+  source: Source,
+): Promise<string> {
+  if (source.questionFormat === messagesVersionFormat) return messagesMappingVersion;
   const { rows } = await db.query<{ found: boolean }>(
     `SELECT EXISTS(SELECT 1 FROM resolve_version_members($1) vm
        JOIN case_revision cr ON cr.id=vm.case_revision_id WHERE cr.input->>'format'=$2) AS found`,
     [versionId, chatFormat],
   );
-  return rows[0].found;
+  return rows[0].found ? chatMappingVersion : evaluationMappingVersion;
 }
 
 export async function evaluationVersionPage(

@@ -420,7 +420,7 @@ function fakeLangfuse() {
     if (path === "/api/public/dataset-items" && request.method === "POST") {
       const dataset = datasets.get(body.datasetName);
       if (!dataset || dataset.projectId !== scope) return send({}, 404);
-      const question = body.input?.question;
+      const question = body.input?.messages?.[0]?.content ?? body.input?.question;
       if (rejectedItemQuestion && question === rejectedItemQuestion) return send({}, 503);
       const ordinal = /^record (\d+)$/.exec(String(question))?.[1];
       if (ordinal === "44" && !rejectedWrite) {
@@ -742,7 +742,7 @@ it("uses exact published versions, stable IDs and paged reconciliation even when
     ordinal: 1,
     total: 600,
     label: "v1",
-    applicationInput: { question: "same text" },
+    applicationInput: { messages: [{ role: "user", content: "same text" }] },
     scoringOnly: { expectedOutput: { answer: "score-only-canary" } },
   });
   expect(JSON.stringify(example.applicationInput)).not.toContain(
@@ -757,7 +757,7 @@ it("uses exact published versions, stable IDs and paged reconciliation even when
     ),
   ).toMatchObject({
     label: "v2",
-    applicationInput: { question: "only in v2" },
+    applicationInput: { messages: [{ role: "user", content: "only in v2" }] },
   });
   await post(path, { mapping, confirmed: true }, viewer, 404);
   await post(path, { mapping }, headers, 422);
@@ -832,11 +832,24 @@ it("uses exact published versions, stable IDs and paged reconciliation even when
   expect(dataset.items.size).toBe(600);
 });
 
-it("validates mapping before remote writes and detects content, missing rows, identity and access drift", async () => {
+it("preserves historical question/history mappings and detects content, missing rows, identity and access drift", async () => {
   const version = await publish("映射与漂移", [
     record("small case"),
     record("another case", ""),
   ]);
+  // Recreate a version published before the messages contract, including its stored revisions.
+  const historicalId = version.split("/").at(-1)!;
+  await db.query("UPDATE test_set_version SET question_format=NULL WHERE id=$1", [historicalId]);
+  await db.query(`UPDATE case_revision SET input=input-'messages'
+    WHERE id IN (SELECT case_revision_id FROM resolve_version_members($1))`, [historicalId]);
+  const previousCsv = await app.inject({ url: version + "/data.csv", headers });
+  expect(previousCsv.body.split("\r\n")[0]).toBe("question,expected_output,metadata");
+  const child = await post(version + "/derived-versions", { operations: [] }, headers, 201);
+  const childPath = version.slice(0, version.lastIndexOf("/") + 1) + child.version.id;
+  const childCsv = await app.inject({ url: childPath + "/data.csv", headers });
+  expect(childCsv.body.split("\r\n")[0]).toBe("input,expected_output,metadata");
+  expect((await summary(childPath)).versionSummary.changes).toEqual({ modified: 0, added: 0, removed: 0 });
+  expect((await app.inject({ url: version + "/data.csv", headers })).body).toBe(previousCsv.body);
   const path = version + "/evaluation-sync";
   const beforeInvalid = requests;
   const invalid = { questionMode: "json-object" };
@@ -1913,7 +1926,7 @@ it("EVAL-06 reads late typed scores from a verified root, preserves duplicate id
   expect(first && second).toBeTruthy();
   const root = observations.get(String(first!.observationId))!.attributes;
   expect(JSON.parse(root["langfuse.observation.input"])).toEqual({
-    question: rawQuestion,
+    messages: [{ role: "user", content: rawQuestion }],
   });
   expect(JSON.parse(root["langfuse.observation.output"])).toEqual({
     answer: "合成答复 " + rawQuestion,
@@ -1922,10 +1935,8 @@ it("EVAL-06 reads late typed scores from a verified root, preserves duplicate id
     answer: "score-only-canary",
   });
   expect(JSON.parse(root["langfuse.experiment.item.metadata"])).toMatchObject({
-    entries: [
-      { key: "topic", value: "合成" },
-      { key: "context", value: '["earlier user question"]' },
-    ],
+    topic: "合成",
+    context: '["earlier user question"]',
   });
   expect(JSON.parse(root["langfuse.experiment.metadata"])).toMatchObject({
     langset_run_id: run.id,

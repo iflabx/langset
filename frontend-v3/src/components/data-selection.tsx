@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { ChatQuestions } from "@/components/chat-format";
+import { isSerializedChatInput } from "../../../src/evaluation/chat-format";
 import { SelectionHistory } from "@/components/selection-history";
 import { MetadataSummary } from "@/components/material-record-table";
 import { useQuery } from "@tanstack/react-query";
@@ -848,7 +850,18 @@ export function DataSelection({
                             }}
                           />
                         </td>
-                        <td className="truncate px-3 py-3">{record.question || "未填写"}</td>
+                        <td className="px-3 py-3">
+                          <p className="truncate">{record.question || "未填写"}</p>
+                          {record.chat && record.chat.input.messages.length > 1 && (
+                            <small className="block text-muted-foreground">{record.chat.input.messages.length} 轮提问</small>
+                          )}
+                          {record.chat?.metadata["execution_mode"] === "fixture_required" && (
+                            <small className="block text-muted-foreground">需要预设测试条件</small>
+                          )}
+                          {!record.chat && isSerializedChatInput(record.question) && (
+                            <small className="block text-muted-foreground">对话格式待核对</small>
+                          )}
+                        </td>
                         <td className="truncate px-3 py-3">{record.expectedOutput || "未填写"}</td>
                         <td className="px-3 py-3">
                           <p className="truncate">{record.fileName}</p>
@@ -929,9 +942,15 @@ export function DataSelection({
             <div className="grid gap-5 sm:grid-cols-2">
               <section>
                 <h3 className="mb-2 text-sm font-medium">问题</h3>
-                <p className="whitespace-pre-wrap break-words text-sm">
-                  {detail.question || "未填写"}
-                </p>
+                {detail.chat ? <ChatQuestions input={detail.chat.input} /> : (
+                  <p className="whitespace-pre-wrap break-words text-sm">{detail.question || "未填写"}</p>
+                )}
+                {detail.chat?.metadata["execution_mode"] === "fixture_required" && (
+                  <p className="mt-2 text-sm text-muted-foreground">来源要求预设测试条件。这道题可以加入草稿，当前应用评测会跳过它。</p>
+                )}
+                {!detail.chat && isSerializedChatInput(detail.question) && (
+                  <p className="mt-2 text-sm text-muted-foreground">这道题来自普通文本映射，内容含有 messages。请核对上方原文。如果需要逐轮评测，可按聊天测试集格式导入并核对提问顺序。</p>
+                )}
               </section>
               <section>
                 <h3 className="mb-2 text-sm font-medium">期望输出</h3>

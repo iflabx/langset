@@ -57,6 +57,7 @@ export type DraftSourceFile = {
   metadataKeys?: string[];
 };
 export type DraftSourceRecord = {
+  chat?: ChatCase;
   assetId: string;
   ordinal: number;
   question: string;

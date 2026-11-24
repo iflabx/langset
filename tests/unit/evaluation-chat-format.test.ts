@@ -1,12 +1,101 @@
 import { parse } from "csv-parse/sync";
 import { expect, it } from "vitest";
 import { readChatCsvRow } from "../../src/evaluation/chat-case.js";
-import { chatTemplate } from "../../src/evaluation/chat-format.js";
+import { chatCsv, chatTemplate, singleTurnInput } from "../../src/evaluation/chat-format.js";
+import { evaluationMapper, evaluationMappingVersion, messagesMappingVersion } from "../../src/evaluation/snapshot-mapping.js";
+import { evaluationScript } from "../../src/evaluation/run-script.js";
+import { publishedQuestionInput, storedRecord } from "../../src/version/snapshot-record.js";
+import { versionCsvCase } from "../../src/evaluation/standard-question.js";
+import { mapMaterialRecord } from "../../src/server/support.js";
+import { externalItem } from "../../src/evaluation/external-source.js";
+import { chatFormat } from "../../src/evaluation/chat-format.js";
 
 it("imports the download templates directly, including a UTF-8 BOM", () => {
   for (const multi of [false, true]) {
     const [row] = parse<Record<string, unknown>>("\uFEFF" + chatTemplate(multi), { bom: true, columns: true });
     expect(readChatCsvRow(row, 1).input.messages).toHaveLength(multi ? 2 : 1);
+  }
+});
+
+it("round-trips a mixed version without splitting literal questions or coercing metadata", () => {
+  const ordinary = {
+    question: '{"messages":[{"role":"user","content":"quoted sample?"}]}\nHow is it used?',
+    expectedOutput: 'First line, "quoted"\nSecond line',
+    metadata: [{ key: "code", value: "001" }, { key: "empty", value: "" }],
+  };
+  const chat = {
+    input: { messages: [{ role: "user" as const, content: "Opening hours?" }, { role: "user" as const, content: "And Saturday?" }] },
+    metadata: { enabled: false, rubric: { accepted: [1, 2] } },
+  };
+  const mixed = [ordinary, { ...ordinary, chat, metadata: [] }];
+  const exported = parse<Record<string, string>>(chatCsv(mixed.map(versionCsvCase)), { columns: true });
+  expect(Object.keys(exported[0])).toEqual(["input", "expected_output", "metadata"]);
+  expect(exported.map(readChatCsvRow)).toEqual([
+    { input: singleTurnInput(ordinary.question), metadata: { code: "001", empty: "" }, expectedOutput: ordinary.expectedOutput },
+    { ...chat, expectedOutput: ordinary.expectedOutput },
+  ]);
+  const storage = {
+    input: publishedQuestionInput(ordinary), metadata: { entries: ordinary.metadata },
+    expected_output: { text: ordinary.expectedOutput },
+  };
+  expect(storedRecord(storage)).toEqual(ordinary);
+  const inherited = { ...storage, ordinal: 1, case_id: "case", case_revision_id: "original", input: { question: ordinary.question } };
+  const mapping = { questionMode: "text" as const };
+  const standard = evaluationMapper(messagesMappingVersion)(inherited, mapping);
+  expect(standard.input).toEqual(singleTurnInput(ordinary.question));
+  expect(standard.metadata).toEqual({ code: "001", empty: "" });
+  expect(evaluationScript(standard, { protocol: "dify", multiTurn: false })).toEqual({ questions: [ordinary.question] });
+  expect(evaluationMapper(evaluationMappingVersion)(inherited, mapping).input).toEqual({ question: ordinary.question });
+});
+
+it("retains incomplete and large ordinary rows and keeps arbitrary control names inert", () => {
+  for (const question of ["", "测".repeat(100_000), '{"messages":[{"role":"assistant","content":"fixture"}]}', "hello"]) {
+    const metadata = [{key:"execution_mode",value:"fixture_required"}, {key:"turn_checks",value:"001"}];
+    const expectedOutput = "答".repeat(100_000);
+    const [cells] = parse<Record<string,string>>(chatCsv([versionCsvCase({question,expectedOutput,metadata})]), {columns: true});
+    const decoded = readChatCsvRow(cells, 1);
+    expect("plain" in decoded && decoded.plain).toBe(true);
+    expect(mapMaterialRecord({ input: decoded.input, expected_output: decoded.expectedOutput, metadata: decoded.metadata,
+      plainQuestion: true }, {chatFormat, metadata:[]})).toEqual({question, expectedOutput, metadata});
+    const project = () => evaluationMapper(messagesMappingVersion)({
+      ordinal: 7, case_id:"a", case_revision_id:"b", input: publishedQuestionInput({question}),
+      expected_output:{text:expectedOutput}, metadata:{entries:metadata}
+    }, {questionMode:"text"});
+    if (!question || question.startsWith("{")) expect(project).toThrow();
+    else {
+      const item = project();
+      expect(evaluationScript(item, {protocol:"dify",multiTurn:false})).toEqual({questions:[question]});
+      expect(item.metadata).toEqual({entries:metadata});
+      expect(externalItem({input: decoded.input, expectedOutput, metadata: JSON.parse(cells.metadata)}, "auto-v1").reference).toBe(expectedOutput);
+    }
+  }
+});
+
+it("protects spreadsheet formula references in standard exports and restores exact text only on marked rows", () => {
+  const question = "literal reference";
+  for (const expectedOutput of ["=SUM(1,2)", '"=SUM(1,2)"', "-1", "@test", " normal", "  +formula", "'=SUM(1,2)"]) {
+    const row = versionCsvCase({question,expectedOutput,metadata:[]});
+    const [cells] = parse<Record<string,string>>(chatCsv([row]), {columns:true});
+    expect(readChatCsvRow(cells, 0).expectedOutput).toBe(expectedOutput);
+    if (expectedOutput === "-1" || expectedOutput.startsWith('"')) expect(cells.expected_output).toBe(expectedOutput);
+    if (expectedOutput.startsWith("=")) expect(cells.expected_output.startsWith("=")).toBe(false);
+  }
+});
+
+it("preserves controls allowed in a published record while reporting the field Langfuse would change", () => {
+  for (const field of ["question", "expectedOutput", "metadata"] as const) {
+    const control = "A\u000BB";
+    const question = field === "question" ? control : "Question";
+    const expectedOutput = field === "expectedOutput" ? control : "Answer";
+    const metadata = field === "metadata" ? [{key: "note", value: control}] : [];
+    const [cells] = parse<Record<string, string>>(chatCsv([versionCsvCase({question, expectedOutput, metadata})]), {columns:true});
+    const decoded = readChatCsvRow(cells, 1);
+    expect(decoded.input).toEqual(singleTurnInput(question));
+    expect(decoded.expectedOutput).toBe(expectedOutput);
+    expect(decoded.metadata).toEqual(Object.fromEntries(metadata.map(({key,value}) => [key,value])));
+    expect(() => evaluationMapper(messagesMappingVersion)({ordinal:2, case_id:"a", case_revision_id:"b",
+      input: publishedQuestionInput({question}), expected_output:{text:expectedOutput}, metadata:{entries:metadata}
+    }, {questionMode:"text"})).toThrow(expect.objectContaining({field,ordinal:2}));
   }
 });
 

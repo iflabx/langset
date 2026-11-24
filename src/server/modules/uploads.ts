@@ -358,13 +358,17 @@ export function registerUploads(
         }
         response = pendingResponse(row, parsed);
         if (chat) {
-          const turns = parsed.records.map((record) => mapMaterialRecord(record.fields, mapping).chat!);
-          const runnable = turns.filter((record) => record.metadata.execution_mode !== "fixture_required");
+          const turns = parsed.records.map((record) => {
+            const mapped = mapMaterialRecord(record.fields, mapping);
+            return { count: mapped.chat?.input.messages.length ?? 1,
+              runnable: !!mapped.question.trim() && mapped.chat?.metadata.execution_mode !== "fixture_required" };
+          });
+          const runnable = turns.filter((record) => record.runnable);
           response.chatSummary = {
-            single: turns.filter((record) => record.input.messages.length === 1).length,
-            multi: turns.filter((record) => record.input.messages.length > 1).length,
+            single: turns.filter((record) => record.count === 1).length,
+            multi: turns.filter((record) => record.count > 1).length,
             skipped: turns.length - runnable.length,
-            requests: runnable.reduce((total, record) => total + record.input.messages.length, 0),
+            requests: runnable.reduce((total, record) => total + record.count, 0),
           };
         }
         fields = pendingPreviewCache(parsed).previewRecords;

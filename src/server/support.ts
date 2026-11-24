@@ -9,6 +9,7 @@ import { CAPACITY_LIMITS } from "../capacity.js";
 import { type Config } from "../config.js";
 import { type Database } from "../db/pool.js";
 import { chatFormat } from "../evaluation/chat-format.js";
+import { validPlainInput } from "../evaluation/standard-question.js";
 import { chatMetadataEntries, readChatCase } from "../evaluation/chat-case.js";
 import { canonicalSourcePath, sourceValueAt } from "../mapping/index.js";
 import { evaluateRecipe, recipeSteps } from "../recipe/index.js";
@@ -638,6 +639,10 @@ export function mapMaterialRecord(fields: unknown, mapping: DisplayMapping) {
     };
   }
   if (mapping.chatFormat === chatFormat && isPlainObject(fields)) {
+    if (fields.plainQuestion === true && validPlainInput(fields.input) && isPlainObject(fields.metadata)) {
+      return { question: fields.input.messages[0].content, expectedOutput: String(fields.expected_output),
+        metadata: chatMetadataEntries(fields.metadata) };
+    }
     const chat = readChatCase(fields.input, fields.metadata);
     return {
       chat, question: chat.input.messages[0].content,

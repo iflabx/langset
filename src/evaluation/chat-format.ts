@@ -11,6 +11,12 @@ export type ChatCase = {
   metadata: Record<string, unknown>;
 };
 
+export const messagesVersionFormat = "messages-v1";
+
+export function singleTurnInput(question: string): ChatInput {
+  return { messages: [{ role: "user", content: question }] };
+}
+
 export function chatCsv(records: (ChatCase & { expectedOutput: string })[]) {
   const row = (values: string[]) =>
     values.map((value) => '"' + value.replaceAll('"', '""') + '"').join(",");
