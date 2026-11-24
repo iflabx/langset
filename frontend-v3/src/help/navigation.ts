@@ -29,7 +29,7 @@ export const guideGroups = [
       },
       {
         slug: "draft-selection",
-        subtitle: "预览选中的题，核对实际加入的数量",
+        subtitle: "从资料选题、添加追问、填写 Metadata",
         aliases: [
           "预览选题，核对实际加入的题数",
           "选题与工作草稿",
@@ -154,5 +154,23 @@ export const commonQuestions: {
     slug: "processing",
     section: "pr-recover",
     keywords: ["部分完成", "继续处理", "任务中断"],
+  },
+  {
+    label: "有多个供应商或多把 Key，怎么设置？",
+    slug: "connections",
+    section: "model-service",
+    keywords: ["多供应商", "多个供应商", "多个key", "多个 key", "多把密钥", "多模型", "默认模型"],
+  },
+  {
+    label: "怎么让助手聊天和改写题目用不同的模型？",
+    slug: "assistant-trial",
+    section: "ast-model",
+    keywords: ["切换模型", "换模型", "助手模型", "处理模型"],
+  },
+  {
+    label: "怎样填写或粘贴嵌套的 Metadata？",
+    slug: "draft-selection",
+    section: "draft-metadata",
+    keywords: ["嵌套字段", "元数据", "粘贴json", "粘贴 json", "粘贴列表", "粘贴对象"],
   },
 ];
