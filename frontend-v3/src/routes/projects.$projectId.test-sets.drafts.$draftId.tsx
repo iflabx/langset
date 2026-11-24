@@ -530,7 +530,7 @@ function DraftWorkspace() {
       )
         return false;
       if (field === "metadata") {
-        const problem = metadataProblem(value as MetadataEntry[]);
+        const problem = metadataProblem(value as MetadataEntry[], edit ? readQuestions(edit.question).messages.length : undefined, selectedSnapshot?.literalMetadata);
         if (problem) {
           failedSaves.current.add(field);
           setError(problem);
@@ -843,7 +843,7 @@ function DraftWorkspace() {
       setSaveState("failed");
       return Promise.resolve(false);
     }
-    const problem = metadataProblem(newChat.metadata);
+    const problem = metadataProblem(newChat.metadata, newChat.questions.messages.length);
     if (problem) { setError(problem); setSaveState("failed"); return Promise.resolve(false); }
     setCreatingChat(true);
     setSaveState("saving");
@@ -880,7 +880,7 @@ function DraftWorkspace() {
   async function recoverRemovedAsNew() {
     if (!edit || busy) return;
     const metadata = edit.metadata.filter((entry) => entry.key.trim() || entry.value);
-    const problem = metadataProblem(metadata);
+    const problem = metadataProblem(metadata, readQuestions(edit.question).messages.length, selectedSnapshot?.literalMetadata);
     if (problem) {
       setError(problem);
       return;
@@ -1577,7 +1577,7 @@ function DraftWorkspace() {
                           onChange={(event) => setNewChat({ ...newChat, expectedOutput: event.target.value })}
                         />
                       </div>
-                      <DraftMetadataEditor entries={newChat.metadata} disabled={!canEdit || busy || creatingChat || creationUnconfirmed}
+                      <DraftMetadataEditor turnCount={newChat.questions.messages.length} entries={newChat.metadata} disabled={!canEdit || busy || creatingChat || creationUnconfirmed}
                         onChange={(metadata) => setNewChat({ ...newChat, metadata })} />
                       {creationUnconfirmed ? (
                         <div className="space-y-2 border-t pt-4 text-sm">
@@ -1656,7 +1656,7 @@ function DraftWorkspace() {
                           }
                         }}>
                         <OnlineAvatars users={editingUsers(selected.id, "metadata")} small editingField="Metadata" />
-                        <DraftMetadataEditor key={selected.id} recordId={selected.id} entries={edit.metadata}
+                        <DraftMetadataEditor turnCount={readQuestions(edit.question).messages.length} literal={!!selected.literalMetadata} key={selected.id} recordId={selected.id} entries={edit.metadata}
                           disabled={!canEdit || busy || savingFields.has("metadata")}
                           onChange={(metadata, commit) => {
                             if (savingPromises.current.has("metadata")) return;

@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { metadataProblem, type DraftMetadataEntry, type DraftQuestions } from "@/services/draft-editor";
+export { DraftMetadataEditor } from "./metadata-form-editor";
+import { type DraftQuestions } from "@/services/draft-editor";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { chatTemplate, chatTurnLimit, type ChatInput } from "../../../src/evaluation/chat-format";
@@ -119,53 +119,6 @@ export function DraftQuestionsEditor({ questions, disabled, onChange, recordId, 
       </Button>
       {messages.length === chatTurnLimit && <small className="ml-2 text-muted-foreground">每道题最多 {chatTurnLimit} 轮</small>}
     </div>
-  );
-}
-
-export function DraftMetadataEditor({ entries, disabled, onChange, recordId }: {
-  entries: DraftMetadataEntry[]; disabled: boolean; onChange: (entries: DraftMetadataEntry[], commit?: boolean) => void; recordId?: string;
-}) {
-  const [expanded, setExpanded] = useState(() => entries.length <= 4);
-  const count = entries.filter((entry) => entry.key || entry.value).length;
-  const update = (index: number, entry: DraftMetadataEntry) =>
-    onChange(entries.map((current, i) => i === index ? entry : current));
-  const problem = metadataProblem(entries);
-  return (
-    <details className="draft-metadata min-w-0 space-y-3" open={expanded}
-      onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary className="w-fit cursor-pointer text-sm font-medium">补充信息（Metadata）
-        {count > 0 && <span className="ml-2 font-normal text-muted-foreground">{count} 项</span>}
-      </summary>
-      {entries.map((entry, index) => {
-        const label = `第 ${index + 1} 项 Metadata`;
-        const presence = { "data-presence-field": "metadata", "data-presence-record-id": recordId };
-        return <div key={index} className={"draft-metadata-row items-end gap-2 border-t pt-3" + (entry.format === "json" ? " json-value" : "")}>
-          <label className="metadata-key grid min-w-0 gap-1 text-xs text-muted-foreground">字段名
-            <Input {...presence} aria-label={label + " 字段名"} placeholder="例如：渠道" disabled={disabled}
-              value={entry.key} onChange={(event) => update(index, { ...entry, key: event.target.value })} />
-          </label>
-          <label className="metadata-format grid gap-1 text-xs text-muted-foreground">值类型
-            <select {...presence} aria-label={label + " 类型"} className="h-9 rounded-md border bg-background px-2 text-sm text-foreground" disabled={disabled}
-              value={entry.format ?? "text"} onChange={(event) => update(index, event.target.value === "json"
-                ? { ...entry, format: "json" } : { key: entry.key, value: entry.value })}>
-              <option value="text">文本</option><option value="json">JSON</option>
-            </select>
-          </label>
-          <label className="metadata-value grid min-w-0 gap-1 text-xs text-muted-foreground">值
-            {entry.format === "json"
-              ? <Textarea {...presence} aria-label={label + " 值"} rows={3} className="font-mono" disabled={disabled}
-                  value={entry.value} onChange={(event) => update(index, { ...entry, value: event.target.value })} />
-              : <Input {...presence} aria-label={label + " 值"} disabled={disabled}
-                  value={entry.value} onChange={(event) => update(index, { ...entry, value: event.target.value })} />}
-          </label>
-          <Button className="metadata-remove" type="button" variant="ghost" size="sm" aria-label={`删除第 ${index + 1} 项 Metadata`}
-            disabled={disabled} onClick={() => onChange(entries.filter((_, i) => i !== index), true)}>删除</Button>
-        </div>;
-      })}
-      {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
-      <Button type="button" variant="outline" size="sm" disabled={disabled}
-        onClick={() => onChange([...entries, { key: "", value: "" }])}>添加 Metadata 字段</Button>
-    </details>
   );
 }
 

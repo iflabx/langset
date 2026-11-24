@@ -214,14 +214,32 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
   await expect(newChat.getByLabel("第 1 项 Metadata 类型")).toHaveValue("text");
   await newChat.getByRole("button", { name: "添加 Metadata 字段" }).click();
   await newChat.getByLabel("第 2 项 Metadata 字段名").fill("规则");
-  await newChat.getByLabel("第 2 项 Metadata 类型").selectOption("json");
-  await newChat.getByLabel("第 2 项 Metadata 值").fill("{");
-  await expect(newChat.getByRole("alert")).toContainText("有效 JSON");
-  await newChat.getByLabel("第 2 项 Metadata 值").fill('{"confidence":1e400}');
-  await expect(newChat.getByRole("alert")).toContainText("超出可保存范围");
-  await newChat.getByLabel("第 2 项 Metadata 值").fill('{"x":1,"x":2}');
-  await expect(newChat.getByRole("alert")).toContainText("重复的字段名");
-  await newChat.getByLabel("第 2 项 Metadata 值").fill('{"标签":[false,null]}');
+  await newChat.getByLabel("第 2 项 Metadata 类型").selectOption("object");
+  await newChat.getByRole("button", { name: "规则 粘贴 JSON" }).click();
+  const fieldPaste = newChat.getByRole("dialog");
+  const raw = fieldPaste.getByRole("textbox", { name: "JSON 原文" });
+  for (const source of ["{", '{"confidence":1e400}', '{"x":1,"x":2}', '[]']) {
+    await raw.fill(source);
+    await fieldPaste.getByRole("button", { name: "预览", exact: true }).click();
+    await expect(fieldPaste.getByRole("alert")).toBeVisible();
+    await expect(fieldPaste.getByRole("button", { name: "应用", exact: true })).toBeDisabled();
+    await expect(raw).toHaveValue(source);
+  }
+  await raw.fill('{"标签":[false,null]}');
+  await fieldPaste.getByRole("button", { name: "预览", exact: true }).click();
+  await expect(fieldPaste.getByText(/将替换.*规则/)).toBeVisible();
+  await fieldPaste.getByRole("button", { name: "应用", exact: true }).click();
+  await expect(fieldPaste).toHaveCount(0);
+  await expect(newChat.getByLabel("第 1 项 Metadata 值")).toHaveValue("001");
+
+  await newChat.getByRole("button", { name: "粘贴整段 JSON" }).click();
+  const allPaste = newChat.getByRole("dialog");
+  await allPaste.getByLabel("JSON 原文").fill('{"规则":{"标签":[true,null]},"层级":2}');
+  await allPaste.getByRole("button", { name: "预览", exact: true }).click();
+  await expect(allPaste.getByText(/新增字段.*层级/)).toBeVisible();
+  await expect(allPaste.getByText(/更新同名字段.*规则/)).toBeVisible();
+  await allPaste.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(newChat.getByLabel("第 3 项 Metadata 字段名")).toHaveCount(0);
   await expect(newChat.getByRole("alert")).toHaveCount(0);
   await newChat.getByRole("button", { name: "取消", exact: true }).click();
   await expect(newChat).toHaveCount(0);

@@ -347,4 +347,31 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
   await page.getByRole("row", { name: /资料追问/ }).click();
   await expect(panel.getByLabel("第 1 项 Metadata 字段名")).toHaveValue("");
   await expect(panel.getByLabel("期望输出", { exact: true })).toHaveValue("移除字段后的答案");
+  // A preview is local. Applying it saves the merged object, then nested edits use the same field revision.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await panel.getByRole("button", { name: "粘贴整段 JSON", exact: true }).click();
+  const paste = panel.getByRole("dialog");
+  await paste.getByLabel("JSON 原文").fill('{"编号":"001","规则":[{"数量":2,"标准":["甲","乙"]}]}');
+  await paste.getByRole("button", { name: "预览", exact: true }).click();
+  expect(record.chat?.metadata).toEqual({});
+  await paste.getByRole("button", { name: "应用", exact: true }).click();
+  await expect.poll(() => record.chat?.metadata).toEqual({ 编号:"001", 规则:[{ 数量:2, 标准:["甲","乙"] }] });
+
+  await panel.getByRole("button", { name: "编辑内容", exact: true }).click();
+  await panel.getByRole("button", { name: "编辑内容", exact: true }).click();
+  const amount = panel.getByLabel("规则 › 第 1 项 › 数量 值", { exact: true });
+  await amount.fill("1e");
+  await panel.getByLabel("期望输出", { exact: true }).focus();
+  await expect(panel.getByRole("alert")).toContainText("数字");
+  await expect(amount).toHaveValue("1e");
+  expect(record.chat?.metadata).toEqual({ 编号:"001", 规则:[{ 数量:2, 标准:["甲","乙"] }] });
+  await amount.fill("3");
+  await panel.getByLabel("期望输出", { exact: true }).focus();
+  await expect.poll(() => record.chat?.metadata).toEqual({ 编号:"001", 规则:[{ 数量:3, 标准:["甲","乙"] }] });
+
+  await panel.getByRole("button", { name: "编辑内容", exact: true }).click();
+  await expect(panel.getByRole("navigation", { name: "字段路径" })).toContainText("标准");
+  await panel.getByRole("button", { name: "规则 › 第 1 项 › 标准 › 第 2 项 上移", exact: true }).click();
+  await expect.poll(() => record.chat?.metadata).toEqual({ 编号:"001", 规则:[{ 数量:3, 标准:["乙","甲"] }] });
+
 });
