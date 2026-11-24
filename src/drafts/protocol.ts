@@ -11,7 +11,15 @@ export const pageSchema = z
 const metadata = z.array(
   z.object({ key: z.string(), value: z.string() }).strict(),
 );
-const chat = z.strictObject({ input: z.unknown(), metadata: z.unknown() });
+const chat = z.strictObject({ input: z.unknown(), metadata: z.unknown(), metadataMode: z.literal("literal").optional() });
+const messageEdit = z.strictObject({
+  messages: z.array(z.strictObject({ role: z.literal("user"), content: z.string().max(100_000) })).min(1).max(10),
+  turnOrder: z.array(z.number().int().min(1).max(10).nullable()).min(1).max(10),
+});
+// Keep every own JSON key. z.record reconstructs objects and drops a literal "__proto__" field.
+const metadataEdit = z.strictObject({fields: z.custom<Record<string, unknown>>(
+  value => value !== null && typeof value === "object" && !Array.isArray(value),
+)});
 const source = z
   .object({ assetId: identity, ordinal: z.number().int().min(0) })
   .strict();
@@ -39,8 +47,11 @@ export const recordPatchSchema = z
   .strict();
 export const chatDraftRecordSchema = draftRecordSchema.extend({ chat: chat.optional() });
 export const chatRecordPatchSchema = recordPatchSchema.extend({
-  value: z.union([recordPatchSchema.shape.value, chat]),
+  value: z.union([recordPatchSchema.shape.value, chat, messageEdit, metadataEdit]),
+  expectedQuestionRevision: z.number().int().min(0).optional(),
+  expectedMetadataRevision: z.number().int().min(0).optional(),
 });
+export type RecordPatch = z.infer<typeof chatRecordPatchSchema>;
 export const selectionSchema = z
   .object({
     assetIds: z.array(identity).min(1).max(5),

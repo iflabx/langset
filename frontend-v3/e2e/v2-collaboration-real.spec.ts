@@ -33,7 +33,7 @@ test("empty Metadata accepts peer updates but genuine empty-value edits still co
     const editor = await editorContext.newPage();
     const path = `/projects/${projectId}/test-sets/drafts/${draftId}`;
     await Promise.all([admin.goto(path), editor.goto(path)]);
-    await admin.getByRole("button", { name: "单轮问答", exact: true }).click();
+    await admin.getByRole("button", { name: "手动添加题目", exact: true }).click();
     const adminPanel = admin.getByLabel("记录编辑区");
     const question = `Metadata 协作回归 ${Date.now()}`;
     await adminPanel.getByRole("textbox", { name: "问题" }).fill(question);
@@ -349,7 +349,7 @@ test("a newly added visible record keeps synchronizing later edits", async ({ br
     const path = `/projects/${projectId}/test-sets/drafts/${draftId}`;
     await Promise.all([admin.goto(path), editor.goto(path)]);
     await expect(editor.getByRole("heading", { name: /继续创建新版本/ })).toBeVisible();
-    await admin.getByRole("button", { name: "单轮问答", exact: true }).click();
+    await admin.getByRole("button", { name: "手动添加题目", exact: true }).click();
     const question = admin.getByLabel("记录编辑区").getByRole("textbox", { name: "问题" });
     const initial = `新增初值${Date.now().toString().slice(-5)}`;
     const changed = `新增改值${Date.now().toString().slice(-5)}`;

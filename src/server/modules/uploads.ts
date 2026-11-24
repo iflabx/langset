@@ -361,7 +361,7 @@ export function registerUploads(
           const turns = parsed.records.map((record) => {
             const mapped = mapMaterialRecord(record.fields, mapping);
             return { count: mapped.chat?.input.messages.length ?? 1,
-              runnable: !!mapped.question.trim() && mapped.chat?.metadata.execution_mode !== "fixture_required" };
+              runnable: !!mapped.question.trim() && (mapped.chat?.metadataMode === "literal" || mapped.chat?.metadata.execution_mode !== "fixture_required") };
           });
           const runnable = turns.filter((record) => record.runnable);
           response.chatSummary = {

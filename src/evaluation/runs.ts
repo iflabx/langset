@@ -335,7 +335,8 @@ export async function evaluationRunOptions(
        SELECT vm.ordinal, ($5 OR coalesce(cr.input->>'format'=$2,false)) AS chat,
          CASE WHEN cr.input->>'format'=$2 AND jsonb_typeof(cr.input->'messages')='array'
            THEN jsonb_array_length(cr.input->'messages') ELSE 1 END AS turns,
-         coalesce(cr.input->>'format'=$2 AND cr.metadata->>'execution_mode'='fixture_required',false) AS fixture,
+         coalesce(cr.input->>'format'=$2 AND cr.input->>'metadataMode' IS DISTINCT FROM 'literal'
+           AND cr.metadata->>'execution_mode'='fixture_required',false) AS fixture,
          CASE WHEN cr.input->>'format'=$2 AND jsonb_typeof(cr.input->'messages')='array'
            THEN EXISTS(SELECT 1 FROM jsonb_array_elements(cr.input->'messages') m WHERE length(m->>'content')>$4)
            ELSE coalesce(length(cr.input->>'question')>$4,false) END AS too_long

@@ -855,7 +855,7 @@ export function DataSelection({
                           {record.chat && record.chat.input.messages.length > 1 && (
                             <small className="block text-muted-foreground">{record.chat.input.messages.length} 轮提问</small>
                           )}
-                          {record.chat?.metadata["execution_mode"] === "fixture_required" && (
+                          {record.chat?.metadataMode !== "literal" && record.chat?.metadata["execution_mode"] === "fixture_required" && (
                             <small className="block text-muted-foreground">需要预设测试条件</small>
                           )}
                           {!record.chat && isSerializedChatInput(record.question) && (
@@ -945,7 +945,7 @@ export function DataSelection({
                 {detail.chat ? <ChatQuestions input={detail.chat.input} /> : (
                   <p className="whitespace-pre-wrap break-words text-sm">{detail.question || "未填写"}</p>
                 )}
-                {detail.chat?.metadata["execution_mode"] === "fixture_required" && (
+                {detail.chat?.metadataMode !== "literal" && detail.chat?.metadata["execution_mode"] === "fixture_required" && (
                   <p className="mt-2 text-sm text-muted-foreground">来源要求预设测试条件。这道题可以加入草稿，当前应用评测会跳过它。</p>
                 )}
                 {!detail.chat && isSerializedChatInput(detail.question) && (

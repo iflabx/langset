@@ -19,9 +19,23 @@
 .draft-editor-panel {
   scroll-margin-top: 4.5rem;
 }
+.draft-metadata {
+  container: metadata / inline-size;
+}
 .draft-metadata-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2rem;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "key format remove" "value value value";
+}
+.metadata-key { grid-area: key; }
+.metadata-format { grid-area: format; }
+.metadata-value { grid-area: value; }
+.metadata-remove { grid-area: remove; }
+@container metadata (min-width: 24rem) {
+  .draft-metadata-row:not(.json-value) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr) auto;
+    grid-template-areas: "key format value remove";
+  }
 }
 @container (min-width: 1081px) {
   .draft-record-layout.with-editor {

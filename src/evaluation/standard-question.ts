@@ -11,6 +11,7 @@ type Transport = {
   version: 1;
   editor: "plain" | "chat";
   fields: Record<string, unknown>;
+  metadataMode?: "literal";
   referenceEncoding?: "json-string";
 };
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -21,7 +22,8 @@ export function csvTransport(metadata: unknown): Transport | undefined {
   const marker = metadata[transportKey];
   if (!object(marker) || marker.version !== 1 || (marker.editor !== "plain" && marker.editor !== "chat") ||
       !object(marker.fields) || (marker.referenceEncoding !== undefined && marker.referenceEncoding !== "json-string") ||
-      Object.keys(marker).some(k => !["version","editor","fields","referenceEncoding"].includes(k))) return;
+      (marker.metadataMode !== undefined && (marker.editor !== "chat" || marker.metadataMode !== "literal")) ||
+      Object.keys(marker).some(k => !["version","editor","fields","referenceEncoding","metadataMode"].includes(k))) return;
   return marker as Transport;
 }
 
@@ -47,8 +49,9 @@ export function versionCsvCase(record: CsvRecord) {
       .some(text => unsupportedEvaluationText.test(text)) ||
     Buffer.byteLength(JSON.stringify(input)) > 100_000 || Buffer.byteLength(reference) > 100_000
   );
-  const metadata = exceptionalPlain || protect || Object.hasOwn(fields, transportKey)
+  const metadata = exceptionalPlain || protect || record.chat?.metadataMode || Object.hasOwn(fields, transportKey)
     ? { [transportKey]: { version: 1, editor: record.chat ? "chat" : "plain", fields,
+      ...(record.chat?.metadataMode && { metadataMode: record.chat.metadataMode }),
       ...(protect ? { referenceEncoding: "json-string" } : {}) } } : fields;
   return { input, metadata, expectedOutput: protect ? JSON.stringify(reference) : reference };
 }

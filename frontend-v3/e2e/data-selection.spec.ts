@@ -140,7 +140,7 @@ test("selecting files only scopes the preview; stale configuration cannot be app
   await expect(page.getByRole("textbox", { name: "搜索草稿记录" })).toHaveCount(0);
   await expect(page.getByLabel("记录编辑区")).toHaveCount(0);
   const addActions = page.getByRole("group", { name: "添加题目" });
-  await expect(addActions.getByRole("button")).toHaveText(["从已有资料选题", "单轮问答", "多轮对话"]);
+  await expect(addActions.getByRole("button")).toHaveText(["从已有资料选题", "手动添加题目"]);
   await addActions.getByRole("button", { name: "从已有资料选题", exact: true }).click();
   await expect(page.getByRole("radio", { name: "全部题目" })).toBeChecked();
   await page.getByRole("checkbox", { name: "选择 资料.csv" }).click();
@@ -181,7 +181,7 @@ test("selecting files only scopes the preview; stale configuration cannot be app
   await page.screenshot({ path: test.info().outputPath("selection-desktop.png"), fullPage: true });
   await apply.click();
   await expect(page.getByText(/已加入 1 道题/)).toBeVisible();
-  await expect(addActions.getByRole("button", { name: "单轮问答" })).toBeVisible();
+  await expect(addActions.getByRole("button", { name: "手动添加题目" })).toBeVisible();
   expect(applications).toBe(1);
   await page.setViewportSize({ width: 800, height: 900 });
   expect(

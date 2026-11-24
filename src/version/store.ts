@@ -1,5 +1,5 @@
 import { chatMetadataEntries, chatReference, readChatCase } from "../evaluation/chat-case.js";
-import type { ChatCase } from "../evaluation/chat-format.js";
+import { chatFormat, type ChatCase } from "../evaluation/chat-format.js";
 import { DraftOperationError, type DraftScope } from "../drafts/errors.js";
 import type { Database } from "../db/pool.js";
 import type { ArtifactRepository } from "../storage/artifacts.js";
@@ -19,6 +19,7 @@ import { encodeDeltaManifest } from "../version/publish-sparse.js";
 import {
   draftSnapshotRecord,
   publishedQuestionInput,
+  sameDraftField,
   snapshotPayloadHash,
   storedRecord,
 } from "../version/snapshot-record.js";
@@ -263,14 +264,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       const changedFields: string[] =
         currentRecord && previousRecord
           ? (["question", "expectedOutput", "metadata"] as const).filter(
-              (field) =>
-                field === "question"
-                  ? canonicalJson(currentRecord.chat?.input ?? currentRecord.question) !==
-                    canonicalJson(previousRecord.chat?.input ?? previousRecord.question)
-                  : field === "metadata"
-                    ? canonicalJson(currentRecord.chat?.metadata ?? currentRecord.metadata) !==
-                      canonicalJson(previousRecord.chat?.metadata ?? previousRecord.metadata)
-                    : currentRecord[field] !== previousRecord[field],
+              (field) => !sameDraftField(currentRecord, previousRecord, field),
             )
           : [];
       if (
@@ -672,7 +666,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       if (record.chat !== undefined) {
         if (!isPlainObject(record.chat) || typeof input.collaborativeDraftId !== "string") return undefined;
         try {
-          chat = readChatCase(record.chat.input, record.chat.metadata);
+          chat = readChatCase(record.chat.input, record.chat.metadata, record.chat.metadataMode);
           chatReference(record.expectedOutput);
           if (record.question !== chat.input.messages[0].content || metadata.length) return undefined;
         } catch {
@@ -1361,12 +1355,28 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       values.push(value);
       return `$${values.length}`;
     };
+    const format = add(chatFormat);
+    const isChat = `cr.input->>'format' IS NOT DISTINCT FROM ${format}::text`;
+    const questionText = `COALESCE(cr.input->>'question', cr.input #>> '{messages,0,content}', '')`;
+    // The version filter and its list of field names must read the same metadata contract.
+    const metadataRows = `(
+      SELECT key, value FROM jsonb_each_text(CASE WHEN ${isChat} THEN cr.metadata ELSE '{}'::jsonb END)
+      UNION ALL
+      SELECT entry->>'key',entry->>'value' FROM jsonb_array_elements(CASE
+        WHEN ${isChat} THEN '[]'::jsonb
+        WHEN jsonb_typeof(cr.metadata->'entries')='array' THEN cr.metadata->'entries'
+        WHEN jsonb_typeof(cr.metadata)='array' THEN cr.metadata
+        ELSE jsonb_build_array(jsonb_build_object('key','Metadata','value',
+          coalesce(cr.metadata->>'text',cr.metadata #>> '{}'))) END) entry
+    ) fields`;
     const search = query.search?.trim();
     if (search) {
       const parameter = add(search);
       conditions.push(
-        `LOWER(CONCAT_WS(' ', cr.input ->> 'question', cr.expected_output ->> 'text',
-             da.file_name, cr.metadata::text)) LIKE '%' || LOWER(${parameter}) || '%'`,
+        `(LOWER(CONCAT_WS(' ', ${questionText}, cr.expected_output ->> 'text',
+             da.file_name, cr.metadata::text)) LIKE '%' || LOWER(${parameter}) || '%'
+          OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN ${isChat} THEN cr.input->'messages' ELSE '[]'::jsonb END) turn
+            WHERE LOWER(turn->>'content') LIKE '%' || LOWER(${parameter}) || '%'))`,
       );
     }
     if (sourceAssetIds.length)
@@ -1374,9 +1384,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
         `(cr.origin_ref ->> 'assetId') = ANY(${add(sourceAssetIds)}::text[])`,
       );
     if (question === "present")
-      conditions.push("COALESCE(cr.input ->> 'question', '') <> ''");
+      conditions.push(`${questionText} <> ''`);
     if (question === "missing")
-      conditions.push("COALESCE(cr.input ->> 'question', '') = ''");
+      conditions.push(`${questionText} = ''`);
     if (origin === "source")
       conditions.push("cr.origin_kind = 'source_record'");
     if (origin === "manual")
@@ -1386,20 +1396,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
     if (metadata) {
       const fieldParameter = add(metadataField || null);
       const valueParameter = add(metadata);
-      conditions.push(`(
-          (jsonb_typeof(cr.metadata -> 'entries') = 'array' AND EXISTS (
-            SELECT 1 FROM jsonb_array_elements(cr.metadata -> 'entries') AS entry
-             WHERE (${fieldParameter}::text IS NULL OR LOWER(entry ->> 'key') = LOWER(${fieldParameter}))
-               AND LOWER(entry ->> 'value') LIKE '%' || LOWER(${valueParameter}) || '%'
-          ))
-          OR
-          (jsonb_typeof(cr.metadata -> 'entries') IS DISTINCT FROM 'array'
-            AND (${fieldParameter}::text IS NULL OR LOWER(${fieldParameter}) = 'metadata')
-            AND LOWER(COALESCE(
-              cr.metadata ->> 'text',
-              CASE WHEN jsonb_typeof(cr.metadata) = 'string' THEN cr.metadata #>> '{}' ELSE '' END
-            )) LIKE '%' || LOWER(${valueParameter}) || '%')
-        )`);
+      conditions.push(`EXISTS (SELECT 1 FROM ${metadataRows}
+        WHERE (${fieldParameter}::text IS NULL OR LOWER(fields.key) = LOWER(${fieldParameter}))
+          AND LOWER(fields.value) LIKE '%' || LOWER(${valueParameter}) || '%')`);
     }
     const where = conditions.slice(5).join(" AND ") || "true";
     const pageLimit = add(limit),
@@ -1430,10 +1429,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
              JOIN data_asset da ON da.id=cr.origin_ref->>'assetId' AND da.project_id=$1
              WHERE cr.origin_kind='source_record' AND da.file_name IS NOT NULL) f),'[]'::jsonb) AS source_files,
           coalesce((SELECT jsonb_agg(key ORDER BY key) FROM (
-            SELECT DISTINCT entry->>'key' AS key FROM members vm
+            SELECT DISTINCT fields.key FROM members vm
             JOIN case_revision cr ON cr.id=vm.case_revision_id
-            CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(cr.metadata->'entries')='array'
-              THEN cr.metadata->'entries' ELSE '[{"key":"Metadata"}]'::jsonb END) entry
+            CROSS JOIN LATERAL ${metadataRows}
           ) fields WHERE key IS NOT NULL AND key<>''),'[]'::jsonb) AS metadata_fields`,
       values,
     );

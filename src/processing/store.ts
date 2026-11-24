@@ -426,7 +426,7 @@ async function snapshot(
       expectedOutput: row.expected_output,
       metadata: row.metadata,
       ...(row.chat_case
-        ? chatFields(readChatCase(row.chat_case.input, row.chat_case.metadata))
+        ? chatFields(readChatCase(row.chat_case.input, row.chat_case.metadata, row.chat_case.metadataMode))
         : {}),
       source: row.source,
       revisions: {

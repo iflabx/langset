@@ -186,7 +186,8 @@ export function mapVersionEvaluationItem(record: EvaluationSourceRecord, mapping
       isPlainObject(record.expected_output) ? record.expected_output.text : record.expected_output,
     );
     const expectedOutput = reference === "" ? undefined : encodeLangfuseAnswer(reference);
-    return { ...chat, ...(expectedOutput === undefined ? {} : { expectedOutput }) };
+    return { input: chat.input, metadata: chat.metadataMode === "literal" ? plainEvaluationMetadata(chat.metadata) : chat.metadata,
+      ...(expectedOutput === undefined ? {} : { expectedOutput }) };
   } catch (error) {
     if (error instanceof ChatFormatError) throw new EvaluationMappingError(record.ordinal, error.field);
     throw error;

@@ -202,7 +202,7 @@ export function prepareExternalInputs(
   for (const row of rows) {
     try {
       const marker = csvTransport(row.metadata);
-      const executionMetadata = marker?.editor === "chat" ? marker.fields : row.metadata;
+      const executionMetadata = marker?.editor === "chat" && !marker.metadataMode ? marker.fields : row.metadata;
       if (
         isPlainObject(executionMetadata) &&
         (executionMetadata.requiresFixedHistory === true ||

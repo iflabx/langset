@@ -25,9 +25,13 @@ export type SharedDraft = {
   publishedVersionId: string | null;
 };
 import type { ChatCase } from "../../../src/evaluation/chat-format";
+import type { DraftQuestions } from "./draft-editor";
+import { editorRecord } from "./draft-editor";
 
 export type SharedDraftRecord = {
   chat?: ChatCase;
+  metadataFields?: Record<string, unknown>;
+  literalMetadata?: boolean;
   id: string;
   position: number;
   activeOrdinal?: number;
@@ -117,6 +121,10 @@ export async function getSharedDraft(
     total: number;
   }>(`${item(projectId, draftId)}?${query}`).then((result) => ({ ...result, records: result.records.map(editableDraftRecord) }));
 }
+export async function getDraftEditor(...args: Parameters<typeof getSharedDraft>) {
+  const result = await getSharedDraft(...args);
+  return { ...result, records: result.records.map(editorRecord) };
+}
 export async function saveSharedDraftField(
   projectId: string,
   draftId: string,
@@ -150,12 +158,13 @@ export async function saveSharedDraftRecordField(
   draftId: string,
   recordId: string,
   field: "question" | "expectedOutput" | "metadata",
-  value: string | MetadataEntry[] | ChatCase,
+  value: string | MetadataEntry[] | DraftQuestions | { fields: Record<string, unknown> },
   expectedFieldRevision: number,
+  expectedQuestionRevision?: number,
 ) {
   return request<{ record: SharedDraftRecord }>(
     `${item(projectId, draftId)}/records/${encodeURIComponent(recordId)}`,
-    json("PATCH", { field, value, expectedFieldRevision }),
+    json("PATCH", { field, value, expectedFieldRevision, expectedQuestionRevision }),
   ).then((result) => ({ ...result, record: editableDraftRecord(result.record) }));
 }
 export async function removeSharedDraftRecord(

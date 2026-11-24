@@ -22,6 +22,7 @@ import { chatReference, readChatCase } from "../evaluation/chat-case.js";
 import {
   draftSnapshotRecord,
   publishedQuestionInput,
+  sameDraftField,
   snapshotPayloadHash,
   storedRecord,
   type SparseRecord,
@@ -143,7 +144,7 @@ function normalizeRecord(value: unknown): SparseRecord {
   let chat: SparseRecord["chat"];
   if (record.chat) {
     try {
-      chat = readChatCase(record.chat.input, record.chat.metadata);
+      chat = readChatCase(record.chat.input, record.chat.metadata, record.chat.metadataMode);
       chatReference(record.expectedOutput);
       if (metadata.length) invalid("test_record_invalid");
     } catch {
@@ -466,7 +467,8 @@ export async function publishSparseVersion(
         continue;
       }
       const after = normalizeRecord(operation.after);
-      if (Boolean(after.chat) !== Boolean(current.record.chat)) invalid("test_record_invalid");
+      if (!collaborativeDraft && (Boolean(after.chat) !== Boolean(current.record.chat) ||
+          after.chat?.metadataMode !== current.record.chat?.metadataMode)) invalid("test_record_invalid");
       if (canonicalJson(after) === canonicalJson(current.record)) continue;
       const revisionId = id("revision");
       const hash = sha256(canonicalJson(after));
@@ -799,18 +801,13 @@ export async function publishSparseVersion(
         const original = originalByCase.get(caseId);
         if (original) {
           const inherited = attributionByCase.get(caseId) ?? {};
+          const current = draftSnapshotRecord(row);
           for (const field of [
             "question",
             "expectedOutput",
             "metadata",
           ] as const) {
-            const current =
-              field === "question"
-                ? (row.chat_case ?? String(row.question))
-                : field === "expectedOutput"
-                  ? String(row.expected_output)
-                  : row.metadata;
-            if (canonicalJson(current) === canonicalJson(field === "question" ? original.chat ?? original.question : original[field])) {
+            if (sameDraftField(current, original, field)) {
               if (inherited[field] === undefined) delete attribution[field];
               else attribution[field] = inherited[field];
             }

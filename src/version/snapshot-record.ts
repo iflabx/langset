@@ -11,10 +11,23 @@ export type SparseRecord = {
   source?: { assetId: string; ordinal: number };
 };
 
+type EditableRecord = Pick<SparseRecord, "question" | "expectedOutput" | "metadata" | "chat">;
+
+/** Compare what the editor shows, including when adding a follow-up promotes an ordinary row. */
+export function sameDraftField(a: EditableRecord, b: EditableRecord, field: "question" | "expectedOutput" | "metadata") {
+  if (field === "expectedOutput") return a.expectedOutput === b.expectedOutput;
+  if (!a.chat && !b.chat) return canonicalJson(a[field]) === canonicalJson(b[field]);
+  if (field === "question") {
+    return canonicalJson(a.chat?.input ?? singleTurnInput(a.question)) === canonicalJson(b.chat?.input ?? singleTurnInput(b.question));
+  }
+  const fields = (r: EditableRecord) => r.chat?.metadata ?? Object.fromEntries(r.metadata.map(({ key, value }) => [key, value]));
+  return canonicalJson(fields(a)) === canonicalJson(fields(b));
+}
+
 // Keep the display question for existing editors/search, without changing the logical
 // record hashed by sparse deltas. Both the manifest and the DB receive this same input.
 export function publishedQuestionInput(record: Pick<SparseRecord, "question" | "chat">) {
-  return record.chat ? storedChatInput(record.chat.input)
+  return record.chat ? storedChatInput(record.chat.input, record.chat.metadataMode)
     : { question: record.question, ...singleTurnInput(record.question) };
 }
 

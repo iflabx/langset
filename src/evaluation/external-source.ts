@@ -141,7 +141,7 @@ export function externalItem(
   }
   const chat = ordinary && validPlainInput(item.input)
     ? { input: item.input, metadata: plainEvaluationMetadata(marker.fields) }
-    : readChatCase(item.input, marker?.fields ?? item.metadata);
+    : readChatCase(item.input, marker?.fields ?? item.metadata, marker?.metadataMode);
   const expectedOutput = item.expectedOutput;
   const automatic = mapping === "auto-v1";
   const wrapped = mapping === "answer-v1" || (automatic && isPlainObject(expectedOutput));
@@ -159,7 +159,8 @@ export function externalItem(
   if (ordinary && typeof value === "string" && value.length > 100_000) throw new ChatFormatError("expected_output");
   const text = chatReference(value, ordinary ? 400_000 : undefined);
   return {
-    ...chat,
+    input: chat.input,
+    metadata: marker?.metadataMode === "literal" ? plainEvaluationMetadata(chat.metadata) : chat.metadata,
     ...(expectedOutput !== undefined && {
       expectedOutput:
         expectedOutput === null

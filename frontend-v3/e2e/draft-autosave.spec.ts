@@ -125,7 +125,7 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
     ) {
       const body = route.request().postDataJSON() as {
         field: "question" | "expectedOutput" | "metadata";
-        value: string | Array<{ key: string; value: string }>;
+        value: string | Array<{key:string;value:string}> | { fields: Record<string, unknown> };
       };
       if (body.field === "question" && conflictNextQuestion) {
         conflictNextQuestion = false;
@@ -147,7 +147,7 @@ test("draft fields save on blur and exit waits for in-flight saves", async ({ pa
       }
       if (body.field === "question") await new Promise((resolve) => setTimeout(resolve, 400));
       Object.assign(record, {
-        [body.field]: body.value,
+        [body.field]: typeof body.value === "object" && !Array.isArray(body.value) ? Object.entries(body.value.fields).map(([key,value]) => ({key,value})) : body.value,
         [`${body.field}Revision`]: record[`${body.field}Revision`] + 1,
         rowRevision: record.rowRevision + 1,
       });

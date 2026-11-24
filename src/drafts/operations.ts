@@ -1,5 +1,7 @@
 import { chatMetadataEntries, chatReference, ChatFormatError, readChatCase } from "../evaluation/chat-case.js";
 import type { ChatCase } from "../evaluation/chat-format.js";
+import { hasControlNames } from "../evaluation/standard-question.js";
+import { editableMetadata, planRecordEdit, type EditableRecord } from "./record-editor.js";
 import { draftSnapshotRecord } from "../version/snapshot-record.js";
 import {
   draftPatchSchema,
@@ -73,7 +75,7 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
     row.status === "published" &&
     (row.test_set_status !== "available" ||
       row.published_status !== "published");
-  const draftRow = (row: Record<string, unknown>) => ({
+  const draftRow = (row: Record<string, any>) => ({
     id: String(row.id),
     position: Number(row.position),
     activeOrdinal: row.active_ordinal ? Number(row.active_ordinal) : undefined,
@@ -84,6 +86,9 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
     question: String(row.question),
     expectedOutput: String(row.expected_output),
     metadata: row.chat_case ? chatMetadataEntries((row.chat_case as ChatCase).metadata) : row.metadata,
+    metadataFields: editableMetadata(row as EditableRecord),
+    literalMetadata: row.chat_case ? row.chat_case.metadataMode === "literal" :
+      hasControlNames(editableMetadata(row as EditableRecord)),
     ...(row.chat_case ? { chat: row.chat_case } : {}),
     source: row.source,
     sourceFileName: row.source_file_name ?? null,
@@ -100,7 +105,7 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
   const draftFieldValue = (field: string, value: unknown) => {
     if (field === "question" && isPlainObject(value)) {
       try {
-        return readChatCase(value.input, value.metadata);
+        return readChatCase(value.input, value.metadata, value.metadataMode);
       } catch (error) {
         if (error instanceof ChatFormatError)
           throw new DraftOperationError(422, { error: { code: "chat_format_invalid", field: error.field } });
@@ -521,24 +526,14 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
     _query: Record<string, any> = {},
     _key?: string,
   ) {
-    if (!chatRecordPatchSchema.safeParse(input).success)
+    const parsed = chatRecordPatchSchema.safeParse(input);
+    if (!parsed.success || parsed.data.field === "source")
       throw new DraftOperationError(422, {
         error: { code: "draft_field_invalid" },
       });
     await requireDraftAccess(db, scope);
-    const body = input;
-    if (
-      !isPlainObject(body) ||
-      !["question", "expectedOutput", "metadata"].includes(
-        String(body.field),
-      ) ||
-      !Number.isInteger(body.expectedFieldRevision) ||
-      draftFieldValue(String(body.field), body.value) === undefined
-    )
-      throw new DraftOperationError(422, {
-        error: { code: "draft_field_invalid" },
-      });
-    const field = String(body.field);
+    const body = parsed.data;
+    const field = body.field;
     const column = field === "expectedOutput" ? "expected_output" : field;
     const revColumn = `${column}_revision`;
     const actor = { id: scope.actorId };
@@ -577,39 +572,32 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
           error: { code: "draft_record_removed" },
         });
       }
-      if (Number(current.rows[0][revColumn]) !== body.expectedFieldRevision) {
-        await client.query("ROLLBACK");
+      const conflict = (): never => {
         throw new DraftOperationError(409, {
           error: { code: "draft_field_conflict" },
           record: draftRow(current.rows[0]),
         });
-      }
-      const value = draftFieldValue(field, body.value);
-      const chat = field === "question" && isPlainObject(body.value) ? value as ChatCase : undefined;
-      if (Boolean(current.rows[0].chat_case) !== Boolean(chat) && field === "question" ||
-          (current.rows[0].chat_case && field === "metadata"))
-        throw new DraftOperationError(422, { error: { code: "chat_edit_required" } });
-      if (current.rows[0].chat_case && field === "expectedOutput") {
-        try {
-          chatReference(value);
-        } catch (error) {
-          if (error instanceof ChatFormatError)
-            throw new DraftOperationError(422, { error: { code: "chat_format_invalid", field: error.field } });
-          throw error;
-        }
+      };
+      if (Number(current.rows[0][revColumn]) !== body.expectedFieldRevision) conflict();
+      let edit;
+      try {
+        edit = planRecordEdit(current.rows[0], body, conflict);
+      } catch (error) {
+        if (error instanceof ChatFormatError)
+          throw new DraftOperationError(422, {error:{code:"chat_format_invalid", field:error.field}});
+        throw error;
       }
       await client.query(
-        `UPDATE collaborative_draft_record SET ${column}=$3,${chat ? "chat_case=$6," : ""}
-          ${revColumn}=${revColumn}+1,row_revision=row_revision+1,
-          field_attribution=jsonb_set(field_attribution,$4::text[],jsonb_build_object('userId',$5::text,'at',now()),true),
-          updated_by=$5,updated_at=now() WHERE draft_id=$1 AND id=$2`,
+        `UPDATE collaborative_draft_record SET question=$3,expected_output=$4,metadata=$5,chat_case=$6,
+          question_revision=question_revision+('question'=ANY($7::text[]))::int,
+          metadata_revision=metadata_revision+('metadata'=ANY($7::text[]))::int,
+          expected_output_revision=expected_output_revision+('expectedOutput'=ANY($7::text[]))::int,
+          row_revision=row_revision+1,field_attribution=field_attribution || (
+            SELECT jsonb_object_agg(f,jsonb_build_object('userId',$8::text,'at',now())) FROM unnest($7::text[]) f
+          ),updated_by=$8,updated_at=now() WHERE draft_id=$1 AND id=$2`,
         [
-          scope.draftId,
-          scope.recordId,
-          chat ? chat.input.messages[0].content : field === "metadata" ? JSON.stringify(value) : value,
-          [field],
-          actor.id,
-          ...(chat ? [chat] : []),
+          scope.draftId, scope.recordId, edit.question, edit.expectedOutput, JSON.stringify(edit.metadata),
+          edit.chat, edit.changed, actor.id,
         ],
       );
       await client.query(`SELECT set_config('langset.draft_change',$1,true)`, [

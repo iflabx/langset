@@ -37,12 +37,16 @@ export function boundedChatField(value: unknown, field: string, maxBytes = field
     throw new ChatFormatError(field);
 }
 
-export function readChatCase(input: unknown, metadata: unknown): ChatCase {
+export function readChatCase(input: unknown, metadata: unknown, metadataMode?: unknown): ChatCase {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) throw new ChatFormatError(["input", ...parsed.error.issues[0].path].join("."));
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
     throw new ChatFormatError("metadata");
   const object = metadata as Record<string, unknown>;
+  boundedChatField(parsed.data, "input");
+  boundedChatField(object, "metadata");
+  if (metadataMode === "literal") return { input: parsed.data, metadata: object, metadataMode };
+  if (metadataMode !== undefined) throw new ChatFormatError("metadataMode");
   const mode = object.execution_mode;
   if (mode !== undefined && mode !== "native_chat" && mode !== "fixture_required")
     throw new ChatFormatError("metadata.execution_mode");
@@ -57,8 +61,6 @@ export function readChatCase(input: unknown, metadata: unknown): ChatCase {
       seen.add(check.turn);
     }
   }
-  boundedChatField(parsed.data, "input");
-  boundedChatField(object, "metadata");
   return { input: parsed.data, metadata: object };
 }
 
@@ -100,7 +102,7 @@ export function readChatCsvRow(value: Record<string, unknown>, ordinal: number) 
       if (Buffer.byteLength(JSON.stringify(marker.fields)) > fieldBytes) throw new ChatFormatError("metadata");
       return { input, metadata: marker.fields, expectedOutput: reference, plain: true as const };
     }
-    return { ...readChatCase(readCell(value.input, "input"), marker?.fields ?? metadata),
+    return { ...readChatCase(readCell(value.input, "input"), marker?.fields ?? metadata, marker?.metadataMode),
       expectedOutput: chatReference(reference) };
   } catch (error) {
     if (error instanceof ChatFormatError) throw new ChatFormatError(error.field, ordinal + 1);
@@ -118,18 +120,18 @@ export function versionMessageInput(input: unknown): ChatInput | undefined {
   return typeof question === "string" ? singleTurnInput(question) : undefined;
 }
 
-export function storedChatInput(input: ChatInput) {
-  return { format: chatFormat, ...input };
+export function storedChatInput(input: ChatInput, metadataMode?: ChatCase["metadataMode"]) {
+  return { format: chatFormat, ...input, ...(metadataMode && { metadataMode }) };
 }
 
-export function isStoredChatInput(value: unknown): value is ChatInput & { format: typeof chatFormat } {
+export function isStoredChatInput(value: unknown): value is ChatInput & { format: typeof chatFormat; metadataMode?: "literal" } {
   return !!value && typeof value === "object" && "format" in value && value.format === chatFormat;
 }
 
 export function readStoredChatCase(input: unknown, metadata: unknown): ChatCase | undefined {
   if (!isStoredChatInput(input)) return undefined;
-  const { format: _format, ...payload } = input;
-  return readChatCase(payload, metadata);
+  const { format: _format, metadataMode, ...payload } = input;
+  return readChatCase(payload, metadata, metadataMode);
 }
 
 export function chatMetadataEntries(metadata: ChatCase["metadata"]) {

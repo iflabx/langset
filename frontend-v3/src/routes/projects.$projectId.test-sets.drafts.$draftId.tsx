@@ -1,11 +1,11 @@
-import type { ChatCase } from "../../../src/evaluation/chat-format";
-import { ChatCaseEditor, chatFormatMessage } from "@/components/chat-format";
+import { editQuestions, editorRecord, metadataFields, metadataProblem, questionText, readQuestions, type DraftMetadataEntry, type DraftQuestions } from "@/services/draft-editor";
+import { DraftQuestionsEditor, DraftMetadataEditor, chatFormatMessage } from "@/components/chat-format";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { registerAssistantFlush, flushAssistantInput } from "@/services/assistant-page-bridge";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Files, MessageSquare, MessagesSquare, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
+import { Files, MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +38,7 @@ import { useProjectAccess } from "@/hooks/use-project-access";
 import {
   addSharedDraftRecord,
   discardSharedDraft,
-  getSharedDraft,
+  getDraftEditor as getSharedDraft,
   listSelectedDraftSources,
   publishSharedDraft,
   removeSharedDraftRecord,
@@ -63,11 +63,13 @@ const sourceLabel = (record: SharedDraftRecord) =>
     : record.caseId
       ? "原版本手工新增 · 继承自父版本"
       : "手工新增 · 本草稿添加");
-function metadataProblem(entries: MetadataEntry[]) {
-  const values = entries.filter((entry) => entry.key.trim() || entry.value);
-  if (values.some((entry) => !entry.key.trim())) return "请填写 Metadata 字段名。";
-  const keys = values.map((entry) => entry.key.trim().toLocaleLowerCase());
-  return new Set(keys).size === keys.length ? "" : "Metadata 字段名不能重复。";
+function newRecordBody(questions: DraftQuestions, expectedOutput: string, entries: DraftMetadataEntry[], literal = false, keepChat = false) {
+  const fields = metadataFields(entries);
+  if (!keepChat && questions.messages.length === 1 && entries.every((entry) => !entry.format)) {
+    return { question: questions.messages[0]!.content, expectedOutput,
+      metadata: entries.filter((entry) => entry.key.trim() || entry.value).map(({key,value}) => ({key:key.trim(), value})) };
+  }
+  return { chat: { input: { messages: questions.messages }, metadata: fields, ...(literal ? { metadataMode: "literal" as const } : {}) }, expectedOutput };
 }
 
 function DraftWorkspace() {
@@ -75,7 +77,7 @@ function DraftWorkspace() {
   const access = useProjectAccess(projectId);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [newChat, setNewChat] = useState<{ chat: ChatCase; expectedOutput: string }>();
+  const [newChat, setNewChat] = useState<{ questions: DraftQuestions; expectedOutput: string; metadata: DraftMetadataEntry[] }>();
   const [creatingChat, setCreatingChat] = useState(false);
   const [creationUnconfirmed, setCreationUnconfirmed] = useState(false);
   const creatingChatTask = useRef<Promise<boolean> | undefined>(undefined);
@@ -86,6 +88,8 @@ function DraftWorkspace() {
   const [recordPage, setRecordPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string>();
   const [selectedSnapshot, setSelectedSnapshot] = useState<SharedDraftRecord>();
+  const selectedBaseline = useRef(selectedSnapshot);
+  selectedBaseline.current = selectedSnapshot;
   const [removedRecord, setRemovedRecord] = useState(false);
   const [name, setName] = useState<string>();
   const [purpose, setPurpose] = useState<string>();
@@ -402,7 +406,12 @@ function DraftWorkspace() {
     }
     if (selectedSnapshot && edit) {
       const fresh = data.records.find((record) => record.id === selectedSnapshot.id);
-      if (fresh && fresh.rowRevision > selectedSnapshot.rowRevision) {
+      if (fresh && fresh.rowRevision >= selectedSnapshot.rowRevision && (
+        fresh.rowRevision > selectedSnapshot.rowRevision ||
+        fresh.questionRevision > selectedSnapshot.questionRevision ||
+        fresh.expectedOutputRevision > selectedSnapshot.expectedOutputRevision ||
+        fresh.metadataRevision > selectedSnapshot.metadataRevision
+      )) {
         const merged = mergeRecordSnapshot(selectedSnapshot, edit, fresh);
         setSelectedSnapshot(fresh);
         setEdit(merged.edit);
@@ -421,7 +430,8 @@ function DraftWorkspace() {
       (nameBaseline && name !== undefined && name !== nameBaseline.value) ||
       (purposeBaseline && purpose !== undefined && purpose !== purposeBaseline.value) ||
       unsavedRecordInput || newChat?.expectedOutput.trim() ||
-      newChat?.chat.input.messages.some((turn) => turn.content.trim())),
+      newChat?.metadata.some((entry) => entry.key.trim() || entry.value) ||
+      newChat?.questions.messages.some((turn) => turn.content.trim())),
   );
   useEffect(() => {
     if (dirty) setSaveState("dirty");
@@ -486,6 +496,27 @@ function DraftWorkspace() {
   function saveField(field: RecordField | "name" | "purpose"): Promise<boolean> {
     const pending = savingPromises.current.get(field);
     if (pending) return pending;
+    const isDraftField = field === "name" || field === "purpose";
+    const baseline =
+      field === "name" ? nameBaseline : field === "purpose" ? purposeBaseline : selectedSnapshot;
+    const value =
+      field === "name"
+        ? name
+        : field === "purpose"
+          ? purpose
+          : field === "metadata"
+            ? edit?.metadata.filter((entry) => entry.key.trim() || entry.value)
+            : edit?.[field];
+    if (!baseline || value === undefined) return Promise.resolve(false);
+    const oldValue = isDraftField
+      ? (baseline as { value: string }).value
+      : field === "metadata"
+        ? (baseline as SharedDraftRecord).metadata
+        : (baseline as SharedDraftRecord)[field];
+    if (JSON.stringify(value) === JSON.stringify(oldValue)) {
+      if (failedSaves.current.delete(field) && !failedSaves.current.size) { setError(""); setSaveState("saved"); }
+      return Promise.resolve(true);
+    }
     const task = (async () => {
       if (
         !data ||
@@ -497,18 +528,6 @@ function DraftWorkspace() {
         data.draft.suspended
       )
         return false;
-      const isDraftField = field === "name" || field === "purpose";
-      const baseline =
-        field === "name" ? nameBaseline : field === "purpose" ? purposeBaseline : selectedSnapshot;
-      const value =
-        field === "name"
-          ? name
-          : field === "purpose"
-            ? purpose
-            : field === "metadata"
-              ? edit?.metadata.filter((entry) => entry.key.trim() || entry.value)
-              : edit?.[field];
-      if (!baseline || value === undefined) return false;
       if (field === "metadata") {
         const problem = metadataProblem(value as MetadataEntry[]);
         if (problem) {
@@ -518,12 +537,16 @@ function DraftWorkspace() {
           return false;
         }
       }
-      const oldValue = isDraftField
-        ? (baseline as { value: string }).value
-        : field === "metadata"
-          ? (baseline as SharedDraftRecord).metadata
-          : (baseline as SharedDraftRecord)[field];
-      if (JSON.stringify(value) === JSON.stringify(oldValue)) return true;
+      if (field === "question") {
+        const questions = readQuestions(value as string);
+        const missing = questions.messages.findIndex((message) => !message.content.trim());
+        if (questions.messages.length > 1 && missing >= 0) {
+          failedSaves.current.add(field);
+          setError(`请填写第 ${missing + 1} 轮提问，或移除空白轮次。`);
+          setSaveState("failed");
+          return false;
+        }
+      }
       if (!failedSaves.current.size) {
         setSaveState("saving");
         setError("");
@@ -572,50 +595,34 @@ function DraftWorkspace() {
           );
         } else {
           const record = baseline as SharedDraftRecord;
-          const result = await saveSharedDraftRecordField(
-            projectId,
-            draftId,
-            record.id,
-            field,
-            field === "question" && record.chat ? JSON.parse(value as string) as ChatCase : value as string | MetadataEntry[],
-            record[`${field}Revision`],
+          const questions = field === "question" ? readQuestions(value as string) : undefined;
+          const patch = questions
+            ? (!record.chat && questions.messages.length === 1 ? questions.messages[0]!.content : questions)
+            : field === "metadata"
+              ? (!record.chat && (value as DraftMetadataEntry[]).every((entry) => !entry.format)
+                ? value as MetadataEntry[]
+                : { fields: metadataFields(value as DraftMetadataEntry[]) })
+              : value as string;
+          const response = await saveSharedDraftRecordField(
+            projectId, draftId, record.id, field, patch, record[`${field}Revision`],
+            field === "metadata" ? record.questionRevision : undefined,
           );
-          const mergeSaved = (current: SharedDraftRecord) => {
-            if (result.record[`${field}Revision`] < current[`${field}Revision`]) return current;
-            const changed =
-              field === "metadata"
-                ? {
-                    metadata: result.record.metadata,
-                    metadataRevision: result.record.metadataRevision,
-                  }
-                : field === "question"
-                  ? {
-                      ...(result.record.chat && { chat: result.record.chat }),
-                      question: result.record.question,
-                      questionRevision: result.record.questionRevision,
-                    }
-                  : {
-                      expectedOutput: result.record.expectedOutput,
-                      expectedOutputRevision: result.record.expectedOutputRevision,
-                    };
-            return {
-              ...current,
-              ...changed,
-              fieldAttribution: result.record.fieldAttribution[field]
-                ? { ...current.fieldAttribution, [field]: result.record.fieldAttribution[field] }
-                : current.fieldAttribution,
-              rowRevision: Math.max(current.rowRevision, result.record.rowRevision),
-              ...(result.record.rowRevision >= current.rowRevision
-                ? {
-                    updatedBy: result.record.updatedBy,
-                    updatedAt: result.record.updatedAt,
-                  }
-                : {}),
-            };
-          };
-          setSelectedSnapshot((current) =>
-            current?.id === record.id ? mergeSaved(current) : current,
-          );
+          const acknowledged = editorRecord(response.record);
+          const latest = selectedBaseline.current;
+          if (latest?.id === record.id && latest[`${field}Revision`] <= acknowledged[`${field}Revision`]) {
+            setEdit((current) => {
+              if (!current) return current;
+              if (field === "question" && current.question === value) return { ...current, question: acknowledged.question };
+              if (field === "metadata" && JSON.stringify(current.metadata.filter((entry) => entry.key.trim() || entry.value)) === JSON.stringify(value))
+                return { ...current, metadata: acknowledged.metadata };
+              return current;
+            });
+            // Only acknowledge our submitted field. The snapshot merge handles other fields,
+            // including peer changes and turn checks renumbered by the question edit.
+            setSelectedSnapshot((current) => current?.id === record.id && current[`${field}Revision`] <= acknowledged[`${field}Revision`]
+              ? { ...current, [field]: acknowledged[field], [`${field}Revision`]: acknowledged[`${field}Revision`],
+                  ...(acknowledged.chat && { chat: acknowledged.chat }) } : current);
+          }
           queryClient.setQueriesData<Awaited<ReturnType<typeof getSharedDraft>>>(
             { queryKey: ["shared-draft", projectId, draftId] },
             (old) =>
@@ -623,7 +630,7 @@ function DraftWorkspace() {
                 ? {
                     ...old,
                     records: old.records.map((item) =>
-                      item.id === record.id ? mergeSaved(item) : item,
+                      item.id === record.id && item.rowRevision <= acknowledged.rowRevision ? acknowledged : item,
                     ),
                   }
                 : old,
@@ -751,7 +758,7 @@ function DraftWorkspace() {
     }
   }
   async function selectRecord(record: SharedDraftRecord) {
-    if (dirty && !(await save())) return;
+    if ((dirty || savingPromises.current.size) && !(await save())) return;
     setNewChat(undefined);
     if (record.id !== selected?.id) revealEditor.current = { id: record.id, focusQuestion: false };
     setSelectedId(record.id);
@@ -766,7 +773,7 @@ function DraftWorkspace() {
     });
   }
   async function collapseRecord() {
-    if (dirty && !(await save())) return;
+    if ((dirty || savingPromises.current.size) && !(await save())) return;
     setNewChat(undefined);
     setSelectedId(undefined);
     setSelectedSnapshot(undefined);
@@ -785,7 +792,7 @@ function DraftWorkspace() {
     setSelectionNotice("");
     setCreationUnconfirmed(false);
     creatingChatTask.current = undefined;
-    setNewChat({ chat: { input: { messages: [{ role: "user", content: "" }] }, metadata: {} }, expectedOutput: "" });
+    setNewChat({ questions: editQuestions([{ role: "user", content: "" }]), metadata: [{ key: "", value: "" }], expectedOutput: "" });
   }
   async function openCreatedRecord(record: SharedDraftRecord, focus: boolean) {
     let ordinal = record.activeOrdinal;
@@ -802,7 +809,7 @@ function DraftWorkspace() {
     revealEditor.current = focus ? { id: record.id, focusQuestion: true } : undefined;
     setSelectedId(record.id);
     setSelectedSnapshot(record);
-    setEdit({ question: record.question, expectedOutput: record.expectedOutput, metadata: [{ key: "", value: "" }] });
+    setEdit({ question: record.question, expectedOutput: record.expectedOutput, metadata: record.metadata.length ? record.metadata : [{ key: "", value: "" }] });
     setRemovedRecord(false);
     setSelectionNotice("");
     await queryClient.invalidateQueries({ queryKey: ["shared-draft", projectId, draftId] });
@@ -814,7 +821,7 @@ function DraftWorkspace() {
       setCreationUnconfirmed(false);
     }
     if (creatingChatTask.current) return creatingChatTask.current;
-    if (!newChat.expectedOutput.trim() && newChat.chat.input.messages.every((turn) => !turn.content.trim()))
+    if (!newChat.expectedOutput.trim() && !newChat.metadata.some((entry) => entry.key.trim() || entry.value) && newChat.questions.messages.every((turn) => !turn.content.trim()))
       return Promise.resolve(true);
     if (!canEdit || syncIssue || conflict || (creationUnconfirmed && !verifiedAbsent)) return Promise.resolve(false);
     if (!navigator.onLine) {
@@ -822,22 +829,24 @@ function DraftWorkspace() {
       setSaveState("failed");
       return Promise.resolve(false);
     }
-    const missing = newChat.chat.input.messages.findIndex((turn) => !turn.content.trim());
+    const missing = newChat.questions.messages.findIndex((turn) => !turn.content.trim());
     if (missing !== -1) {
       setError(`请填写第 ${missing + 1} 轮提问，或移除空白轮次。`);
       setSaveState("failed");
       return Promise.resolve(false);
     }
+    const problem = metadataProblem(newChat.metadata);
+    if (problem) { setError(problem); setSaveState("failed"); return Promise.resolve(false); }
     setCreatingChat(true);
     setSaveState("saving");
     setError("");
     const task = (async () => {
       let canRetry = false;
       try {
-        const { record } = await addSharedDraftRecord(projectId, draftId, newChat);
+        const { record } = await addSharedDraftRecord(projectId, draftId, newRecordBody(newChat.questions, newChat.expectedOutput, newChat.metadata));
         setNewChat(undefined);
         setSaveState("saved");
-        await openCreatedRecord(record, false);
+        await openCreatedRecord(editorRecord(record), false);
         return true;
       } catch (cause) {
         const status = Number((cause as { status?: number } | null)?.status);
@@ -860,19 +869,6 @@ function DraftWorkspace() {
     creatingChatTask.current = task;
     return task;
   }
-  async function addRecord() {
-    if (dirty && !(await save())) return;
-    setBusy(true);
-    try {
-      const created = await addSharedDraftRecord(projectId, draftId);
-      setNewChat(undefined);
-      await openCreatedRecord(created.record, true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "新增记录失败。");
-    } finally {
-      setBusy(false);
-    }
-  }
   async function recoverRemovedAsNew() {
     if (!edit || busy) return;
     const metadata = edit.metadata.filter((entry) => entry.key.trim() || entry.value);
@@ -883,10 +879,11 @@ function DraftWorkspace() {
     }
     setBusy(true);
     try {
-      const created = await addSharedDraftRecord(projectId, draftId, {
-        ...(selectedSnapshot?.chat ? { chat: JSON.parse(edit.question) as ChatCase } : { question: edit.question, metadata }),
-        expectedOutput: edit.expectedOutput,
-      });
+      const response = await addSharedDraftRecord(projectId, draftId, newRecordBody(
+        readQuestions(edit.question), edit.expectedOutput, metadata,
+        selectedSnapshot?.literalMetadata || selectedSnapshot?.chat?.metadataMode === "literal", !!selectedSnapshot?.chat,
+      ));
+      const created = { record: editorRecord(response.record) };
       const unfiltered = await getSharedDraft(projectId, draftId, { limit: 1 });
       setRecordFilterInput("");
       setRecordSearch("");
@@ -1071,14 +1068,11 @@ function DraftWorkspace() {
   const addLocked = !canEdit || busy || conflict || !!syncIssue;
   const addActions = (
     <div role="group" aria-label="添加题目" className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
-      <Button className="col-span-2" disabled={addLocked} onClick={() => void changeTab("sources")}>
+      <Button disabled={addLocked} onClick={() => void changeTab("sources")}>
         <Files /> 从已有资料选题
       </Button>
-      <Button variant="outline" disabled={addLocked} onClick={() => void addRecord()}>
-        <MessageSquare /> 单轮问答
-      </Button>
       <Button variant="outline" disabled={addLocked} onClick={() => void beginChat()}>
-        <MessagesSquare /> 多轮对话
+        <Plus /> 手动添加题目
       </Button>
     </div>
   );
@@ -1102,9 +1096,10 @@ function DraftWorkspace() {
   );
   if (accessLost) {
     const localInputs = [
-      ...(newChat?.chat.input.messages.map((turn, i) => ({
+      ...(newChat?.questions.messages.map((turn, i) => ({
         label: `第 ${i + 1} 轮提问`, value: turn.content,
       })).filter((item) => item.value.trim()) ?? []),
+      ...(newChat?.metadata.some((entry) => entry.key.trim() || entry.value) ? [{ label: "Metadata", value: JSON.stringify(newChat.metadata, null, 2) }] : []),
       newChat?.expectedOutput.trim() ? { label: "期望输出", value: newChat.expectedOutput } : null,
       nameBaseline && name !== undefined && name !== nameBaseline.value
         ? { label: "测试集名称", value: name }
@@ -1113,7 +1108,7 @@ function DraftWorkspace() {
         ? { label: "用途说明", value: purpose }
         : null,
       selectedSnapshot && edit && edit.question !== selectedSnapshot.question
-        ? { label: "问题", value: edit.question }
+        ? { label: "问题", value: questionText(edit.question) }
         : null,
       selectedSnapshot && edit && edit.expectedOutput !== selectedSnapshot.expectedOutput
         ? { label: "期望输出", value: edit.expectedOutput }
@@ -1284,13 +1279,13 @@ function DraftWorkspace() {
                                 {data?.authors?.[item.authorId ?? ""]?.name ?? "其他成员"}
                                 ）：
                                 {typeof item.remote === "string"
-                                  ? item.remote
+                                  ? (field === "question" ? questionText(item.remote) : item.remote)
                                   : JSON.stringify(item.remote)}
                               </p>
                               <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">
                                 我的未保存输入：
                                 {typeof item.local === "string"
-                                  ? item.local
+                                  ? (field === "question" ? questionText(item.local) : item.local)
                                   : JSON.stringify(item.local)}
                               </p>
                               <div className="mt-3 flex flex-wrap gap-2">
@@ -1486,8 +1481,8 @@ function DraftWorkspace() {
                                   </span>
                                 </td>
                                 <td className="max-w-[260px] px-4 py-3">
-                                  <p className="truncate">{(record.chat?.input.messages[0]?.content ?? record.question) || "未填写"}</p>
-                                  {record.chat && <small className="text-muted-foreground">{record.chat.input.messages.length} 轮提问</small>}
+                                  <p className="truncate">{(readQuestions(record.question).messages[0]?.content) || "未填写"}</p>
+                                  {record.chat && record.chat.input.messages.length > 1 && <small className="text-muted-foreground">{record.chat.input.messages.length} 轮提问</small>}
                                   {(!record.caseId || record.rowRevision > 0) && (
                                     <small className="text-muted-foreground">
                                       {authorMarkup(
@@ -1541,7 +1536,7 @@ function DraftWorkspace() {
                         编辑记录
                       </CardTitle>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        {selected ? sourceLabel(selected) + (selectedNumber ? ` · 第 ${selectedNumber} 条` : "") : "新增多轮对话"}
+                        {selected ? sourceLabel(selected) + (selectedNumber ? ` · 第 ${selectedNumber} 条` : "") : "手动添加题目"}
                       </p>
                     </div>
                       <Button
@@ -1563,17 +1558,19 @@ function DraftWorkspace() {
                   </CardHeader>
                   {newChat && (
                     <CardContent className="grid gap-5 border-t p-5">
-                      <ChatCaseEditor chat={newChat.chat}
+                      <DraftQuestionsEditor questions={newChat.questions}
                         disabled={!canEdit || busy || creatingChat || creationUnconfirmed}
-                        onChange={(chat) => setNewChat({ ...newChat, chat })}
+                        onChange={(questions) => setNewChat({ ...newChat, questions })}
                       />
                       <div className="grid gap-2">
-                        <Label htmlFor="draft-answer">期望输出</Label>
+                        <Label htmlFor="draft-answer">{newChat.questions.messages.length > 1 ? "期望输出（最后一轮）" : "期望输出"}</Label>
                         <Textarea id="draft-answer" rows={5} value={newChat.expectedOutput}
                           disabled={!canEdit || busy || creatingChat || creationUnconfirmed}
                           onChange={(event) => setNewChat({ ...newChat, expectedOutput: event.target.value })}
                         />
                       </div>
+                      <DraftMetadataEditor entries={newChat.metadata} disabled={!canEdit || busy || creatingChat || creationUnconfirmed}
+                        onChange={(metadata) => setNewChat({ ...newChat, metadata })} />
                       {creationUnconfirmed ? (
                         <div className="space-y-2 border-t pt-4 text-sm">
                           <p>请核对这道题是否已加入。若已找到，可关闭本页输入。</p>
@@ -1586,53 +1583,34 @@ function DraftWorkspace() {
                           </div>
                         </div>
                       ) : (
-                        <p className="border-t pt-4 text-xs text-muted-foreground">填写提问后，离开编辑区会自动保存。</p>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+                          <span className="text-xs text-muted-foreground">离开编辑区会自动保存。</span>
+                          <Button size="sm" disabled={!canEdit || busy || creatingChat || !newChat.questions.messages.some((turn) => turn.content.trim())}
+                            onClick={() => void saveNewChat()}>保存题目</Button>
+                        </div>
                       )}
                     </CardContent>
                   )}
                   {selected && edit && (
                     <CardContent className="grid gap-5 border-t p-5">
                       <div className="grid gap-2">
-                        <div className="flex items-center gap-1">
-                          <Label htmlFor="draft-question">问题</Label>
-                          <OnlineAvatars
-                            users={editingUsers(selected.id, "question")}
-                            small
-                            editingField="问题"
-                          />
-                        </div>
-                        {selected.chat ? (
-                          <div onBlurCapture={(event) => {
-                            if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
-                              void saveField("question");
+                        <OnlineAvatars users={editingUsers(selected.id, "question")} small editingField="问题" />
+                        <div onFocusCapture={() => focusField(selected.id, "question")}
+                          onBlurCapture={(event) => {
+                            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                              clearFocus(); void saveField("question");
+                            }
                           }}>
-                            <ChatCaseEditor chat={JSON.parse(edit.question) as ChatCase}
-                              disabled={!canEdit || busy || savingFields.has("question")}
-                              onChange={(chat) => setEdit({ ...edit, question: JSON.stringify(chat) })}
-                            />
-                          </div>
-                        ) : (
-                        <Textarea
-                          id="draft-question"
-                          rows={5}
-                          disabled={!canEdit || busy || savingFields.has("question")}
-                          value={edit.question}
-                          data-presence-field="question"
-                          data-presence-record-id={selected.id}
-                          onFocus={() => focusField(selected.id, "question")}
-                          onBlur={() => {
-                            clearFocus();
-                            void saveField("question");
-                          }}
-                          onChange={(event) => setEdit({ ...edit, question: event.target.value })}
-                        />
-                        )}
-
+                          <DraftQuestionsEditor recordId={selected.id} questions={readQuestions(edit.question)}
+                            checks={selected.literalMetadata ? undefined : selected.chat?.metadata["turn_checks"]}
+                            disabled={!canEdit || busy || savingFields.has("question")}
+                            onChange={(questions) => setEdit({ ...edit, question: JSON.stringify(questions) })} />
+                        </div>
                         {fieldAuthor(selected, "question")}
                       </div>
                       <div className="grid gap-2">
                         <div className="flex items-center gap-1">
-                          <Label htmlFor="draft-answer">期望输出</Label>
+                          <Label htmlFor="draft-answer">{readQuestions(edit.question).messages.length > 1 ? "期望输出（最后一轮）" : "期望输出"}</Label>
                           <OnlineAvatars
                             users={editingUsers(selected.id, "expectedOutput")}
                             small
@@ -1657,106 +1635,18 @@ function DraftWorkspace() {
                         />
                         {fieldAuthor(selected, "expectedOutput")}
                       </div>
-                      {!selected.chat && (
-                      <div
-                        className="grid gap-2"
+                      <div className="grid gap-2" onFocusCapture={() => focusField(selected.id, "metadata")}
                         onBlurCapture={(event) => {
-                          if (!(
-                            event.relatedTarget instanceof Node &&
-                            event.currentTarget.contains(event.relatedTarget)
-                          )) {
-                            clearFocus();
-                            void saveField("metadata");
+                          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                            clearFocus(); void saveField("metadata");
                           }
-                        }}
-                      >
-                        <div className="flex items-center gap-1">
-                          <Label>Metadata</Label>
-                          <OnlineAvatars
-                            users={editingUsers(selected.id, "metadata")}
-                            small
-                            editingField="Metadata"
-                          />
-                        </div>
-                        <div className="draft-metadata-row gap-2 text-xs text-muted-foreground">
-                          <span>字段名</span>
-                          <span>值</span>
-                          <span />
-                        </div>
-                        {edit.metadata.map((entry, index) => (
-                          <div key={index} className="draft-metadata-row gap-2">
-                            <Input
-                              aria-label={`第 ${index + 1} 项 Metadata 字段名`}
-                              placeholder="例如：渠道"
-                              disabled={!canEdit || busy || savingFields.has("metadata")}
-                              value={entry.key}
-                              data-presence-field="metadata"
-                              data-presence-record-id={selected.id}
-                              onFocus={() => focusField(selected.id, "metadata")}
-                              onChange={(event) =>
-                                setEdit({
-                                  ...edit,
-                                  metadata: edit.metadata.map((item, i) =>
-                                    i === index ? { ...item, key: event.target.value } : item,
-                                  ),
-                                })
-                              }
-                            />
-                            <Input
-                              aria-label={`第 ${index + 1} 项 Metadata 值`}
-                              placeholder="例如：帮助中心"
-                              disabled={!canEdit || busy || savingFields.has("metadata")}
-                              value={entry.value}
-                              data-presence-field="metadata"
-                              data-presence-record-id={selected.id}
-                              onFocus={() => focusField(selected.id, "metadata")}
-                              onChange={(event) =>
-                                setEdit({
-                                  ...edit,
-                                  metadata: edit.metadata.map((item, i) =>
-                                    i === index ? { ...item, value: event.target.value } : item,
-                                  ),
-                                })
-                              }
-                            />
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`删除第 ${index + 1} 项 Metadata`}
-                              disabled={!canEdit || busy || savingFields.has("metadata")}
-                              onClick={() =>
-                                setEdit({
-                                  ...edit,
-                                  metadata: edit.metadata.filter((_, i) => i !== index),
-                                })
-                              }
-                            >
-                              <X className="size-4" />
-                            </Button>
-                          </div>
-                        ))}
-                        {fieldAuthor(selected, "metadata")}
-                        {metadataProblem(edit.metadata) && (
-                          <p role="alert" className="text-sm text-destructive">
-                            {metadataProblem(edit.metadata)}
-                          </p>
-                        )}
-                        <Button
-                          variant="outline"
-                          className="w-fit"
+                        }}>
+                        <OnlineAvatars users={editingUsers(selected.id, "metadata")} small editingField="Metadata" />
+                        <DraftMetadataEditor key={selected.id} recordId={selected.id} entries={edit.metadata}
                           disabled={!canEdit || busy || savingFields.has("metadata")}
-                          onClick={() =>
-                            setEdit({
-                              ...edit,
-                              metadata: [...edit.metadata, { key: "", value: "" }],
-                            })
-                          }
-                        >
-                          <Plus className="size-4" />
-                          添加字段
-                        </Button>
+                          onChange={(metadata) => setEdit({ ...edit, metadata })} />
+                        {fieldAuthor(selected, "metadata")}
                       </div>
-                      )}
                       <div className="flex justify-between border-t pt-4 text-xs text-muted-foreground">
                         <span>离开字段后自动保存到当前草稿。</span>
                         <Button

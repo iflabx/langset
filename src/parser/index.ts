@@ -100,7 +100,8 @@ export async function parseSourceRecords(input: ParserInput): Promise<{
         async (record) => {
           const value = chat ? readChatCsvRow(record.value, record.ordinal) : undefined;
           add(value ? { input: value.input, expected_output: value.expectedOutput, metadata: value.metadata,
-            ...("plain" in value && { plainQuestion: true }) } : record.value, {
+            ...("plain" in value && { plainQuestion: true }),
+            ...("metadataMode" in value && { metadataMode: value.metadataMode }) } : record.value, {
             kind: "csv_row",
             dataRow: record.ordinal,
             physicalLine: record.locator.physicalLine,
