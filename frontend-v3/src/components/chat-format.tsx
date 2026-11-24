@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { metadataProblem, type DraftMetadataEntry, type DraftQuestions } from "@/services/draft-editor";
@@ -70,6 +70,14 @@ export function DraftQuestionsEditor({ questions, disabled, onChange, recordId, 
 }) {
   const { messages, turnOrder } = questions;
   const multiple = messages.length > 1;
+  const inputs = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const focusNewTurn = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (focusNewTurn.current !== null) {
+      inputs.current[focusNewTurn.current]?.focus();
+      focusNewTurn.current = null;
+    }
+  }, [messages.length]);
   function reorder(order: number[]) {
     onChange({ messages: order.map((index) => messages[index]!), turnOrder: order.map((index) => turnOrder[index]!) }, true);
   }
@@ -84,6 +92,7 @@ export function DraftQuestionsEditor({ questions, disabled, onChange, recordId, 
         <div className={multiple ? "space-y-2 rounded-md border p-3" : "space-y-2"} key={index}>
           <Label htmlFor={index === 0 ? "draft-question" : "draft-question-" + index}>{multiple ? `第 ${index + 1} 轮提问` : "问题"}</Label>
           <Textarea id={index === 0 ? "draft-question" : "draft-question-" + index} rows={multiple ? 2 : 4} disabled={disabled}
+            ref={(input) => { inputs.current[index] = input; }}
             data-presence-field="question" data-presence-record-id={recordId} value={message.content}
             onChange={(event) => onChange({ turnOrder, messages: messages.map((turn, i) =>
               i === index ? { ...turn, content: event.target.value } : turn) })}
@@ -102,7 +111,10 @@ export function DraftQuestionsEditor({ questions, disabled, onChange, recordId, 
         </div>
       ))}
       <Button type="button" variant="outline" size="sm" disabled={disabled || messages.length >= chatTurnLimit}
-        onClick={() => onChange({ turnOrder: [...turnOrder, null], messages: [...messages, { role: "user", content: "" }] })}>
+        onClick={() => {
+          focusNewTurn.current = messages.length;
+          onChange({ turnOrder: [...turnOrder, null], messages: [...messages, { role: "user", content: "" }] });
+        }}>
         添加追问
       </Button>
       {messages.length === chatTurnLimit && <small className="ml-2 text-muted-foreground">每道题最多 {chatTurnLimit} 轮</small>}

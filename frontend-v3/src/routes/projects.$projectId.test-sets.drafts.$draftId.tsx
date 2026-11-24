@@ -613,8 +613,15 @@ function DraftWorkspace() {
           if (latest?.id === record.id && latest[`${field}Revision`] <= acknowledged[`${field}Revision`]) {
             setEdit((current) => {
               if (!current) return current;
-              if (field === "question" && current.question === value) return { ...current, question: acknowledged.question };
-              if (field === "metadata" && JSON.stringify(current.metadata.filter((entry) => entry.key.trim() || entry.value)) === JSON.stringify(value))
+              const currentMetadata = current.metadata.filter((entry) => entry.key.trim() || entry.value);
+              if (field === "question" && current.question === value) {
+                // Promoting a plain question to a chat can reorder JSON object keys, even when no metadata was edited.
+                const normalizedMetadata = latest.metadataRevision <= acknowledged.metadataRevision &&
+                  JSON.stringify(currentMetadata) === JSON.stringify(record.metadata) &&
+                  JSON.stringify(currentMetadata) !== JSON.stringify(acknowledged.metadata);
+                return { ...current, question: acknowledged.question, ...(normalizedMetadata && { metadata: acknowledged.metadata }) };
+              }
+              if (field === "metadata" && JSON.stringify(currentMetadata) === JSON.stringify(value))
                 return { ...current, metadata: acknowledged.metadata };
               return current;
             });

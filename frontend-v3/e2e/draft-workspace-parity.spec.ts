@@ -199,6 +199,7 @@ test("drafts reopen in the editor with contextual actions, limits and a narrow l
   await newChat.getByRole("textbox", { name: "问题", exact: true }).fill("第一问");
   await newChat.getByRole("textbox", { name: "期望输出", exact: true }).fill("参考答案");
   await newChat.getByRole("button", { name: "添加追问" }).click();
+  await expect(newChat.getByLabel("第 2 轮提问")).toBeFocused();
   await newChat.getByLabel("第 2 轮提问").fill("第二问");
   await expect(newChat.getByLabel("期望输出（最后一轮）")).toHaveValue("参考答案");
   await newChat.getByRole("button", { name: "上移第 2 轮" }).click();
