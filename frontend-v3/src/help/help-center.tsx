@@ -400,7 +400,9 @@ export function HelpCenter() {
             <>
               <p className="help-crumb">使用指南</p>
               <h1>LangSet 帮助文档</h1>
-              <p className="help-intro">从导入第一份资料，到看懂智能体的评分报告。</p>
+              <p className="help-intro">
+                第一次使用？从{topicLink({ slug: "workspace" }, "项目工作区")}找到手头任务的入口。
+              </p>
               <h2 id="start">从这里开始</h2>
               <div className="help-start">
                 {startPoints.map(({ slug: id, title, detail, icon: Icon }) => (
@@ -416,12 +418,20 @@ export function HelpCenter() {
               </div>
               <h2 id="questions">常见问题</h2>
               <ul className="help-questions">
-                {commonQuestions.map((q) => (
+                {commonQuestions.slice(0, 6).map((q) => (
                   <li key={q.section}>
                     {topicLink(q, q.label)}
                   </li>
                 ))}
               </ul>
+              <details className="help-more-questions">
+                <summary>更多常见问题（{commonQuestions.length - 6}）</summary>
+                <ul className="help-questions">
+                  {commonQuestions.slice(6).map((q) => (
+                    <li key={q.section}>{topicLink(q, q.label)}</li>
+                  ))}
+                </ul>
+              </details>
               <h2 id="browse">按功能查找</h2>
               <div className="help-topics">
                 {directory.map((g) => (

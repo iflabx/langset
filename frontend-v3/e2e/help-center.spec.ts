@@ -202,3 +202,21 @@ test("every guide and frequently asked question resolves on a narrow screen", as
   await page.getByRole("link", { name: "打开帮助首页" }).click();
   await expect(page.getByRole("heading", { name: "LangSet 帮助文档" })).toBeVisible();
 });
+
+test("a new member can find a task by its starting point or by its symptom", async ({ page }) => {
+  await page.goto("/help");
+  await page.locator(".help-intro").getByRole("link", { name: "项目工作区" }).click();
+  await page.getByRole("link", { name: "查看解析记录", exact: true }).click();
+  await expect(page.locator("h2#library-read")).toBeInViewport();
+
+  await page.goto("/help");
+  await page.getByText(/^更多常见问题/).click();
+  await page.getByRole("link", { name: "如何收回项目权限或撤销发错的邀请？" }).click();
+  await expect(page.locator("h2#perm-manage")).toBeInViewport();
+
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog", { name: "搜索帮助文档" });
+  await search.getByRole("searchbox").fill("多轮跳过");
+  await search.getByRole("link").first().click();
+  await expect(page.locator("h2#cn-app-options")).toBeInViewport();
+});

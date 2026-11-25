@@ -420,6 +420,16 @@
   gap: 0.5rem;
   border-bottom: 1px solid var(--border);
 }
+.help-more-questions > summary {
+  width: fit-content;
+  margin-top: 0.65rem;
+  padding: 0.3rem 0;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.help-more-questions > summary:is(:hover, :focus-visible) {
+  color: var(--foreground);
+}
 .help-questions a {
   flex: 1;
   display: flex;

@@ -13,6 +13,11 @@ export const guideGroups = [
         ],
       },
       {
+        slug: "workspace",
+        subtitle: "找到资料、测试集、运行和回归结果",
+        aliases: ["项目工作区导航", "从哪里开始", "切换项目", "文件和题目在哪里", "数据血缘", "在线成员"],
+      },
+      {
         slug: "quick",
         subtitle: "用已有测试集跑一道题，查看回答和评分",
         aliases: ["用已有测试集评测一道题", "用现有测试集跑一题", "用现有测试集跑第一题"],
@@ -22,6 +27,11 @@ export const guideGroups = [
   {
     title: "测试集管理",
     entries: [
+      {
+        slug: "material-library",
+        subtitle: "查找原始记录、移动文件、交给助手",
+        aliases: ["原始数据", "集合", "未整理", "文件详情", "整理资料", "全选跨页", "资料库"],
+      },
       {
         slug: "import-data",
         subtitle: "把原始字段对应到问题和答案",
@@ -190,5 +200,29 @@ export const commonQuestions: {
     slug: "draft-selection",
     section: "draft-metadata",
     keywords: ["嵌套字段", "元数据", "粘贴json", "粘贴 json", "粘贴列表", "粘贴对象"],
+  },
+  {
+    label: "文件在「未整理」里，怎么移到另一个集合？",
+    slug: "material-library",
+    section: "library-move",
+    keywords: ["移动文件", "整理文件", "转移文件", "换集合"],
+  },
+  {
+    label: "上传的文档怎样作为助手背景，怎样用于选题？",
+    slug: "assistant-trial",
+    section: "ast-materials",
+    keywords: ["背景文档", "附件", "参考文件", "助手上传"],
+  },
+  {
+    label: "单轮能答，为什么带追问的题被跳过？",
+    slug: "connections",
+    section: "cn-app-options",
+    keywords: ["多轮跳过", "支持多轮", "追问被跳过", "并发数", "应用超时"],
+  },
+  {
+    label: "如何收回项目权限或撤销发错的邀请？",
+    slug: "permissions",
+    section: "perm-manage",
+    keywords: ["撤销邀请", "移除成员", "变更角色", "成员已移除"],
   },
 ];
