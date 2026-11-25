@@ -3,6 +3,7 @@ import type { ChatCase } from "../evaluation/chat-format.js";
 import { hasControlNames } from "../evaluation/standard-question.js";
 import { editableMetadata, planRecordEdit, type EditableRecord } from "./record-editor.js";
 import { draftSnapshotRecord } from "../version/snapshot-record.js";
+import { canonicalJson, sha256 } from "../package/contract.js";
 import {
   draftPatchSchema,
   chatDraftRecordSchema,
@@ -139,7 +140,7 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
     await requireDraftAccess(db, scope);
     const rows = await db.query(
       `${draftSelect} WHERE d.project_id=$1
-        AND d.status='editing' AND ($2::text IS NULL OR d.test_set_id=$2)
+        AND d.status='editing' AND ($2::text IS NOT NULL OR NOT d.regression) AND ($2::text IS NULL OR d.test_set_id=$2)
         ORDER BY d.updated_at DESC,d.id DESC`,
       [scope.projectId, query.testSetId ?? null],
     );
@@ -320,7 +321,7 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
     scope: DraftScope,
     input: unknown = {},
     _query: Record<string, any> = {},
-    _key?: string,
+    requestKey?: string,
   ) {
     if (!chatDraftRecordSchema.safeParse(input).success)
       throw new DraftOperationError(422, {
@@ -382,6 +383,20 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
         throw new DraftOperationError(409, {
           error: { code: "draft_not_editable" },
         });
+      }
+      let manualId: string | undefined;
+      let creationHash: string | null = null;
+      if (current.rows[0].regression && !source && requestKey !== undefined) {
+        if (typeof requestKey !== "string" || !requestKey.trim() || requestKey.length > 200)
+          throw new DraftOperationError(422, { error: { code: "idempotency_key_invalid" } });
+        manualId = "draftrow_" + sha256(canonicalJson([scope.draftId, actor.id, requestKey]));
+        creationHash = sha256(canonicalJson(body));
+        const prior = await client.query("SELECT * FROM collaborative_draft_record WHERE draft_id=$1 AND id=$2", [scope.draftId, manualId]);
+        if (prior.rowCount) {
+          if (prior.rows[0].deleted || prior.rows[0].regression_creation_hash !== creationHash)
+            throw new DraftOperationError(409, { error: { code: "idempotency_conflict" } });
+          return await finishDraftMutation(client, scope, {record:draftRow(prior.rows[0]),replayed:true}, undefined);
+        }
       }
       const count = await client.query(
         `SELECT count(*) FILTER (WHERE deleted=false)::integer AS count,coalesce(max(position),0)::bigint AS high_water
@@ -476,11 +491,11 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
           throw error;
         }
       }
-      const rowId = opaqueId("draftrow");
+      const rowId = manualId ?? opaqueId("draftrow");
       await client.query(
         `INSERT INTO collaborative_draft_record
-          (draft_id,id,position,question,expected_output,metadata,source,updated_by,chat_case,field_attribution)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,
+          (draft_id,id,position,question,expected_output,metadata,source,updated_by,chat_case,regression_creation_hash,field_attribution)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
             jsonb_build_object(
               'question',jsonb_build_object('userId',$8::text,'at',now()),
               'expectedOutput',jsonb_build_object('userId',$8::text,'at',now()),
@@ -496,6 +511,7 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
           source ? JSON.stringify(source) : null,
           actor.id,
           chat ?? null,
+          creationHash,
         ],
       );
       await client.query(
@@ -578,6 +594,9 @@ export function draftOperations(db: Database, artifacts: ArtifactRepository) {
           record: draftRow(current.rows[0]),
         });
       };
+      const review = current.rows[0].regression;
+      if (draft.rows[0].regression && (review?.origin || review?.requirements?.some((r:{refs?:unknown[]})=>r.refs?.length)))
+        throw new DraftOperationError(409,{error:{code:"回归原题只读，请在来源测试集修订后采用新版。"}});
       if (Number(current.rows[0][revColumn]) !== body.expectedFieldRevision) conflict();
       let edit;
       try {

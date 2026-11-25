@@ -75,7 +75,7 @@ export function ComparePicker({
           <DialogDescription>
             {version
               ? "选择同一测试集版本的另一次评测，可使用相同或不同的应用。"
-              : "从本项目已结束的评测中选择一份基准报告。"}
+              : side === "收录来源" ? "从本项目已结束的评测中选择要收录的题目。" : "从本项目已结束的评测中选择一份基准报告。"}
           </DialogDescription>
         </DialogHeader>
         <div className="relative">

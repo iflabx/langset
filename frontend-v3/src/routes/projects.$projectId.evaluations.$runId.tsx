@@ -24,8 +24,11 @@ import { ErrorBlock, LoadingBlock, PageHeader, QueryFeedback } from "@/component
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { RegressionCollect } from "@/components/regression-collect";
+import { RegressionCollect, RegressionCollectionScope } from "@/components/regression-collect";
+import { RegressionUsage } from "@/components/regression-usage";
+import { allSourceOrdinals } from "@/lib/regression-collection";
 import { RegressionResults } from "@/components/regression-panels";
+import { RegressionRunActions } from "@/components/regression-run-actions";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import { canRetainReadResult, getSoloVersionRecord, request, type VersionRecord } from "@/services/workspace";
 import { evaluationRunSearch } from "@/lib/evaluation-navigation";
@@ -100,6 +103,8 @@ type ChecklistSummary = {
   awaitingScores: number; unableToJudge: number;
 };
 type Detail = {
+  regression?: boolean;
+  regressionRepeatable?: boolean;
   id: string;
   name: string;
   status: string;
@@ -232,6 +237,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const [error, setError] = useState("");
   const access = useProjectAccess(projectId);
   const [processView, setProcessView] = useState(false);
+  const [rawRunId, setRawRunId] = useState("");
   const [processTurn, setProcessTurn] = useState(1);
   const path =
     "/api/projects/" + encodeURIComponent(projectId) + "/evaluations/" + encodeURIComponent(runId);
@@ -368,12 +374,28 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
       : returnSearch.from === "all"
         ? "返回全部评测"
         : "返回项目评测";
+  if (run.regression && scope && rawRunId !== run.id) {
+    return <div className="mx-auto max-w-7xl space-y-4">
+      <PageHeader eyebrow={<Button variant="ghost" size="sm" className="-ml-2" asChild><Link to="/projects/$projectId/regressions/$testSetId"
+        params={{projectId,testSetId:scope.testSetId}} search={{version:scope.versionId}}><ArrowLeft/>返回回归集</Link></Button>}
+        title="回归结果" description={[run.source.name,run.source.label,run.target.name,new Date(run.createdAt).toLocaleString("zh-CN")].join(" · ")}
+        actions={<>{!running && access.canWrite && <RegressionRunActions project={projectId} actor={access.actorId} scope={scope} lastRunId={run.regressionRepeatable?run.id:null}/>}
+          <Button variant="outline" onClick={()=>setRawRunId(run.id)}>查看作答详情</Button></>}/>
+      <Card className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"><Badge variant="outline">{labels[run.status]??run.status}</Badge>
+        <span>{succeeded} 题已回答 · 共 {run.count} 题</span>
+        {running && access.canWrite && <Button variant="outline" size="sm" disabled={!!action||run.status==="stopping"} onClick={()=>void submit("stop")}>停止运行</Button>}</Card>
+      <RegressionResults key={[run.id,returnSearch.ordinal,returnSearch.requirement].join(":")} focusOrdinal={returnSearch.ordinal} focusRequirement={returnSearch.requirement}
+        project={projectId} actor={access.actorId} id={run.id} scope={scope} canExport={canExport} runName={run.name} versionLabel={run.source.label}
+        createdAt={run.createdAt} write={access.canWrite} updated={[run.status,run.reported,run.scoringCoverage.scored,run.scoreCheckedAt].join(":")}/>
+    </div>;
+  }
   const rerunButton = (
     <Button variant={canExport ? "outline" : "default"} onClick={() => setRunDialog("rerun")}>
       再次评测
     </Button>
   );
   return (
+    <RegressionCollectionScope project={projectId} actor={access.actorId} runId={run.id} enabled={!!scope && !run.regression && !running && access.canWrite}>
     <div className="mx-auto max-w-7xl space-y-4">
       <PageHeader
         eyebrow={
@@ -422,9 +444,9 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         }
         actions={
           <>
-            {scope && !running && <Button variant="outline" asChild><Link to="/projects/$projectId/evaluations/compare" params={{projectId}} search={{base:run.id,candidate:undefined}}><ArrowLeftRight/>对比评测</Link></Button>}
-            {scope && !running && access.canWrite && <RegressionCollect project={projectId} actor={access.actorId} runId={run.id}/>}
-            {scope && !running && !unsent && access.canWrite && rerunButton}
+            {scope && !run.regression && !running && <Button variant="outline" asChild><Link to="/projects/$projectId/evaluations/compare" params={{projectId}} search={{base:run.id,candidate:undefined}}><ArrowLeftRight/>对比评测</Link></Button>}
+            <RegressionCollect {...(scoreFilter ? { filterKey: scoreFilter, loadFilter: () => allSourceOrdinals((offset) => request<{items: {ordinal:number}[]; total:number}>(path + "/items?limit=50&offset=" + offset + "&preview=source&scoring=" + encodeURIComponent(scoreFilter))) } : {})} />
+            {scope && !run.regression && !running && !unsent && access.canWrite && rerunButton}
             {canExport && (
               <Button variant={running || unsent ? "outline" : "default"} asChild>
                 <a href={path + "/results.csv"} download>
@@ -432,7 +454,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                 </a>
               </Button>
             )}
-            {((scope && !running && unsent > 0 && access.canWrite) || run.langfuseUrl) && (
+            {((scope && !run.regression && !running && unsent > 0 && access.canWrite) || run.langfuseUrl) && (
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" aria-label="更多操作">
@@ -440,7 +462,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {scope && !running && unsent > 0 && access.canWrite && (
+                  {scope && !run.regression && !running && unsent > 0 && access.canWrite && (
                     <DropdownMenuItem onSelect={() => setRunDialog("rerun")}>
                       再次评测
                     </DropdownMenuItem>
@@ -458,7 +480,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           </>
         }
       />
-      {scope && <RegressionResults project={projectId} actor={access.actorId} id={run.id} canExport={canExport} runName={run.name} versionLabel={run.source.label} createdAt={run.createdAt} write={access.canWrite} updated={[run.status,run.reported,run.scoreCheckedAt].join(":")}/>}
+      {run.regression && <Button variant="outline" onClick={()=>setRawRunId("")}><ArrowLeft/>返回回归结果</Button>}
       <Card className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -478,7 +500,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
               {run.status === "stopping" ? "正在停止" : "停止评测"}
             </Button>
           )}
-          {scope && access.canWrite && !running && unsent > 0 && (
+          {scope && !run.regression && access.canWrite && !running && unsent > 0 && (
             <Button onClick={() => setRunDialog("unsent")}>补测未发送的 {unsent} 题</Button>
           )}
         </div>
@@ -613,12 +635,12 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         <ReadingRecords rows={readableItems.items} rowKey={(row) => row.ordinal} offset={offset}
           label={(row) => "第 " + row.ordinal + " 题"} onOpen={rowNavigation.open}
           render={(row, showMetadata) => (
-            <ReadingEvaluationItem row={row} path={path} run={run} scope={scope} canExport={canExport}
-              scoreGroups={scoreGroups} showMetadata={showMetadata} />
+            <><ReadingEvaluationItem row={row} path={path} run={run} scope={scope} canExport={canExport}
+              scoreGroups={scoreGroups} showMetadata={showMetadata} /><RegressionCollect ordinal={row.ordinal} /></>
           )} />
       ) : <Card className="overflow-hidden">
         <div className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" tabIndex={0} role="region" aria-label="评测结果表">
-          <table className="w-full table-fixed text-left text-sm" style={{ minWidth: 660 + Math.max(1, scoreGroups.length) * 128 }}>
+          <table className="w-full table-fixed text-left text-sm" style={{ minWidth: 720 + Math.max(1, scoreGroups.length) * 128 }}>
             <colgroup>
               <col style={{ width: multipleScores ? 240 : "32%" }} />
               <col />
@@ -626,7 +648,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                 ? scoreGroups.map((group) => <col key={scoreGroupKey(group)} style={{ width: 128 }} />)
                 : <col style={{ width: 128 }} />}
               <col style={{ width: 128 }} />
-              <col style={{ width: 80 }} />
+              <col style={{ width: scope && !running && access.canWrite ? 144 : 80 }} />
             </colgroup>
             <thead className="bg-muted/60 text-xs text-muted-foreground">
               <tr>
@@ -708,6 +730,8 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                       >
                         查看
                       </Button>
+                      <RegressionCollect ordinal={row.ordinal} />
+                      {scope && <RegressionUsage compact project={projectId} actor={access.actorId} runId={run.id} ordinal={row.ordinal} />}
                     </td>
                   </tr>
                 );
@@ -766,7 +790,6 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         description={run.source.name + " · " + run.source.label}
         navigation={rowNavigation.navigation} onRestoreFocus={rowNavigation.restoreFocus}
         widthPreferenceKey="langset:evaluation-result-width">
-        {expanded!==undefined && scope && !running && access.canWrite && <div className="mb-3"><RegressionCollect project={projectId} actor={access.actorId} runId={run.id} ordinals={[expanded]} single/></div>}
         {canExport && <div className="mb-4 flex gap-2" role="group" aria-label="结果视图"><Button variant={!processView ? "secondary" : "ghost"} size="sm" onClick={() => setProcessView(false)}>结果</Button><Button variant={processView ? "secondary" : "ghost"} size="sm" onClick={() => setProcessView(true)}>执行过程</Button></div>}
         {canExport && processView && expanded !== undefined ? <EvaluationProcess key={path + expanded} path={path} ordinal={expanded} initialTurn={processTurn}/> : item ? (
           <ItemPreview run={run} onProcess={(turn) => {setProcessTurn(turn);setProcessView(true);}} scope={scope} ordinal={item.ordinal} item={item} answer={canExport && canRetainReadResult(answer.error) ? answer.data : undefined}
@@ -796,6 +819,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         )}
       </Dialog>
     </div>
+    </RegressionCollectionScope>
   );
 }
 

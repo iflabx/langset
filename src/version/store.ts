@@ -1687,6 +1687,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
              ON da.id = cr.origin_ref ->> 'assetId' AND da.project_id = ts.project_id
           WHERE ts.project_id = $1
             AND ts.status = 'available'
+            AND NOT EXISTS (SELECT 1 FROM regression_version rv WHERE rv.version_id=v.id)
             AND ($2::text IS NULL OR ts.name ILIKE '%' || $2 || '%')
           GROUP BY ts.id, ts.name, v.id, v.version_label, v.item_count, v.published_at
           ORDER BY v.published_at DESC, ts.id DESC
@@ -1695,9 +1696,11 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
     );
     const total = await db.query(
       `SELECT count(*)::integer AS total
-           FROM test_set
-          WHERE project_id = $1 AND status = 'available'
-            AND ($2::text IS NULL OR name ILIKE '%' || $2 || '%')`,
+           FROM test_set ts JOIN LATERAL (SELECT id FROM test_set_version v
+             WHERE v.test_set_id=ts.id AND v.status='published' ORDER BY v.publication_order DESC,v.id DESC LIMIT 1) v ON true
+          WHERE ts.project_id = $1 AND ts.status = 'available'
+            AND NOT EXISTS (SELECT 1 FROM regression_version rv WHERE rv.version_id=v.id)
+            AND ($2::text IS NULL OR ts.name ILIKE '%' || $2 || '%')`,
       [scope.projectId, name ?? null],
     );
     return {

@@ -22,7 +22,8 @@ import { scoreCriterionText } from "./evaluation-checklist-settings";
 import { ResultText, readableQuestion } from "./evaluation-result-content";
 import { RecordDetailSheet } from "./record-reader";
 import { ErrorBlock, LoadingBlock } from "./state-view";
-import { RegressionCollect } from "./regression-collect";
+import { RegressionCollect, RegressionCollectionScope } from "./regression-collect";
+import { RegressionUsage } from "./regression-usage";
 import { ComparisonExport } from "./evaluation-compare-export";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
@@ -320,6 +321,8 @@ export function ComparisonResults({
   if (query.isPending) return <LoadingBlock />;
   const common = rows.filter((r) => r.aItem && r.bItem).length;
   return (
+    <RegressionCollectionScope project={project} actor={actor} runId={b.id} base={a.id} enabled={canWrite}
+      metrics={selected.map(m => m.right?.evaluatorIdentity ?? m.right?.configId ?? "").filter(Boolean)}>
     <Card className="min-w-0">
       <section className="space-y-3 border-b p-4 sm:p-5" aria-label="评分汇总">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -342,7 +345,7 @@ export function ComparisonResults({
                 }}
               />
             )}
-            {canWrite && filtered.length>0 && <RegressionCollect project={project} actor={actor} runId={b.id} base={a.id} ordinals={filtered.map(r=>r.ordinal)} metrics={selected.map(m=>m.right?.evaluatorIdentity??m.right?.configId??"").filter(Boolean)}/>}
+            {filtered.length > 0 && <RegressionCollect ordinals={filtered.filter((r) => r.bItem).map((r) => r.ordinal)} />}
             {canExport && (
               <ComparisonExport
                 actor={actor}
@@ -497,6 +500,8 @@ export function ComparisonResults({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span>第 {r.ordinal} 题</span>
+                  {r.bItem && <RegressionCollect ordinal={r.ordinal} />}
+                  {r.bItem && <RegressionUsage compact project={project} actor={actor} runId={b.id} baseId={a.id} ordinal={r.ordinal} />}
                   {r.newFailure && (
                     <span className="text-destructive">通过变未通过</span>
                   )}
@@ -634,5 +639,6 @@ export function ComparisonResults({
         </RecordDetailSheet>
       )}
     </Card>
+    </RegressionCollectionScope>
   );
 }

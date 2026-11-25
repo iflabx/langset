@@ -95,10 +95,10 @@ export function useRecordDetail<T>({
     row,
     position,
     region,
-    open(index: number, event: MouseEvent<HTMLElement> | { currentTarget: HTMLElement }) {
+    open(index: number, event?: MouseEvent<HTMLElement> | { currentTarget: HTMLElement }) {
       const selected = rows[index];
       if (pending || selected === undefined) return;
-      trigger.current = event.currentTarget;
+      trigger.current = event?.currentTarget ?? null;
       lastRecordKey.current = rowKey(selected);
       setPosition(offset + index);
     },

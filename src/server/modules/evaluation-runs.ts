@@ -57,7 +57,7 @@ const listQuery = z.strictObject({
   state: z.enum(["all", "active", "ended", "attention"]).default("all"),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
-const versionsQuery = listQuery.pick({ search: true, offset: true });
+const versionsQuery = listQuery.pick({ search: true, offset: true }).extend({kind:z.literal("ordinary").optional()});
 const ordinal = z.coerce.number().int().min(1).max(10000);
 
 export function registerEvaluationRuns({
@@ -139,6 +139,7 @@ export function registerEvaluationRuns({
           projectId,
           filter.data.search,
           filter.data.offset,
+          filter.data.kind==="ordinary",
         );
       }),
   );

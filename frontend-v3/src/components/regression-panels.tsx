@@ -1,7 +1,33 @@
-import { useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { RegressionResultItem } from "./regression-result-item";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { AdoptOriginal } from "./regression-adopt";
+import { ManualRegressionItem } from "./regression-manual-item";
+import { LoadingBlock } from "./state-view";
+import { useProjectAccess } from "@/hooks/use-project-access";
+import { removeSharedDraftRecord } from "@/services/drafts";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "./ui/alert-dialog";
+import { RegressionRunActions } from "./regression-run-actions";
+import type { RegressionSearch } from "@/lib/regression-navigation";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "./ui/select";
+import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, Download, ListChecks, Plus } from "lucide-react";
+import { Download, ListChecks } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
@@ -14,7 +40,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "./ui/dialog";
-import { EvaluationRunButton, type EvaluationRunScope } from "./evaluation-run";
+import type { EvaluationRunScope } from "./evaluation-run";
 import { regressionResultFile } from "@/lib/regression-export";
 import { fullRunTime } from "../../../src/download-names";
 import { planBatches, issueGroups } from "@/lib/regression-plans";
@@ -27,7 +53,7 @@ import {
   stateLabel,
   downloadPlan,
   type Purpose,
-  type Catalog,
+  type EvidenceRef,
   type CaseRow,
   type Requirement,
   type ResultRow,
@@ -72,159 +98,6 @@ function Pager({
     </div>
   );
 }
-export function RegressionLibrary({
-  project,
-  actor,
-  write,
-  back,
-}: {
-  project: string;
-  actor: string;
-  write: boolean;
-  back: () => void;
-}) {
-  const navigate = useNavigate(),
-    client = useQueryClient();
-  const [open, setOpen] = useState(false),
-    [name, setName] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [keyword, setKeyword] = useState("");
-  const catalog = useQuery({
-    queryKey: ["reg-catalog", project, actor],
-    queryFn: ({ signal }) => request<Catalog>(regPath(project), { signal }),
-  });
-  async function create() {
-    if (!name.trim() || busy) return;
-    setBusy(true);
-    try {
-      const d = await mutation<{ draft: { id: string } }>(regPath(project) + "/drafts", "POST", {
-        name: name.trim(),
-      });
-      await client.invalidateQueries({ queryKey: ["reg-catalog", project] });
-      setOpen(false);
-      await navigate({
-        to: "/projects/$projectId/test-sets/drafts/$draftId",
-        params: { projectId: project, draftId: d.draft.id },
-      });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  const ds = (catalog.data?.drafts ?? []).filter((s) => s.name.includes(keyword)),
-    vs = (catalog.data?.versions ?? []).filter((s) => s.name.includes(keyword));
-  return (
-    <div className="mx-auto max-w-7xl">
-      <Button size="sm" variant="ghost" className="mb-3" onClick={back}>
-        <ArrowLeft />
-        全部测试集
-      </Button>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">回归测试集</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            整理待改进的问题，复测必须保持的能力。
-          </p>
-        </div>
-        {write && (
-          <Button onClick={() => setOpen(true)}>
-            <Plus />
-            新建回归测试集
-          </Button>
-        )}
-      </div>
-      <Card className={frame}>
-        <div className={header}>
-          <h2 className="font-semibold">项目回归集</h2>
-          <Input
-            className="max-w-xs"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder="搜索回归集"
-            aria-label="搜索回归集"
-          />
-        </div>
-        {catalog.isError ? (
-          <ErrorLine error={catalog.error} />
-        ) : catalog.isPending ? (
-          <p className="p-5">正在读取…</p>
-        ) : !ds.length && !vs.length ? (
-          <div className="p-8 text-center">
-            <ListChecks className="mx-auto mb-3 size-7 text-muted-foreground" />
-            <h3 className="font-medium">{keyword ? "没有匹配的回归集" : "尚无回归测试集"}</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {keyword ? "试试其他名称。" : "可从评测报告点「整理回归用例」，或在这里手动建集。"}
-            </p>
-          </div>
-        ) : (
-          <>
-            {ds.map((d) => (
-              <Link
-                className="flex items-center gap-3 border-b px-5 py-3 hover:bg-muted/30"
-                key={d.id}
-                to="/projects/$projectId/test-sets/drafts/$draftId"
-                params={{ projectId: project, draftId: d.id }}
-              >
-                <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
-                <span className="text-sm text-muted-foreground">草稿 · {d.count} 题</span>
-                <ChevronRight className="size-4" />
-              </Link>
-            ))}
-            {vs.map((v) => (
-              <Link
-                className="flex items-center gap-3 border-b px-5 py-3 hover:bg-muted/30"
-                key={v.versionId}
-                to="/projects/$projectId/test-sets/$testSetId"
-                params={{ projectId: project, testSetId: v.testSetId }}
-                search={{ version: v.versionId }}
-              >
-                <span className="min-w-0 flex-1 truncate font-medium">{v.name}</span>
-                <span className="text-sm text-muted-foreground">
-                  {v.label} · {v.count} 题
-                </span>
-                <ChevronRight className="size-4" />
-              </Link>
-            ))}
-          </>
-        )}
-      </Card>
-      <Dialog
-        open={open}
-        onOpenChange={(v) => {
-          if (!busy) setOpen(v);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>新建回归测试集</DialogTitle>
-            <DialogDescription>先创建草稿，再添加题目和验收要求。</DialogDescription>
-          </DialogHeader>
-          <label className="grid gap-1 text-sm">
-            测试集名称
-            <Input
-              maxLength={200}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoFocus
-            />
-          </label>
-          {error && <ErrorLine error={error} />}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              取消
-            </Button>
-            <Button disabled={busy || !name.trim()} onClick={() => void create()}>
-              创建草稿
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
 export function RegressionCases({
   project,
   actor,
@@ -234,6 +107,8 @@ export function RegressionCases({
   versionScope,
   revision,
   write,
+  focus,
+  lastRunId,
 }: {
   project: string;
   actor: string;
@@ -243,37 +118,79 @@ export function RegressionCases({
   versionScope?: EvaluationRunScope;
   revision?: number;
   write: boolean;
+  focus: RegressionSearch;
+  lastRunId?: string;
 }) {
-  const path = regPath(project) + "/" + kind + "/" + id;
+  const path = regPath(project) + "/" + kind + "/" + encodeURIComponent(id),
+    client = useQueryClient();
+  const canExport = useProjectAccess(project).data?.capabilities.export === true;
   const q = useQuery({
-    queryKey: ["reg-cases", project, actor, kind, id, revision],
-    queryFn: ({ signal }) => request<{ active: boolean; items: CaseRow[] }>(path, { signal }),
+    queryKey: ["reg-cases", project, actor, kind, id, revision, "checklist"],
+    queryFn: ({ signal }) =>
+      request<{
+        active: boolean;
+        items: CaseRow[];
+        latest?: { ordinal: number; key: string; result: string; runId: string }[];
+      }>(path + (kind === "versions" ? "?latest=1" : ""), { signal }),
     retry: false,
   });
   const [group, setGroup] = useState(""),
-    [use, setUse] = useState(""),
+    [use, setUse] = useState("all"),
     [page, setPage] = useState(0),
-    [expanded, expand] = useState(false),
-    [batch, setBatch] = useState(""),
-    [editing, setEditing] = useState<{ row: CaseRow; req: Requirement }>();
-  if (q.isError) return <ErrorLine error={q.error} />;
-  if (!q.data?.active) return null;
-  const all = q.data.items.flatMap((row) => row.requirements.map((req) => ({ row, req })));
-  const groups = [...new Set(all.map((x) => x.req.group))];
-  const nums = (p: Purpose) => all.filter((x) => x.req.purpose === p).length;
+    [batch, setBatch] = useState("");
+  const [editing, setEditing] = useState<{ row: CaseRow; req: Requirement }>(),
+    [manual, setManual] = useState<CaseRow>(),
+    [adopt, setAdopt] = useState<CaseRow>();
+  const [removing, remove] = useState<CaseRow>(),
+    [deleting, setDeleting] = useState(false),
+    [removeError, setRemoveError] = useState("");
+  const all = (q.data?.items ?? []).flatMap((row) => row.requirements.map((req) => ({ row, req })));
+  const groups = [...new Set(all.map((x) => x.req.group).filter(Boolean))];
   const rows = all.filter(
-    ({ req }) => (!group || req.group === group) && (!use || req.purpose === use),
+    ({ req }) => (!group || req.group === group) && (use === "all" || req.purpose === use),
   );
-  const plans = planBatches(rows);
-  const issues = issueGroups(rows);
-  const active = plans.get(batch) ?? plans.values().next().value;
+  const plans = planBatches(rows),
+    issues = issueGroups(rows),
+    active = plans.get(batch) ?? plans.values().next().value;
   const pg = Math.min(page, Math.max(0, Math.ceil(rows.length / 10) - 1));
+  const locator = useRef(""),
+    focused = useRef<HTMLTableRowElement>(null);
+  const matches = (row: CaseRow, req: Requirement) =>
+    (focus.record
+      ? row.id === focus.record
+      : Boolean(focus.ordinal) && row.ordinal === focus.ordinal) &&
+    (!focus.requirement || req.key === focus.requirement);
+  const focusKey = [id, focus.record, focus.ordinal, focus.requirement].join(":");
+  useEffect(() => {
+    if (locator.current === focusKey || !q.data || (!focus.record && !focus.ordinal)) return;
+    const idx = all.findIndex((x) => matches(x.row, x.req));
+    locator.current = focusKey;
+    if (idx < 0) {
+      toast.info("原来的验收项已变化，请核对清单。");
+      return;
+    }
+    setUse("all");
+    setGroup("");
+    setPage(Math.floor(idx / 10));
+    requestAnimationFrame(() => focused.current?.scrollIntoView({ block: "center" }));
+  }, [focusKey, q.data]);
+  async function refresh() {
+    await Promise.all([
+      q.refetch(),
+      client.invalidateQueries({ queryKey: ["reg-draft-detail", project, actor, id] }),
+      client.invalidateQueries({ queryKey: ["reg-catalog", project] }),
+      client.invalidateQueries({ queryKey: ["reg-usage", project] }),
+    ]);
+  }
+  if (q.isError) return <ErrorLine error={q.error} />;
+  if (q.isPending) return <LoadingBlock />;
+  if (!q.data?.active) return <p className="text-sm text-muted-foreground">清单当前不可用。</p>;
   function csv() {
     downloadPlan(
       name,
       [
         [
-          "问题组",
+          "验证主题",
           "优先级",
           "独立题数",
           "出现次数",
@@ -283,7 +200,7 @@ export function RegressionCases({
           "验收方式",
         ],
         ...issues.map((x) => [
-          x.name,
+          x.name || "未设置主题",
           x.critical ? "关键" : "普通",
           String(x.questions),
           String(x.occurrences),
@@ -306,198 +223,372 @@ export function RegressionCases({
       ],
       JSON.stringify([actor, project]),
       id,
-      [versionScope?.versionLabel, group, use ? purposeLabel[use as Purpose] : ""]
+      [versionScope?.versionLabel, group, use !== "all" ? purposeLabel[use as Purpose] : ""]
         .filter(Boolean)
         .join("_"),
     );
   }
+
   return (
     <Card className={frame}>
       <div className={header}>
         <div>
-          <h2 className="flex items-center gap-2 font-semibold">
-            <ListChecks className="size-4 text-primary" />
-            回归验收清单
-          </h2>
+          <h2 className="font-semibold">验收清单</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            待改进 {nums("improve")} 项 · 必须保持 {nums("protect")} 项 · 共 {q.data.items.length}{" "}
-            题
+            {q.data.items.length} 题 · {all.length} 项验收要求
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => expand(!expanded)}>
-            {expanded ? "收起清单" : "查看清单"}
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
           {versionScope && write && active && (
-            <EvaluationRunButton
+            <RegressionRunActions
+              project={project}
+              actor={actor}
               scope={{
                 ...versionScope,
                 regression: {
                   ordinals: [...active.ordinals],
-                  label: group || "回归验收",
                   checks: active.checks,
                   requirements: active.requirements,
+                  label: group || "回归验收",
                 },
               }}
+              {...(lastRunId && !group && use === "all" && !batch ? { lastRunId } : {})}
             />
           )}
         </div>
       </div>
-      {(expanded || plans.size > 1) && (
-        <div className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="筛选问题组"
-              className={selectStyle}
-              value={group}
-              onChange={(e) => {
-                setGroup(e.target.value);
+      {all.length > 0 && (
+        <div className="flex flex-wrap gap-2 px-4 py-3">
+          <Select
+            value={use}
+            onValueChange={(v) => {
+              setUse(v);
+              setPage(0);
+            }}
+          >
+            <SelectTrigger aria-label="筛选用途" className="w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部用途</SelectItem>
+              <SelectItem value="improve">待改进</SelectItem>
+              <SelectItem value="protect">必须保持</SelectItem>
+            </SelectContent>
+          </Select>
+          {groups.length > 0 && (
+            <Select
+              value={!group ? "all" : "g:" + group}
+              onValueChange={(v) => {
+                setGroup(v === "all" ? "" : v.slice(2));
                 setPage(0);
               }}
             >
-              <option value="">全部问题组</option>
-              {groups.map((g) => (
-                <option key={g}>{g}</option>
-              ))}
-            </select>
-            <select
-              aria-label="筛选回归用途"
-              className={selectStyle}
-              value={use}
-              onChange={(e) => {
-                setUse(e.target.value);
-                setPage(0);
-              }}
-            >
-              <option value="">全部用途</option>
-              <option value="improve">待改进</option>
-              <option value="protect">必须保持</option>
-            </select>
-            {rows.length > 0 && (
-              <Button size="sm" variant="outline" onClick={csv}>
-                <Download />
-                导出改进清单
-              </Button>
-            )}
-          </div>
-          {versionScope && plans.size > 1 && (
-            <label className="grid gap-1 text-sm">
-              选择本次评分批次
-              <select
-                value={plans.has(batch) ? batch : [...plans.keys()][0]}
-                className={selectStyle}
-                onChange={(e) => setBatch(e.target.value)}
-              >
-                {[...plans].map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.label} · {v.ordinals.size} 题
-                  </option>
+              <SelectTrigger aria-label="验证主题" className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部验证主题</SelectItem>
+                {groups.map((g) => (
+                  <SelectItem key={g} value={"g:" + g}>
+                    {g}
+                  </SelectItem>
                 ))}
-              </select>
-            </label>
+              </SelectContent>
+            </Select>
           )}
-          {expanded && !group && issues.length > 0 && (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {issues.slice(0, 8).map((x) => (
-                <button
-                  key={x.name}
-                  className="rounded-md border p-3 text-left hover:bg-muted/40"
-                  onClick={() => {
-                    setGroup(x.name);
-                    setPage(0);
-                  }}
-                >
-                  <strong className="text-sm">{x.name}</strong>
-                  <p className="text-xs text-muted-foreground">
-                    {x.critical ? "关键 · " : ""}
-                    {x.questions} 道独立题 · 出现 {x.occurrences} 次
-                  </p>
-                </button>
-              ))}
-            </div>
+          {versionScope && plans.size > 1 && (
+            <Select
+              value={plans.has(batch) ? batch : [...plans.keys()][0]!}
+              onValueChange={setBatch}
+            >
+              <SelectTrigger aria-label="本次评分批次" className="w-full max-w-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[...plans].map(([k, v]) => (
+                  <SelectItem key={k} value={k}>
+                    {v.label} · {v.ordinals.size} 题
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
-          {expanded &&
-            (rows.length ? (
-              rows.slice(pg * 10, pg * 10 + 10).map(({ row, req }) => (
-                <div
-                  key={row.id + req.key}
-                  className="flex flex-wrap items-start justify-between gap-2 border-t pt-3 text-sm"
-                >
-                  <div className="min-w-0 flex-1">
-                    <span className="text-xs text-muted-foreground">
-                      第 {row.ordinal} 题 · {req.group} · {purposeLabel[req.purpose]}
-                      {req.critical && " · 关键"}
-                    </span>
-                    <p className="line-clamp-2 break-words font-medium">
-                      {row.question || "尚未填写问题"}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {req.label}
-                      {req.goal && " · " + req.goal}
-                    </p>
-                    <EvidenceLinks project={project} refs={req.refs} />
-                  </div>
-                  {kind === "drafts" && write && (
-                    <Button size="sm" variant="ghost" onClick={() => setEditing({ row, req })}>
-                      编辑验收项
-                    </Button>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                添加题目后可在这里整理问题组和期望行为。
-              </p>
-            ))}
-          {expanded && <Pager page={pg} total={rows.length} change={setPage} />}
+          {canExport && rows.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={csv}>
+              <Download />
+              导出改进清单
+            </Button>
+          )}
         </div>
       )}
+      {rows.length ? (
+        <table className="w-full table-fixed text-sm">
+          <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="px-4 py-2 font-medium">题目和收录依据</th>
+              <th className="hidden w-[28%] px-4 py-2 font-medium sm:table-cell">验收条件</th>
+              <th className="w-[32%] px-4 py-2 text-right font-medium sm:w-[23%]">
+                {kind === "drafts" ? "操作" : "最近验收"}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(pg * 10, pg * 10 + 10).map(({ row, req }) => {
+              const result = q.data.latest?.find(
+                (i) => i.ordinal === row.ordinal && i.key === req.key,
+              );
+              const methods = (req.defaults ?? []).map(
+                (d) =>
+                  d.label +
+                  (d.rule === "minimum"
+                    ? " ≥ " + d.minimum
+                    : d.rule === "boolean"
+                      ? " · 为真"
+                      : " · 需收分"),
+              );
+              const rule = methods.join("、") || req.label;
+              const isFocused = matches(row, req),
+                isManual = row.requirements.every((r) => r.refs.length === 0);
+              return (
+                <tr
+                  key={row.id + req.key}
+                  {...(isFocused ? { ref: focused } : {})}
+                  className={
+                    "border-t align-top " + (isFocused ? "bg-accent" : "hover:bg-accent/35")
+                  }
+                >
+                  <td className="px-4 py-3">
+                    <p className="text-xs text-muted-foreground">
+                      第 {row.ordinal} 题 · {purposeLabel[req.purpose]}
+                      {req.group && " · " + req.group}
+                      {req.critical && " · 关键"}
+                    </p>
+                    <p className="mt-1 break-words font-medium">{row.question || "尚未填写问题"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground sm:hidden">
+                      {rule}
+                      {req.goal && " · " + req.goal}
+                    </p>
+                    {row.origin ? (
+                      <Link
+                        className="mr-2 text-xs text-primary"
+                        to="/projects/$projectId/test-sets/$testSetId"
+                        params={{ projectId: project, testSetId: row.origin.testSetId }}
+                        search={{ version: row.origin.versionId, ordinal: row.origin.ordinal }}
+                      >
+                        原题 · 第 {row.origin.ordinal} 题
+                      </Link>
+                    ) : row.publication ? (
+                      <Link
+                        className="mr-2 text-xs text-primary"
+                        to="/projects/$projectId/test-sets/$testSetId"
+                        params={{ projectId: project, testSetId: row.publication.testSetId }}
+                        search={{ version: row.publication.versionId }}
+                      >
+                        来源版本
+                      </Link>
+                    ) : null}
+                    <EvidenceLinks project={project} refs={req.refs} />
+                  </td>
+                  <td className="hidden px-4 py-3 sm:table-cell">
+                    <span>{rule}</span>
+                    {req.goal && <p className="mt-1 text-xs text-muted-foreground">{req.goal}</p>}
+                  </td>
+                  <td className="px-3 py-3 text-right">
+                    {kind === "drafts" && write ? (
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEditing({ row, req })}
+                        >
+                          编辑要求
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={"第 " + row.ordinal + " 题更多操作"}
+                            >
+                              更多
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onSelect={() => (isManual ? setManual(row) : setAdopt(row))}
+                            >
+                              {isManual ? "编辑手工题目" : "采用新版原题"}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-destructive"
+                              onSelect={() => {
+                                setRemoveError("");
+                                remove(row);
+                              }}
+                            >
+                              从草稿移除整题
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    ) : result ? (
+                      <Link
+                        to="/projects/$projectId/evaluations/$runId"
+                        params={{ projectId: project, runId: result.runId }}
+                        search={{ ordinal: row.ordinal, requirement: req.key }}
+                        className="text-primary"
+                      >
+                        {resultLabel[result.result] ?? result.result}
+                      </Link>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">暂无验收记录</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+          {all.length
+            ? "没有匹配的验收项。"
+            : "清单中尚无题目。可从测试集、报告收录，或手动添加验收项。"}
+        </div>
+      )}
+      <Pager page={pg} total={rows.length} change={setPage} />
       {editing && (
         <EditRequirement
           path={path}
           {...editing}
           close={() => setEditing(undefined)}
-          refresh={() => void q.refetch()}
+          refresh={() => void refresh()}
         />
+      )}
+      {manual && (
+        <ManualRegressionItem
+          project={project}
+          draftId={id}
+          row={manual}
+          onClose={() => setManual(undefined)}
+          refresh={refresh}
+        />
+      )}
+      {adopt && (
+        <AdoptOriginal
+          project={project}
+          draftId={id}
+          row={adopt}
+          close={() => setAdopt(undefined)}
+          refresh={refresh}
+        />
+      )}
+      {removing && (
+        <AlertDialog
+          open
+          onOpenChange={(v) => {
+            if (!v && !deleting) remove(undefined);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>从草稿移除第 {removing.ordinal} 题？</AlertDialogTitle>
+              <AlertDialogDescription>
+                本草稿将同时移除该题的 {removing.requirements.length} 项验收要求。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {removeError && (
+              <p role="alert" className="text-sm text-destructive">
+                {removeError}
+              </p>
+            )}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>取消</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={deleting}
+                onClick={async (event) => {
+                  event.preventDefault();
+                  setDeleting(true);
+                  try {
+                    await removeSharedDraftRecord(project, id, removing.id, removing.revision);
+                    remove(undefined);
+                    await refresh();
+                  } catch (e) {
+                    setRemoveError((e as Error).message);
+                    await refresh();
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+              >
+                移除整题
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
     </Card>
   );
 }
 function EvidenceLinks({ project, refs }: { project: string; refs: Requirement["refs"] }) {
-  if (!refs.length) return null;
+  if (!refs.length) return <span className="text-xs text-muted-foreground">人工来源</span>;
+  const pairs = new Map<string, EvidenceRef[]>();
+  for (const [index, entry] of refs.entries()) {
+    const ref = entry as EvidenceRef,
+      k = ref.pairId ?? "single-" + index;
+    const list = pairs.get(k) ?? [];
+    list.push(ref);
+    pairs.set(k, list);
+  }
   return (
-    <details className="mt-1 text-xs text-muted-foreground">
-      <summary className="cursor-pointer">来源与入库时的判定（{refs.length} 条）</summary>
-      <ul className="mt-1 space-y-1">
-        {refs.map((entry, index) => {
-          const r = entry as import("@/services/regression").EvidenceRef;
-          return (
-            <li key={r.run + ":" + index}>
-              {r.side === "baseline" ? "基准" : "本次"} · {r.state ? stateLabel[r.state] : "待核对"}
-              {r.value !== undefined && " · 得分 " + String(r.value)}
-              {r.threshold !== undefined && " · 及格线 " + r.threshold}
-              {r.at && " · " + new Date(r.at).toLocaleString("zh-CN")}
-              {r.reason && " · " + r.reason}{" "}
-              {r.publication ? (
-                <Link
-                  to="/projects/$projectId/test-sets/$testSetId"
-                  params={{ projectId: project, testSetId: r.publication.testSetId }}
-                  search={{ version: r.publication.versionId }}
-                >
-                  打开来源版本
-                </Link>
-              ) : (
-                <RegressionEvidence
-                  project={project}
-                  run={r.run}
-                  ordinal={r.ordinal}
-                  label={"查看当前记录 · 第 " + r.ordinal + " 题"}
-                />
-              )}
-            </li>
-          );
-        })}
-      </ul>
+    <details className="mt-2 text-xs text-muted-foreground">
+      <summary className="w-fit cursor-pointer">收录依据 · {refs.length} 条记录</summary>
+      <div className="mt-2 space-y-2">
+        {[...pairs].map(([key, list]) => (
+          <div key={key} className="border-l pl-2">
+            {list.map((r, n) => (
+              <div key={n} className="my-1 flex flex-wrap items-center gap-x-2">
+                <span>
+                  {r.side === "baseline" ? "基准" : r.pairId ? "候选" : "收录时"} ·{" "}
+                  {stateLabel[r.state ?? "unknown"]}
+                  {r.value !== undefined && " · 得分 " + String(r.value)}
+                  {r.threshold !== undefined && " · 及格线 " + r.threshold}
+                </span>
+                {r.reason && <span>{r.reason}</span>}
+                {r.origin ? (
+                  <Link
+                    to="/projects/$projectId/test-sets/$testSetId"
+                    params={{ projectId: project, testSetId: r.origin.testSetId }}
+                    search={{ version: r.origin.versionId, ordinal: r.origin.ordinal }}
+                    className="text-primary"
+                  >
+                    原题 · 第 {r.origin.ordinal} 题
+                  </Link>
+                ) : r.publication && !r.unavailable ? (
+                  <Link
+                    to="/projects/$projectId/test-sets/$testSetId"
+                    params={{ projectId: project, testSetId: r.publication.testSetId }}
+                    search={{ version: r.publication.versionId }}
+                    className="text-primary"
+                  >
+                    来源版本 · 历史原题未定位
+                  </Link>
+                ) : r.unavailable ? (
+                  <span>来源不可读取</span>
+                ) : null}
+                {!r.unavailable && r.run && (
+                  <RegressionEvidence
+                    project={project}
+                    run={r.run}
+                    ordinal={r.ordinal}
+                    label={r.side === "baseline" ? "基准作答" : r.pairId ? "候选作答" : "入库作答"}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
     </details>
   );
 }
@@ -557,17 +648,18 @@ function EditRequirement({
         </DialogHeader>
         <label className="grid gap-1 text-sm">
           用途
-          <select
-            className={selectStyle}
-            value={purpose}
-            onChange={(e) => P(e.target.value as Purpose)}
-          >
-            <option value="improve">待改进</option>
-            <option value="protect">必须保持</option>
-          </select>
+          <Select value={purpose} onValueChange={(v) => P(v as Purpose)}>
+            <SelectTrigger aria-label="用途">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="improve">待改进</SelectItem>
+              <SelectItem value="protect">必须保持</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
         <label className="grid gap-1 text-sm">
-          问题组
+          验证主题（可选）
           <Input value={group} maxLength={100} onChange={(e) => G(e.target.value)} />
         </label>
         <label className="grid gap-1 text-sm">
@@ -583,7 +675,7 @@ function EditRequirement({
           <Button variant="outline" onClick={close}>
             取消
           </Button>
-          <Button disabled={busy || !group.trim()} onClick={() => void save()}>
+          <Button disabled={busy} onClick={() => void save()}>
             保存验收项
           </Button>
         </DialogFooter>
@@ -593,6 +685,9 @@ function EditRequirement({
 }
 
 export function RegressionResults({
+  scope,
+  focusOrdinal,
+  focusRequirement,
   project,
   actor,
   id,
@@ -607,6 +702,9 @@ export function RegressionResults({
   actor: string;
   id: string;
   write: boolean;
+  scope: EvaluationRunScope;
+  focusOrdinal?: number | undefined;
+  focusRequirement?: string | undefined;
   updated: string;
   runName: string;
   versionLabel: string;
@@ -626,15 +724,30 @@ export function RegressionResults({
       retry: false,
     });
   const [filter, F] = useState(""),
-    [opened, O] = useState(false),
-    [page, P] = useState(0),
+    [opened, O] = useState(true),
+    [page, P] = useState<number>(),
     [edit, E] = useState<ResultRow>();
   if (q.isError) return <ErrorLine error={q.error} />;
   if (!q.data?.active) return null;
   const rows = q.data.items,
     stats = (s: string) => rows.filter((r) => r.result === s).length;
   const filtered = rows.filter((r) => !filter || r.result === filter);
-  const pg = Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1));
+  const byQuestion = new Map<number, ResultRow[]>();
+  for (const row of filtered) {
+    const items = byQuestion.get(row.ordinal) ?? [];
+    items.push(row);
+    byQuestion.set(row.ordinal, items);
+  }
+  const questions = [...byQuestion].sort(
+    (a, b) =>
+      Number(b[1].some((r) => r.state === "failed")) -
+        Number(a[1].some((r) => r.state === "failed")) || a[0] - b[0],
+  );
+  const linkedIndex = questions.findIndex(([ordinal]) => ordinal === focusOrdinal);
+  const pg = Math.min(
+    page ?? Math.floor(Math.max(0, linkedIndex) / 10),
+    Math.max(0, Math.ceil(questions.length / 10) - 1),
+  );
   const critical = rows.filter((r) => r.critical && r.state === "failed").length;
   const sectionStats = (purpose: Purpose) => {
     const cases = rows.filter((r) => r.purpose === purpose);
@@ -664,7 +777,7 @@ export function RegressionResults({
         <div>
           <h2 className="flex items-center gap-2 font-semibold">
             <ListChecks className="size-4 text-primary" />
-            回归结果
+            验收结果
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
             {new Set(rows.map((r) => r.ordinal)).size} 道本次选题 · {rows.length} 项验收要求
@@ -738,14 +851,26 @@ export function RegressionResults({
       {opened && (
         <div className="p-4">
           {canExport && filtered.length > 0 && (
-            <div className="mb-3 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={() => void exportRows("html")}>
-                <Download />
-                下载回归报告
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => void exportRows("csv")}>
-                下载验收明细 CSV
-              </Button>
+            <div className="mb-3 flex items-center gap-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="outline">
+                    <Download />
+                    导出
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => void exportRows("html")}>
+                    验收报告 HTML
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void exportRows("csv")}>
+                    验收明细 CSV
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <span className="text-xs text-muted-foreground">
+                当前范围 · {questions.length} 题 / {filtered.length} 项
+              </span>
             </div>
           )}
           <label className="flex items-center gap-2 text-sm">
@@ -766,40 +891,30 @@ export function RegressionResults({
               ))}
             </select>
           </label>
-          {filtered.slice(pg * 10, pg * 10 + 10).map((r) => (
-            <div
-              key={r.ordinal + r.key}
-              className="mt-3 flex flex-wrap justify-between gap-2 border-t pt-3 text-sm"
-            >
-              <div className="min-w-0 flex-1">
-                <span className="text-xs text-muted-foreground">
-                  第 {r.ordinal} 题 · {r.group} · {r.label}
-                </span>
-                <p className="font-medium">{r.question}</p>
-                <p>
-                  {resultLabel[r.result]}
-                  {r.critical && " · 关键"}
-                  {r.reason && " · " + r.reason}
-                </p>
-                <RegressionEvidence
+          {questions.slice(pg * 10, pg * 10 + 10).map(([ordinal, requirements]) => (
+            <section className="mt-4" key={ordinal}>
+              <h3 className="break-words font-semibold">
+                第 {ordinal} 题 · {requirements[0]?.question}
+              </h3>
+              {requirements.map((r) => (
+                <RegressionResultItem
+                  key={r.runId + ":" + r.key}
                   project={project}
-                  run={r.runId}
-                  ordinal={r.ordinal}
-                  label="查看本次作答"
+                  scope={scope}
+                  row={r}
+                  write={write}
+                  decide={() => E(r)}
+                  selected={
+                    r.ordinal === focusOrdinal && (!focusRequirement || r.key === focusRequirement)
+                  }
                 />
-                <EvidenceLinks project={project} refs={r.refs} />
-              </div>
-              {r.manual && write && (
-                <Button variant="outline" size="sm" onClick={() => E(r)}>
-                  人工复核
-                </Button>
-              )}
-            </div>
+              ))}
+            </section>
           ))}
           {!filtered.length && (
             <p className="py-4 text-sm text-muted-foreground">当前筛选没有验收项。</p>
           )}
-          <Pager page={pg} total={filtered.length} change={P} />
+          <Pager page={pg} total={questions.length} change={P} />
         </div>
       )}
       {edit && (

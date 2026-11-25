@@ -1593,13 +1593,16 @@ it("recovers a killed Worker before send and after full response but before rece
       "SELECT ordinal FROM evaluation_run_item WHERE run_id=$1 FOR UPDATE",
       [second.id],
     );
+    const lockerPid = (await receipt.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
     returnAnswer.release();
     await expect
       .poll(
         async () =>
           (
             await db.query(
-              "SELECT count(*)::int AS total FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%UPDATE evaluation_run_item SET status=''succeeded''%'",
+              // Each completed turn is checkpointed before the final run-item receipt.
+              "SELECT count(*)::int AS total FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE '%UPDATE evaluation_run_item SET %'",
+              [lockerPid],
             )
           ).rows[0].total,
         { timeout: 10000 },
@@ -2360,6 +2363,39 @@ it("executes a random frozen sample through the SDK and reuses synchronized data
   expect(result.status).toBe("completed");
   expect(result.snapshotId).toBe((await runRead(getRun(first.id))).snapshotId);
 }, 60000);
+
+it("repeats a regression run with the exact item and requirement selection, retries idempotently and checks source/config",async()=>{
+  const root="/api/projects/"+projectId;
+  const created=await post(root+"/regression/drafts",{name:"按上次配置运行"},headers,200);
+  const draft=root+"/collaborative-drafts/"+created.draft.id;
+  for(const question of ["首次","固定二","固定三"]){
+    await post(draft+"/records",{chat:{input:{messages:[{role:"user",content:question}]},metadata:{}}},headers,201);
+  }
+  const frozen=await post(draft+"/publish",{revision:(await runRead(draft)).draft.revision},headers,201);
+  const path=setPath+"/"+frozen.testSet.id+"/versions/"+frozen.version.id, scope=path+"/evaluation-runs";
+  const checks=[{ordinal:2,key:"first"},{ordinal:3,key:"first"}];
+  const original=await post(scope,{...(await intent(path,2)),selection:"sequential",regressionOrdinals:[2,3],regressionChecks:checks});
+  expect((await done(original.id)).status).toBe("completed");
+  const repeat={repeatRunId:original.id,requestKey:randomUUID()};
+  const [a,b]=await Promise.all([post(scope,repeat),post(scope,repeat)]);
+  expect(a.id).toBe(b.id);
+  const state=(await db.query("SELECT regression_checks,parent_run_id,item_count FROM evaluation_run WHERE id=$1",[a.id])).rows[0];
+  expect(state).toMatchObject({regression_checks:checks,parent_run_id:original.id,item_count:2});
+  expect((await db.query("SELECT ordinal FROM evaluation_run_item WHERE run_id=$1 ORDER BY ordinal",[a.id])).rows.map(x=>x.ordinal)).toEqual([2,3]);
+  const other=await publish("不同来源版本",[record("无关题目")]);
+  expect((await post(other+"/evaluation-runs",{...repeat,requestKey:randomUUID()},headers,409)).error.code).toBe("evaluation_parent_invalid");
+  expect((await done(a.id)).status).toBe("completed");
+  // A changed application revision must disable fast repeat. Restore the profile for unrelated fixtures.
+  try{
+    await db.query(`INSERT INTO evaluation_profile_revision(profile_id,revision,settings,credential,updated_by,check_code,checked_at)
+      SELECT profile_id,revision+1,settings,credential,updated_by,check_code,checked_at FROM evaluation_profile_revision WHERE profile_id=$1 AND revision=$2`,[application.id,application.revision]);
+    await db.query("UPDATE evaluation_profile SET current_revision=$2+1 WHERE id=$1",[application.id,application.revision]);
+    expect((await post(scope,{...repeat,requestKey:randomUUID()},headers,409)).error.code).toBe("evaluation_preview_changed");
+  }finally{
+    await db.query("UPDATE evaluation_profile SET current_revision=$2 WHERE id=$1",[application.id,application.revision]);
+    await db.query("DELETE FROM evaluation_profile_revision WHERE profile_id=$1 AND revision=$2+1",[application.id,application.revision]);
+  }
+},60000);
 
 it("rejects unsupported run mapping before jobs or remote writes, retaining synchronization support", async () => {
   const path = await publish("仅单轮受理", [

@@ -6,7 +6,7 @@ import { EvaluationRunButton } from "@/components/evaluation-run";
 import { SourceInfo } from "@/components/processing-review";
 import { EvaluationSyncDialog, showEvaluationExternalCopies } from "@/components/evaluation-sync";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { SelectionHistory } from "@/components/selection-history";
@@ -14,8 +14,11 @@ import { toast } from "sonner";
 import { downloadVersionBundle } from "@/services/version-download";
 
 import { Button } from "@/components/ui/button";
-import { RegressionCollect } from "@/components/regression-collect";
-import { RegressionCases } from "@/components/regression-panels";
+import { RegressionCollect, RegressionCollectionScope } from "@/components/regression-collect";
+import { allSourceOrdinals } from "@/lib/regression-collection";
+import { RegressionUsage } from "@/components/regression-usage";
+import { regressionSearch } from "@/lib/regression-navigation";
+import { useRegressionCatalog } from "@/components/regression-library";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -69,7 +72,10 @@ export const Route = createFileRoute("/projects/$projectId/test-sets/$testSetId"
   ): {
     version: string | undefined;
     evaluationHistory?: true | undefined;
+    ordinal?: number;
+    requirement?: string;
   } => ({
+    ...regressionSearch(search),
     version: typeof search["version"] === "string" ? search["version"] : undefined,
     evaluationHistory: search["evaluationHistory"] === true ? true : undefined,
   }),
@@ -79,9 +85,9 @@ export const Route = createFileRoute("/projects/$projectId/test-sets/$testSetId"
 function TestSetDetailPage() {
   const { projectId, testSetId } = Route.useParams();
   const access = useProjectAccess(projectId);
-  const { version, evaluationHistory } = Route.useSearch();
+  const { version, evaluationHistory, ordinal, requirement } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const [selectedVersionId, setSelectedVersionId] = useState(version);
+  const selectedVersionId = version;
   const [startingDraft, setStartingDraft] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [syncVersionId, setSyncVersionId] = useState<string>();
@@ -131,31 +137,28 @@ function TestSetDetailPage() {
   const fallbackVersionId = fallback.data?.items.find(
     (item) => item.id === testSetId,
   )?.currentVersionId;
-  const versionId = selectedVersionId ?? fallbackVersionId;
+  const regFallback = useRegressionCatalog(projectId,access.actorId, access.canRead && !selectedVersionId && fallback.isSuccess && !fallbackVersionId);
+  const versionId = selectedVersionId ?? fallbackVersionId ?? regFallback.data?.versions.find(v=>v.testSetId===testSetId)?.versionId;
   const detail = useQuery({
     queryKey: ["solo-test-set-version", projectId, testSetId, versionId],
     queryFn: () => getSoloTestSetVersion(projectId, testSetId, versionId!),
     enabled: Boolean(versionId),
   });
-  useEffect(() => {
-    if (version && version !== selectedVersionId) setSelectedVersionId(version);
-  }, [selectedVersionId, version]);
   function selectVersion(id: string) {
-    setSelectedVersionId(id);
     void navigate({
       to: "/projects/$projectId/test-sets/$testSetId",
       params: { projectId, testSetId },
       search: { version: id },
     });
   }
-  if (!versionId && fallback.data)
+  if (!versionId && fallback.data && !regFallback.isPending)
     return <main className="mx-auto max-w-7xl py-8">未找到这个测试集。</main>;
   return (
     <main className="mx-auto max-w-7xl">
       <StateView
         retainDataOnError
         isRefreshing={detail.isFetching}
-        isLoading={fallback.isLoading || detail.isLoading}
+        isLoading={fallback.isLoading || regFallback.isLoading || detail.isLoading}
         error={fallback.error ?? detail.error}
         data={detail.data}
         isEmpty={() => false}
@@ -165,6 +168,7 @@ function TestSetDetailPage() {
         }}
       >
         {(data) => {
+          if (data.version.regression) return <Navigate replace to="/projects/$projectId/regressions/$testSetId" params={{projectId,testSetId}} search={{version:data.version.id,...(ordinal&&{ordinal}),...(requirement&&{requirement}),...(evaluationHistory&&{tab:"runs" as const})}}/>;
           const selectedHasChild = data.graph.nodes.some(
             (node) => node.parentVersionId === data.version.id,
           );
@@ -267,7 +271,6 @@ function TestSetDetailPage() {
                         {actionLabel}
                       </Button>
                     )}
-                    {access.canWrite && <RegressionCollect project={projectId} actor={access.actorId} runId={data.version.id} published/>}
                     {access.canWrite && !data.version.regression && (
                       <EvaluationRunButton
                         key={data.version.id}
@@ -352,7 +355,7 @@ function TestSetDetailPage() {
                   </>
                 }
               />
-              <RegressionCases project={projectId} actor={access.actorId} id={data.version.id} kind="versions" name={data.testSet.name} write={access.canWrite} versionScope={{projectId,testSetId,versionId:data.version.id,versionLabel:data.version.label}}/>
+              {access.canRead && <RegressionUsage project={projectId} actor={access.actorId} versionId={data.version.id}/>}
               <VersionSummary data={data} />
               {access.canWrite && drafts.isError && (
                 <div className="mb-4">
@@ -416,7 +419,8 @@ function TestSetDetailPage() {
                 />
               )}
               <VersionRecordBrowser
-                key={"records:" + data.version.id}
+                key={"records:" + data.version.id + ":" + (ordinal ?? "")}
+                initialOrdinal={ordinal}
                 projectId={projectId}
                 testSetId={testSetId}
                 versionId={data.version.id}
@@ -1432,14 +1436,18 @@ function VersionRecordBrowser({
   projectId,
   testSetId,
   versionId,
+  initialOrdinal,
 }: {
   projectId: string;
   testSetId: string;
   versionId: string;
+  initialOrdinal?: number | undefined;
 }) {
   const { density } = useRecordDensity();
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialOrdinal ? Math.ceil(initialOrdinal / 10) : 1);
+  const located = useRef(false);
+  const sourceAccess = useProjectAccess(projectId);
   const [filters, setFilters] = useState<VersionFilters>(emptyVersionFilters);
   const [draft, setDraft] = useState<VersionFilters>(emptyVersionFilters);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -1462,6 +1470,12 @@ function VersionRecordBrowser({
   const detail = useRecordDetail({ rowKey: (record) => record.ordinal, rows: items, offset, total, pageSize: 10,
     onPageChange: setPage, pending: records.isPending || blockingError, mode });
   const row = detail.row;
+  useEffect(() => {
+    if (!initialOrdinal || located.current || records.isPending || records.isError) return;
+    const index = items.findIndex(item => item.ordinal === initialOrdinal);
+    if(index >= 0) { located.current = true; detail.open(index); }
+    else { located.current = true; setPage(1); toast.info("此版本未找到指定题目。"); }
+  }, [initialOrdinal, items, detail, records.isPending, records.isError]);
   const pages = Math.max(1, Math.ceil(total / 10));
   const options = records.data?.filterOptions ?? { sourceFiles: [], metadataFields: [] };
   const chips = [
@@ -1520,6 +1534,7 @@ function VersionRecordBrowser({
   }
 
   return (
+    <RegressionCollectionScope project={projectId} actor={sourceAccess.actorId} runId={versionId} published enabled={sourceAccess.canWrite}>
     <section className="mb-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[15rem] flex-1">
@@ -1533,6 +1548,8 @@ function VersionRecordBrowser({
             }}
           />
         </div>
+        <RegressionCollect {...(chips.length || search ? { filterKey: JSON.stringify([filters, search]),
+          loadFilter: () => allSourceOrdinals((offset) => listSoloVersionRecords(projectId, testSetId, versionId, { offset, limit: 50, search, ...filters })) } : {})} />
         <Popover open={filterOpen} onOpenChange={setFilterOpen}>
           <PopoverTrigger asChild>
             <Button
@@ -1693,7 +1710,7 @@ function VersionRecordBrowser({
         : mode === "reading" ? (
           <ReadingRecords rows={items} rowKey={(record) => record.ordinal} offset={offset}
             label={(record) => "第 " + record.ordinal + " 条"} onOpen={detail.open}
-            render={(record, showMetadata) => <VersionRecordBody record={record} showMetadata={showMetadata} />} />
+            render={(record, showMetadata) => <><VersionRecordBody record={record} showMetadata={showMetadata} /><RegressionCollect ordinal={record.ordinal} /><RegressionUsage compact project={projectId} actor={sourceAccess.actorId} versionId={versionId} ordinal={record.ordinal}/></>} />
         ) : <Card className="overflow-hidden rounded-md">
         <CardContent className="overflow-x-auto p-0">
           <table className={`material-record-table record-table-density-${density} w-full text-sm`}>
@@ -1722,6 +1739,8 @@ function VersionRecordBrowser({
                     </td>
                     <td className="px-4 py-2">
                       <RecordPreview text={versionQuestion(record)} question />
+                      <RegressionCollect ordinal={record.ordinal} />
+                      <RegressionUsage compact project={projectId} actor={sourceAccess.actorId} versionId={versionId} ordinal={record.ordinal}/>
                     </td>
                     <td className="px-4 py-2">
                       <RecordPreview text={record.expectedOutput} />
@@ -1750,11 +1769,13 @@ function VersionRecordBrowser({
         title={row ? "第 " + row.ordinal + " 条记录" : "记录详情"} description="测试集版本"
         navigation={detail.navigation} onRestoreFocus={detail.restoreFocus}
         widthPreferenceKey="langset:test-set-record-width">
+        {row && sourceAccess.canRead && <RegressionUsage compact project={projectId} actor={sourceAccess.actorId} versionId={versionId} ordinal={row.ordinal}/>}
         {row ? <VersionRecordBody record={row} /> : records.isError ? (
           <Button variant="outline" onClick={() => void records.refetch()}>重试读取记录</Button>
         ) : <p role="status">正在读取记录…</p>}
       </RecordDetailSheet>
     </section>
+    </RegressionCollectionScope>
   );
 }
 

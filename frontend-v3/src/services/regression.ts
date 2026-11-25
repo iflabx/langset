@@ -8,6 +8,7 @@ import { createSharedDraft } from "./drafts";
 export type Purpose = "improve" | "protect";
 export type State = "passed" | "failed" | "unknown";
 export type Criterion = {
+  canSetMinimum?: boolean;
   key: string;
   label: string;
   rule: string;
@@ -30,10 +31,46 @@ export type SourceRow = {
   criteria: Criterion[];
 };
 export type Catalog = {
-  drafts: { id: string; name: string; count: number; parent?: string }[];
-  versions: { testSetId: string; versionId: string; name: string; label: string; count: number }[];
+  drafts: {
+    id: string;
+    name: string;
+    count: number;
+    parent?: string;
+    testSetId?: string | null;
+    sources?: SuiteSource[];
+  }[];
+  versions: {
+    testSetId: string;
+    versionId: string;
+    name: string;
+    label: string;
+    count: number;
+    sources?: SuiteSource[];
+    latestRun?: SuiteRun | null;
+  }[];
+};
+export type SuiteSource = { testSetId: string; versionId: string; name: string; label: string };
+export type SuiteRun = {
+  canRepeat?: boolean;
+  id: string;
+  name: string;
+  agent: string;
+  count: number;
+  createdAt: string;
+  versionId: string;
+  status?: string;
+  summary?: { passed: number; failed: number; unknown: number } | null;
 };
 export type EvidenceRef = {
+  origin?: {
+    testSetId: string;
+    versionId: string;
+    caseId: string;
+    revisionId: string;
+    ordinal: number;
+  };
+  pairId?: string;
+  unavailable?: boolean;
   publication?: { testSetId: string; versionId: string };
   run: string;
   ordinal: number;
@@ -55,9 +92,11 @@ export type Requirement = {
   critical: boolean;
   manual?: boolean;
   baseline: State;
-  refs: { run: string; ordinal: number }[];
+  refs: EvidenceRef[];
 };
 export type CaseRow = {
+  origin?: EvidenceRef["origin"];
+  publication?: EvidenceRef["publication"];
   sourceKey?: string;
   id: string;
   ordinal: number;
@@ -66,13 +105,18 @@ export type CaseRow = {
   requirements: Requirement[];
 };
 export type ResultRow = Omit<Requirement, "refs"> & {
+  origin?: NonNullable<EvidenceRef["origin"]>;
+  publication?: NonNullable<EvidenceRef["publication"]>;
   runId: string;
   reason: string;
   ordinal: number;
   question: string;
   state: State;
   result: string;
-  refs: { run: string; ordinal: number }[];
+  refs: EvidenceRef[];
+  value?: string | number | boolean;
+  threshold?: number;
+  decisionHistory?: { verdict: State; reason: string; at: string; actor: string }[];
 };
 export const stateLabel: Record<State, string> = {
   passed: "通过",

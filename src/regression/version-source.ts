@@ -38,6 +38,14 @@ export async function publishedSource(
     return {
       ordinal: Number(row.ordinal),
       caseId: String(row.case_id),
+      origin: {
+        testSetId: String(v.id),
+        versionId: id,
+        caseId: String(row.case_id),
+        revisionId: String(row.case_revision_id),
+        ordinal: Number(row.ordinal),
+      },
+      inheritedOrigin: row.review?.origin,
       sourceKey: String(
         row.review?.sourceKey ??
           (row.regression_id ? "regcase:" + row.case_id : row.case_revision_id),

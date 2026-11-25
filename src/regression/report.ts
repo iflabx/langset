@@ -1,5 +1,6 @@
 import { availableVersion } from "../evaluation/snapshot-source.js";
 import { getRun } from "../evaluation/runs.js";
+import { resolveOrigins } from "./lineage.js";
 import {
   hash,
   readSource,
@@ -14,7 +15,7 @@ export function defaultRequirement(): Requirement {
   return {
     key: "first",
     purpose: "improve",
-    group: "首次验收",
+    group: "",
     goal: "",
     critical: false,
     criterion: "manual",
@@ -26,7 +27,13 @@ export function defaultRequirement(): Requirement {
     refs: [],
   };
 }
-export async function report(db: Db, p: string, actor: string, runId: string) {
+export async function report(
+  db: Db,
+  p: string,
+  actor: string,
+  runId: string,
+  detail = true,
+) {
   const run = await getRun(db, p, runId);
   if (!run.version_id) return { active: false as const, items: [] };
   const version = await db.query(
@@ -41,9 +48,15 @@ export async function report(db: Db, p: string, actor: string, runId: string) {
     [run.version_id],
   );
   const specs = new Map(frozen.rows.map((r) => [r.case_id, r.review]));
+  if (detail) await resolveOrigins(db, p, [...specs.values()]);
   const manual = await db.query(
-    "SELECT ordinal,requirement,verdict,reason FROM regression_manual_verdict WHERE run_id=$1",
-    [runId],
+    `SELECT m.ordinal,m.requirement,m.verdict,m.reason,
+      CASE WHEN $2::boolean THEN coalesce((SELECT jsonb_agg(jsonb_build_object(
+      'verdict',e.verdict,'reason',e.reason,'actor',coalesce(u.display_name,u.username),'at',e.at) ORDER BY e.at DESC,e.id DESC)
+      FROM regression_decision_event e JOIN app_user u ON u.id=e.actor_id WHERE e.run_id=m.run_id AND e.ordinal=m.ordinal AND e.requirement=m.requirement),
+      jsonb_build_array(jsonb_build_object('verdict',m.verdict,'reason',m.reason,'actor',coalesce(a.display_name,a.username),'at',m.updated_at))) END AS history
+      FROM regression_manual_verdict m JOIN app_user a ON a.id=m.actor_id WHERE m.run_id=$1`,
+    [runId, detail],
   );
   const overrides = new Map(
     manual.rows.map((r) => [r.ordinal + ":" + r.requirement, r]),
@@ -95,6 +108,8 @@ export async function report(db: Db, p: string, actor: string, runId: string) {
         return {
           runId: run.id,
           ordinal: item.ordinal,
+          origin: specs.get(item.caseId)?.origin,
+          publication: specs.get(item.caseId)?.publication,
           question: item.record.question,
           key: req.key,
           purpose: req.purpose,
@@ -122,6 +137,9 @@ export async function report(db: Db, p: string, actor: string, runId: string) {
                         ? "缺少可判定的评分"
                         : "",
           manual: !!req.manual,
+          decisionHistory: decision?.history ?? [],
+          value: score?.value,
+          threshold: score?.threshold,
           refs: req.refs,
         };
       }),

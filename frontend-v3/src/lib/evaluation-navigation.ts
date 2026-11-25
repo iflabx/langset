@@ -27,22 +27,30 @@ export function evaluationListSearch(search: Record<string, unknown>): Evaluatio
 }
 
 export type EvaluationRunSearch = {
+  ordinal?: number | undefined;
+  requirement?: string | undefined;
   from?: "all" | "project" | "version" | undefined;
   list?: EvaluationListSearch | undefined;
 };
 
 export function evaluationRunSearch(search: Record<string, unknown>): EvaluationRunSearch {
-  const { from, list } = search;
-  if (from === "version") return { from };
+  const { from, list, ordinal, requirement } = search;
+  const n = typeof ordinal === "string" && /^\d+$/.test(ordinal) ? Number(ordinal) : ordinal;
+  const focus = {
+    ...(typeof n === "number" && Number.isSafeInteger(n) && n > 0 && { ordinal: n }),
+    ...(boundedString(requirement) && { requirement: boundedString(requirement) }),
+  };
+  if (from === "version") return { from, ...focus };
   if (from === "all" || from === "project")
     return {
+      ...focus,
       from,
       list:
         list && typeof list === "object"
           ? evaluationListSearch(list as Record<string, unknown>)
           : undefined,
     };
-  return {};
+  return focus;
 }
 
 declare module "@tanstack/react-router" {

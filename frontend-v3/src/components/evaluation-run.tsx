@@ -277,7 +277,7 @@ export function EvaluationRunDialog({
   return (
     <DialogContent className="flex max-h-[88dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-lg p-0 sm:max-w-lg">
       <DialogHeader className="shrink-0 p-6 pb-4">
-        <DialogTitle>{unsentOnly ? "补测未发送的题目" : "发起评测"}</DialogTitle>
+        <DialogTitle>{unsentOnly ? "补测未发送的题目" : scope && "regression" in scope && scope.regression ? "运行回归" : "发起评测"}</DialogTitle>
         <DialogDescription>
           {scope && "bindingId" in scope ? "从 Langfuse 外部数据集读取用例"
             : scope ? "使用已发布测试集版本" : "选择评测来源"}
@@ -757,7 +757,7 @@ function RunForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={(!valid && !frozen) || sending}>
-          {sending ? "正在提交…" : frozen ? "重试提交" : "开始评测 · " + count + " 题"}
+          {sending ? "正在提交…" : frozen ? "重试提交" : (batch ? "开始运行 · " : "开始评测 · ") + count + " 题"}
         </Button>
       </DialogFooter>
     </form>

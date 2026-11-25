@@ -5,6 +5,7 @@ import {
   BookOpen,
   ChevronDown,
   ClipboardCheck,
+  ListChecks,
   Database,
   MessageSquare,
   Settings,
@@ -198,6 +199,16 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
                         >
                           <ClipboardCheck className="size-4" />
                           {!collapsed && <span>评测</span>}
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
+                  {access.canRead && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton asChild isActive={pathname.includes("/regressions")}>
+                        <Link to="/projects/$projectId/regressions" params={{ projectId }} aria-label="回归测试">
+                          <ListChecks className="size-4" />
+                          {!collapsed && <span>回归测试</span>}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>

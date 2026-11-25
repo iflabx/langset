@@ -5,7 +5,7 @@ import { DraftRecordResize } from "@/components/draft-record-resize";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { registerAssistantFlush, flushAssistantInput } from "@/services/assistant-page-bridge";
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Files, MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -36,7 +36,7 @@ import {
   type OnlineUser,
 } from "@/services/collaboration";
 import { mergeRecordSnapshot, type FieldConflict, type RecordField } from "@/services/merge-draft";
-import { RegressionCases } from "@/components/regression-panels";
+import { regressionSearch } from "@/lib/regression-navigation";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import {
   addSharedDraftRecord,
@@ -53,6 +53,7 @@ import type { MetadataEntry } from "@/services/workspace";
 import "@/draft-workspace.css";
 
 export const Route = createFileRoute("/projects/$projectId/test-sets/drafts/$draftId")({
+  validateSearch: regressionSearch,
   component: DraftWorkspaceRoute,
 });
 function DraftWorkspaceRoute() {
@@ -76,6 +77,7 @@ function newRecordBody(questions: DraftQuestions, expectedOutput: string, entrie
 }
 
 function DraftWorkspace() {
+  const legacySearch = Route.useSearch();
   const { projectId, draftId } = Route.useParams();
   const access = useProjectAccess(projectId);
   const recordLayout = useRef<HTMLDivElement>(null);
@@ -1165,6 +1167,7 @@ function DraftWorkspace() {
       </main>
     );
   }
+  if(data?.draft.regression) return <Navigate replace to="/projects/$projectId/regressions/drafts/$draftId" params={{projectId,draftId}} search={legacySearch}/>;
   return (
     <main className="draft-workspace mx-auto w-full max-w-7xl pb-12">
       <StateView
@@ -1245,7 +1248,6 @@ function DraftWorkspace() {
                         ? "未保存"
                         : "已保存"}</span>
             </p>
-            <RegressionCases project={projectId} actor={access.actorId} id={draft.id} kind="drafts" name={draft.name} revision={draft.revision} write={canEdit}/>
             {(syncIssue || error || conflict || draft.suspended) && (
               <Card className="mb-5 min-w-0">
                 <CardContent className="p-0">

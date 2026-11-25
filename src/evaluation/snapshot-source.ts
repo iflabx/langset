@@ -79,6 +79,7 @@ export async function evaluationVersions(
   projectId: string,
   search: string,
   offset: number,
+  ordinary = false,
 ) {
   const { rows } = await db.query<{
     items: {
@@ -95,12 +96,13 @@ export async function evaluationVersions(
               v.item_count::int AS count, v.published_at
        FROM test_set ts JOIN test_set_version v ON v.test_set_id=ts.id
        WHERE ts.project_id=$1 AND ${availableVersion} AND v.item_count>0
+         AND (NOT $4::boolean OR NOT EXISTS (SELECT FROM regression_version rv WHERE rv.version_id=v.id))
          AND ($2='' OR strpos(lower(ts.name || ' ' || v.version_label),lower($2))>0)
      )
      SELECT (SELECT count(*)::int FROM matching) AS total,
        COALESCE(jsonb_agg(to_jsonb(page)-'published_at' ORDER BY published_at DESC,"versionId" DESC),'[]') AS items
      FROM (SELECT * FROM matching ORDER BY published_at DESC,"versionId" DESC LIMIT 20 OFFSET $3) page`,
-    [projectId, search, offset],
+    [projectId, search, offset, ordinary],
   );
   return rows[0];
 }

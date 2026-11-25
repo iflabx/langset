@@ -388,6 +388,32 @@ export async function admitEvaluationRun(
   actorId: string,
   input: unknown,
 ) {
+  const repeat = z.strictObject({
+    repeatRunId: id,
+    requestKey: z.string().regex(/^[A-Za-z0-9_-]{12,128}$/u),
+  }).safeParse(input);
+  let previous: EvaluationRun | undefined;
+  if (repeat.success) {
+    previous = await getRun(db, scope.projectId, repeat.data.repeatRunId);
+    if (!terminalRuns.includes(previous.status) || previous.test_set_id !== scope.testSetId ||
+        previous.version_id !== scope.versionId || !previous.regression_checks?.length ||
+        (previous.score_checklist && previous.score_checklist.version !== externalChecklistVersion))
+      fail("evaluation_parent_invalid");
+    const snapshot = await db.query("SELECT mapping FROM evaluation_snapshot WHERE id=$1 AND project_id=$2",
+      [previous.snapshot_id, scope.projectId]);
+    const checks = previous.score_checklist?.version === externalChecklistVersion ? previous.score_checklist : undefined;
+    input = {
+      name: previous.name, requestKey: repeat.data.requestKey, sourceHash: previous.source_hash,
+      applicationId: previous.application_id, applicationRevision: previous.application_revision,
+      connectionId: previous.connection_id, connectionRevision: previous.connection_revision,
+      mapping: snapshot.rows[0]?.mapping, snapshotId: previous.snapshot_id, count: previous.item_count,
+      selection: "sequential", regressionChecks: previous.regression_checks,
+      regressionOrdinals: [...new Set(previous.regression_checks.map(r => r.ordinal))],
+      ...(previous.score_mode === "langfuse" && { scoreMode: "langfuse" }),
+      ...(checks && { scoreChecks: checks.checks.map(({ id, required, ...check }) => check),
+        ...(checks.environment && { onDemandScoring: true }) }),
+    };
+  }
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) fail("evaluation_run_invalid", 422);
   const { requestKey, ...intent } = parsed.data;
@@ -396,6 +422,7 @@ export async function admitEvaluationRun(
       projectId: scope.projectId,
       testSetId: scope.testSetId,
       versionId: scope.versionId,
+      ...(previous && { repeatRunId: previous.id }),
       ...intent,
     }),
   );
@@ -493,6 +520,8 @@ export async function admitEvaluationRun(
         checklist = freezeExternalChecklist(settings.checks);
       }
     }
+    if (previous && canonicalJson(previous.score_checklist ?? null) !== canonicalJson(checklist ?? null))
+      fail("evaluation_checklist_changed");
     const scoreMode = intent.unsentOnly ? parent?.score_mode : intent.scoreMode;
     if (intent.unsentOnly && scoreMode === "langfuse" &&
       (parent!.connection_id !== connection.id || parent!.connection_revision !== connection.revision))
@@ -532,7 +561,7 @@ export async function admitEvaluationRun(
 
     const runId = await enqueueEvaluationRun(client, {
       projectId: scope.projectId, scope, source, target, connection, snapshotId,
-      parentId: parent?.id, requestKey, intentHash, actorId, name: intent.name,
+      parentId: parent?.id ?? previous?.id, requestKey, intentHash, actorId, name: intent.name,
       count: intent.count, scoreMode: checklist || scoreMode === "langfuse" ? "langfuse" : undefined,
       ...(checklist && { checklist }),
     });
@@ -672,9 +701,11 @@ export async function evaluationRunDetail(
       completed_at: Date | null;
       author: string;
       repair_status: string | null;
+      regression_version: boolean;
       remote_run_id: string | null;
     }>(
       `SELECT s.endpoint,s.remote_project_id,s.dataset_id,s.mapping,s.mapping_version,s.external_binding_id,s.external_error,s.completed_at,COALESCE(u.display_name,u.username) AS author,
+       EXISTS(SELECT 1 FROM regression_version WHERE version_id=s.version_id) AS regression_version,
        j.status AS repair_status,(SELECT remote_run_id FROM evaluation_run_item WHERE run_id=$2 AND link_status='linked' AND trace_status='verified' ORDER BY ordinal LIMIT 1) AS remote_run_id
        FROM evaluation_snapshot s JOIN app_user u ON u.id=$3 LEFT JOIN job j ON j.id=$4 WHERE s.id=$1`,
       [run.snapshot_id, run.id, run.actor_id, run.report_job_id],
@@ -721,6 +752,8 @@ export async function evaluationRunDetail(
     connection: { id: run.connection_id, revision: run.connection_revision },
     snapshotId: run.snapshot_id,
     mapping: meta.mapping,
+    regression: meta.regression_version,
+    regressionRepeatable: Boolean(run.regression_checks?.length),
     parentRunId: run.parent_run_id,
     count: run.item_count,
     timeoutSeconds: run.timeout_seconds,

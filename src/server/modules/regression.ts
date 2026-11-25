@@ -25,6 +25,13 @@ import {
   type Review,
 } from "../../regression/sources.js";
 import { defaultRequirement, report } from "../../regression/report.js";
+import {
+  history,
+  latestChecks,
+  resolveOrigins,
+  usage,
+} from "../../regression/lineage.js";
+import { adopt, adoption, protect } from "../../regression/follow-up.js";
 
 type Params = { projectId: string; id: string };
 const first = z.object({ name: z.string().trim().min(1).max(200) });
@@ -74,7 +81,15 @@ export function registerRegression({
   }
   app.get<{ Params: Params }>(path, guard, (req, rep) =>
     allow(req, rep, "read", async (p, a) =>
-      catalog(db, p, await hasProjectCapability(db, p, a, "write")),
+      catalog(
+        db,
+        p,
+        await hasProjectCapability(db, p, a, "write"),
+        z.object({ summary: z.literal("1").optional() }).parse(req.query)
+          .summary
+          ? a
+          : undefined,
+      ),
     ),
   );
   app.post<{ Params: Params }>(path + "/drafts", guard, (req, rep) =>
@@ -86,6 +101,41 @@ export function registerRegression({
         { name, regression: true },
         req.headers["idempotency-key"],
       );
+    }),
+  );
+  app.get<{ Params: Params }>(path + "/usage", guard, (req, rep) =>
+    allow(req, rep, "read", async (p, a) => {
+      const q = z
+        .object({
+          versionId: z.string().min(1).optional(),
+          runId: z.string().min(1).optional(),
+          baseId: z.string().min(1).optional(),
+          ordinal: z.coerce.number().int().positive().optional(),
+        })
+        .parse(req.query);
+      const found = await usage(
+        db,
+        p,
+        q,
+        await hasProjectCapability(db, p, a, "write"),
+      );
+      const runs = new Map<string, Map<string, string>>();
+      for (const row of found.items) {
+        if (!row.latestRunId) continue;
+        if (!runs.has(row.latestRunId)) {
+          const results = (await report(db, p, a, row.latestRunId, false))
+            .items;
+          runs.set(
+            row.latestRunId,
+            new Map(results.map((r) => [r.ordinal + ":" + r.key, r.result])),
+          );
+        }
+        row.latestResult =
+          runs
+            .get(row.latestRunId)
+            ?.get(row.latestOrdinal + ":" + row.requirementKey) ?? null;
+      }
+      return found;
     }),
   );
   app.get<{ Params: Params }>(path + "/sources/:id", guard, (req, rep) =>
@@ -115,6 +165,55 @@ export function registerRegression({
       };
     }),
   );
+  app.get<{ Params: Params }>(path + "/drafts/:id/adopt", guard, (req, rep) =>
+    allow(req, rep, "write", async (p) => {
+      const { record } = z
+        .object({ record: z.string().min(1) })
+        .parse(req.query);
+      return adoption(db, p, req.params.id, record);
+    }),
+  );
+  app.post<{ Params: Params }>(path + "/drafts/:id/adopt", guard, (req, rep) =>
+    allow(req, rep, "write", (p, a) =>
+      write(db, p, a, (tx) =>
+        adopt(
+          tx,
+          p,
+          a,
+          req.params.id,
+          z
+            .object({
+              record: z.string(),
+              revision: z.number().int().nonnegative(),
+              versionId: z.string(),
+            })
+            .parse(req.body),
+        ),
+      ),
+    ),
+  );
+  app.post<{ Params: Params }>(
+    path + "/drafts/:id/protect",
+    guard,
+    (req, rep) =>
+      allow(req, rep, "write", (p, a) =>
+        write(db, p, a, (tx) =>
+          protect(
+            tx,
+            p,
+            a,
+            req.params.id,
+            z
+              .object({
+                ordinal: z.number().int().positive(),
+                key: z.string(),
+                runId: z.string(),
+              })
+              .parse(req.body),
+          ),
+        ),
+      ),
+  );
   app.post<{ Params: Params }>(
     path + "/drafts/:id/collect",
     guard,
@@ -140,6 +239,11 @@ export function registerRegression({
       WHERE draft_id=$1 AND NOT deleted ORDER BY position`,
         [req.params.id],
       );
+      await resolveOrigins(
+        db,
+        p,
+        rows.rows.flatMap((r) => (r.regression ? [r.regression] : [])),
+      );
       return {
         active: true,
         items: rows.rows.map((r, index) => ({
@@ -148,6 +252,8 @@ export function registerRegression({
           question: r.question,
           revision: r.revision,
           sourceKey: r.regression?.sourceKey,
+          origin: r.regression?.origin,
+          publication: r.regression?.publication,
           requirements: r.regression?.requirements ?? [defaultRequirement()],
         })),
       };
@@ -198,7 +304,7 @@ export function registerRegression({
     ),
   );
   app.get<{ Params: Params }>(path + "/versions/:id", guard, (req, rep) =>
-    allow(req, rep, "read", async (p) => {
+    allow(req, rep, "read", async (p, a) => {
       const version = await db.query(
         `SELECT rv.version_id FROM regression_version rv JOIN test_set_version v ON v.id=rv.version_id
       JOIN test_set ts ON ts.id=v.test_set_id WHERE rv.version_id=$1 AND ts.project_id=$2 AND ${availableVersion}`,
@@ -210,13 +316,47 @@ export function registerRegression({
       FROM resolve_version_members($1) vm JOIN case_revision cr ON cr.id=vm.case_revision_id LEFT JOIN regression_version_case rc ON rc.version_id=$1 AND rc.case_id=vm.case_id ORDER BY vm.ordinal`,
         [req.params.id],
       );
+      await resolveOrigins(
+        db,
+        p,
+        rows.rows.flatMap((r) => (r.review ? [r.review] : [])),
+      );
+      const runs = await history(db, p, req.params.id);
+      const latest = new Map<
+        string,
+        { ordinal: number; key: string; result: string; runId: string }
+      >();
+      if (
+        z.object({ latest: z.literal("1").optional() }).parse(req.query).latest
+      ) {
+        for (const [runId, checks] of await latestChecks(
+          db,
+          p,
+          req.params.id,
+        )) {
+          for (const r of (await report(db, p, a, runId, false)).items) {
+            const pair = r.ordinal + ":" + r.key;
+            if (checks.has(pair))
+              latest.set(pair, {
+                ordinal: r.ordinal,
+                key: r.key,
+                result: r.result,
+                runId: r.runId,
+              });
+          }
+        }
+      }
       return {
         active: true,
+        runs,
+        latest: [...latest.values()],
         items: rows.rows.map((r) => ({
           id: r.id,
           ordinal: r.ordinal,
           question: r.question,
           sourceKey: r.review?.sourceKey,
+          origin: r.review?.origin,
+          publication: r.review?.publication,
           requirements: r.review?.requirements ?? [defaultRequirement()],
         })),
       };
@@ -248,7 +388,9 @@ export function registerRegression({
           invalid("请选择已作答的人工验收项。");
         await tx.query(
           `INSERT INTO regression_manual_verdict(run_id,ordinal,requirement,verdict,reason,actor_id) VALUES($1,$2,$3,$4,$5,$6)
-      ON CONFLICT(run_id,ordinal,requirement) DO UPDATE SET verdict=excluded.verdict,reason=excluded.reason,actor_id=excluded.actor_id,updated_at=now()`,
+      ON CONFLICT(run_id,ordinal,requirement) DO UPDATE SET verdict=excluded.verdict,reason=excluded.reason,actor_id=excluded.actor_id,updated_at=now()
+      WHERE (regression_manual_verdict.verdict,regression_manual_verdict.reason,regression_manual_verdict.actor_id)
+        IS DISTINCT FROM (excluded.verdict,excluded.reason,excluded.actor_id)`,
           [req.params.id, d.ordinal, d.key, d.verdict, d.reason, a],
         );
         return { saved: true };

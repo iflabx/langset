@@ -26,6 +26,7 @@ export class DraftCreateError extends BusinessError {
 }
 export const draftSummary = (row: Record<string, unknown>) => ({
   id: String(row.id),
+  regression: row.regression === true,
   projectId: String(row.project_id),
   testSetId: row.test_set_id ? String(row.test_set_id) : null,
   parentVersionId: row.parent_version_id ? String(row.parent_version_id) : null,

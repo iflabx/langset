@@ -1,6 +1,7 @@
 import { request, type MetadataEntry } from "@/services/workspace";
 
 export type SharedDraft = {
+  regression?: boolean;
   id: string;
   projectId: string;
   testSetId: string | null;
@@ -147,10 +148,11 @@ export async function addSharedDraftRecord(
     expectedOutput?: string;
     metadata?: MetadataEntry[];
   } = {},
+  requestKey?: string,
 ) {
   return request<{ record: SharedDraftRecord; replayed?: boolean }>(
     `${item(projectId, draftId)}/records`,
-    json("POST", input),
+    { ...json("POST", input), ...(requestKey && {headers:{"content-type":"application/json","idempotency-key":requestKey}}) },
   ).then((result) => ({ ...result, record: editableDraftRecord(result.record) }));
 }
 export async function saveSharedDraftRecordField(

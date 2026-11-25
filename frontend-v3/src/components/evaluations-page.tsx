@@ -595,25 +595,28 @@ function NewEvaluation({
   );
 }
 
-function VersionPicker({
+export function VersionPicker({
   projectId,
   value,
   onChange,
+  ordinaryOnly = false,
 }: {
   projectId: string;
   value: Version | undefined;
   onChange: (version: Version | undefined) => void;
+  ordinaryOnly?: boolean;
 }) {
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
   const search = useListSearch(setPage);
   const versions = useQuery({
-    queryKey: ["evaluation-versions", projectId, search.committedSearch, page],
+    queryKey: ["evaluation-versions", projectId, search.committedSearch, page, ordinaryOnly],
     queryFn: ({ signal }) => {
       const query = new URLSearchParams({
         search: search.committedSearch,
         offset: String((page - 1) * versionPageSize),
       });
+      if (ordinaryOnly) query.set("kind", "ordinary");
       return request<{ items: Version[]; total: number }>(
         "/api/projects/" + encodeURIComponent(projectId) + "/evaluation-versions?" + query,
         { signal },

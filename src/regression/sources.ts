@@ -18,6 +18,10 @@ type Settings = {
   evaluatorVersion?: string;
 };
 export type Score = {
+  minimumBasis?: {
+    definition: Record<string, unknown>;
+    evaluatorVersion: string | null;
+  };
   configRule?: string;
   defaults?: Settings[];
   onDemand?: boolean;
@@ -28,7 +32,18 @@ export type Score = {
   value?: string | number | boolean;
   threshold?: number;
 };
-type Ref = {
+export type Origin = {
+  testSetId: string;
+  versionId: string;
+  caseId: string;
+  revisionId: string;
+  ordinal: number;
+};
+export type Ref = {
+  origin?: Origin;
+  pairId?: string;
+  protectedFrom?: string;
+  unavailable?: boolean;
   publication?: { testSetId: string; versionId: string };
   run: string;
   ordinal: number;
@@ -58,7 +73,12 @@ export type Requirement = {
   defaults?: Settings[];
   onDemand?: boolean;
 };
-export type Review = { sourceKey: string; requirements: Requirement[] };
+export type Review = {
+  sourceKey: string;
+  origin?: Origin;
+  publication?: Pick<Origin, "versionId" | "testSetId">;
+  requirements: Requirement[];
+};
 export type Db = Pick<Database, "query">;
 export const hash = (v: unknown) => sha256(canonicalJson(v));
 export const judged = (s: unknown): State =>
@@ -69,6 +89,33 @@ export const manualScore: Score = {
   rule: "manual",
   state: "unknown",
 };
+
+export function withMinimum(score: Score, minimum: number): Score {
+  if (!score.minimumBasis || !Number.isFinite(minimum))
+    throw new EvaluationProfileError(
+      422,
+      "只能为仅收分的数值评分器设置通过线。",
+    );
+  const { definition, evaluatorVersion } = score.minimumBasis;
+  const configRule = hash({ ...definition, check: "minimum", minimum });
+  return {
+    ...score,
+    configRule,
+    rule: hash([configRule, evaluatorVersion]),
+    threshold: minimum,
+    state:
+      typeof score.value === "number"
+        ? score.value >= minimum
+          ? "passed"
+          : "failed"
+        : "unknown",
+    defaults: score.defaults?.map((check) => ({
+      ...check,
+      rule: "minimum",
+      minimum,
+    })),
+  };
+}
 
 export async function readSource(
   db: Db,
@@ -120,6 +167,7 @@ export async function readSource(
       key: criterion,
       label: c.label,
       rule: hash(def),
+      definition: def,
       threshold: typeof def.minimum === "number" ? def.minimum : undefined,
     };
   });
@@ -152,6 +200,17 @@ export async function readSource(
       const v = c && "evidence" in c ? c.evidence?.value : undefined;
       scores.push({
         key: d.key,
+        ...(defaults?.some((x) => x.configId === d.key && x.rule === "received")
+          ? {
+              minimumBasis: {
+                definition: d.definition,
+                evaluatorVersion:
+                  c && "evidence" in c
+                    ? (c.evidence?.evaluatorVersion ?? null)
+                    : null,
+              },
+            }
+          : {}),
         configRule: d.rule,
         label: d.label,
         rule: hash([
@@ -192,6 +251,14 @@ export async function readSource(
     return {
       ordinal,
       caseId: String(row.case_id),
+      origin: {
+        testSetId: version.testSetId,
+        versionId: version.versionId,
+        caseId: String(row.case_id),
+        revisionId: String(row.case_revision_id),
+        ordinal,
+      },
+      inheritedOrigin: row.origin_review?.origin as Origin | undefined,
       sourceKey: String(
         row.origin_review?.sourceKey ??
           (row.regression_id ? "regcase:" + row.case_id : row.case_revision_id),
@@ -232,12 +299,13 @@ export function inspect(item: SourceItem, prior?: SourceItem) {
     status: item.status,
     stamp: item.stamp,
     priorStamp: matched?.stamp,
-    criteria: item.scores.map((s) => {
+    criteria: item.scores.map(({ minimumBasis, ...s }) => {
       const other = matched?.scores.find(
         (v) => v.key === s.key && v.rule === s.rule,
       );
       return {
         ...s,
+        canSetMinimum: !!minimumBasis && typeof s.value === "number",
         signal: signal(s, other),
         prior: other?.state,
         priorValue: other?.value,
