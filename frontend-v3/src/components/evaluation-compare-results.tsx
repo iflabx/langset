@@ -5,6 +5,10 @@ import {
   compareItems,
   groupId,
   samePassRule,
+  matchesComparison,
+  metricSummary,
+  type ComparisonFilter,
+  type ComparisonRow,
   type ComparisonItem,
   type ComparisonRun,
 } from "@/lib/evaluation-comparison";
@@ -13,7 +17,6 @@ import {
   scoreGroupKey,
   scoreGroupLabel,
   type Score,
-  type ScoreGroupSummary,
 } from "./evaluation-score-details";
 import { scoreCriterionText } from "./evaluation-checklist-settings";
 import { ResultText, readableQuestion } from "./evaluation-result-content";
@@ -21,13 +24,7 @@ import { RecordDetailSheet } from "./record-reader";
 import { ErrorBlock, LoadingBlock } from "./state-view";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "./ui/select";
+import { MetricPicker, type DisplayMetric } from "./evaluation-compare-metrics";
 import { request } from "@/services/workspace";
 import { Pagination } from "@/routes/index";
 
@@ -66,14 +63,14 @@ function AnswerColumn({
   actor,
   path,
   item,
-  metric,
+  metrics,
   role,
   target,
 }: {
   actor: string;
   path: string;
   item: ComparisonItem | undefined;
-  metric: string;
+  metrics: DisplayMetric[];
   role: string;
   target: string;
 }) {
@@ -84,8 +81,6 @@ function AnswerColumn({
       request<Answer>(path + "/items/" + item!.ordinal, { signal }),
     retry: false,
   });
-  const scores =
-    answer.data?.scores.filter((s) => scoreGroupKey(s) === metric) ?? [];
   return (
     <section className="min-w-0 space-y-3 rounded-lg border p-4">
       <h3 className="font-semibold">
@@ -139,15 +134,32 @@ function AnswerColumn({
           <h4 className="border-t pt-3 text-sm font-medium text-muted-foreground">
             评分理由
           </h4>
-          {scores.length ? (
-            scores.map((s) => (
-              <div key={s.id}>
-                <p className="mb-1 font-medium">得分 {displayScore(s.value)}</p>
-                <ResultText text={s.comment || "评分器未提供理由。"} />
+          {metrics.map((m) => {
+            const scores = answer.data.scores.filter(
+              (score) => scoreGroupKey(score) === m.key,
+            );
+            return (
+              <div key={m.key} className="space-y-2 border-l-2 pl-3">
+                <h5 className="break-words text-sm font-medium">{m.label}</h5>
+                {scores.length ? (
+                  scores.map((score) => (
+                    <div key={score.id}>
+                      <p className="mb-1 text-sm font-medium">
+                        得分 {displayScore(score.value)}
+                      </p>
+                      <ResultText
+                        text={score.comment || "评分器未提供理由。"}
+                      />
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-sm text-muted-foreground">缺评分</p>
+                )}
               </div>
-            ))
-          ) : (
-            <p className="text-sm text-muted-foreground">暂无这项评分。</p>
+            );
+          })}
+          {!metrics.length && (
+            <p className="text-sm text-muted-foreground">暂无评分。</p>
           )}
         </>
       )}
@@ -161,7 +173,7 @@ const labels = {
   up: "分数上升",
   unpaired: "无法比较",
 } as const;
-type Filter = keyof typeof labels;
+
 const changes = {
   unpaired: "无法比较",
   down: "下降",
@@ -173,6 +185,50 @@ const num = (n: number) =>
   Number(n.toPrecision(12)).toLocaleString("zh-CN", {
     maximumSignificantDigits: 12,
   });
+function scoreRule(metric: DisplayMetric) {
+  const { left, right } = metric;
+  if (!left || !right)
+    return left ? "仅基准报告有此项评分" : "仅对照报告有此项评分";
+  if (!metric.comparable) return "评分来源待核对";
+  if (samePassRule(left.criterion, right.criterion))
+    return scoreCriterionText(left.criterion!);
+  if (left.criterion || right.criterion)
+    return (
+      "基准" +
+      (left.criterion ? scoreCriterionText(left.criterion) : "仅记录分数") +
+      "，对照" +
+      (right.criterion ? scoreCriterionText(right.criterion) : "仅记录分数")
+    );
+  return "";
+}
+function ScoreChange({ score }: { score: ComparisonRow["scores"][number] }) {
+  return (
+    <span
+      className={
+        "inline items-baseline tabular-nums [&>svg]:mr-1 [&>svg]:inline-block " +
+        (score.change === "down"
+          ? "text-destructive"
+          : score.change === "up"
+            ? "text-chart-2"
+            : "text-muted-foreground")
+      }
+    >
+      {score.change === "down" ? (
+        <ArrowDownRight className="size-3.5" aria-hidden />
+      ) : score.change === "up" ? (
+        <ArrowUpRight className="size-3.5" aria-hidden />
+      ) : null}
+      {changes[score.change]}
+      {score.delta !== undefined &&
+        score.delta !== 0 &&
+        " " + num(Math.abs(score.delta))}
+    </span>
+  );
+}
+const summaryGrid =
+  "grid grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,.7fr))] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_repeat(3,6rem)] sm:gap-x-4";
+const itemGrid =
+  "grid grid-cols-[minmax(0,1fr)_minmax(2.5rem,0.45fr)_minmax(2.5rem,0.45fr)_minmax(3.4rem,0.62fr)] items-baseline gap-x-2 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_6rem] sm:gap-x-3";
 export function ComparisonResults({
   a,
   b,
@@ -194,23 +250,11 @@ export function ComparisonResults({
       Promise.all([readItems(pa, signal), readItems(pb, signal)]),
     retry: false,
   });
-  const [chosen, setChosen] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const [filter, setFilter] = useState<ComparisonFilter>("all");
   const [page, setPage] = useState(1);
   const [opened, setOpened] = useState<number>();
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const metrics = useMemo(() => {
-    const rightKeys = new Set(b.scoreGroups.map(groupId));
-    const common = a.scoreGroups.filter((g) => rightKeys.has(groupId(g)));
-    const groups = new Map<string, ScoreGroupSummary>();
-    for (const group of [...common, ...a.scoreGroups, ...b.scoreGroups])
-      groups.set(groupId(group), group);
-    return [...groups.values()];
-  }, [a.scoreGroups, b.scoreGroups]);
-  const metric = metrics.find((m) => groupId(m) === chosen) ?? metrics[0];
-  const key = metric ? groupId(metric) : "";
-  const ga = a.scoreGroups.find((m) => groupId(m) === key),
-    gb = b.scoreGroups.find((m) => groupId(m) === key);
   const sameConnection =
     a.connection.id === b.connection.id &&
     a.connection.revision === b.connection.revision;
@@ -219,39 +263,49 @@ export function ComparisonResults({
     a.checklist?.comparisonKey &&
     a.checklist.comparisonKey === b.checklist?.comparisonKey,
   );
-  const both = Boolean(
-    ga &&
-    gb &&
-    (metric?.source === "EVAL" ? metric.evaluatorIdentity : metric?.configId) &&
-    sameConnection,
-  );
+  const metrics = useMemo(() => {
+    const left = new Map(a.scoreGroups.map((g) => [groupId(g), g]));
+    const right = new Map(b.scoreGroups.map((g) => [groupId(g), g]));
+    const groups = new Map([...left, ...right]);
+    const catalog = [...groups.values()];
+    return Array.from(groups, ([key, g]): DisplayMetric => {
+      const ga = left.get(key),
+        gb = right.get(key);
+      return {
+        key,
+        label: scoreGroupLabel(g, catalog),
+        left: ga,
+        right: gb,
+        comparable: Boolean(
+          ga &&
+          gb &&
+          sameConnection &&
+          (g.source === "EVAL" ? g.evaluatorIdentity : g.configId),
+        ),
+        checkA: ga?.criterionCheckId,
+        checkB: gb?.criterionCheckId,
+      };
+    });
+  }, [a.scoreGroups, b.scoreGroups, sameConnection]);
+  const selected = useMemo(() => {
+    const subset = chosen && metrics.filter((m) => chosen.includes(m.key));
+    return subset?.length ? subset : metrics;
+  }, [chosen, metrics]);
   const rows = useMemo(
     () =>
       query.data
-        ? compareItems(
-            query.data[0],
-            query.data[1],
-            key,
-            both,
-            samePlan,
-            ga?.criterionCheckId,
-            gb?.criterionCheckId,
-          )
+        ? compareItems(query.data[0], query.data[1], selected, samePlan)
         : [],
-    [query.data, key, both, samePlan, ga, gb],
+    [query.data, selected, samePlan],
   );
-  const matches = (r: (typeof rows)[number], f: Filter) =>
-    f === "all" || (f === "newFail" ? r.newFailure : r.change === f);
-  const filtered = rows.filter((r) => matches(r, filter));
+  const summaries = useMemo(
+    () => selected.map((_, i) => metricSummary(rows, i)),
+    [rows, selected],
+  );
+  const filtered = rows.filter((r) => matchesComparison(r, filter));
   const pages = Math.max(1, Math.ceil(filtered.length / 20)),
     current = Math.min(page, pages);
   const detail = rows.find((r) => r.ordinal === opened);
-  const differentRules =
-    ga &&
-    gb &&
-    ((ga?.criterion?.rule ?? "received") !==
-      (gb?.criterion?.rule ?? "received") ||
-      ga?.criterion?.minimum !== gb?.criterion?.minimum);
   if (query.isError)
     return (
       <ErrorBlock
@@ -261,211 +315,250 @@ export function ComparisonResults({
     );
   if (query.isPending) return <LoadingBlock />;
   const common = rows.filter((r) => r.aItem && r.bItem).length;
-  const numeric = rows.filter((r) => r.delta !== undefined);
-  const mean = (side: "base" | "candidate") =>
-    numeric.reduce((sum, r) => sum + Number(r[side].value), 0) / numeric.length;
   return (
     <Card className="min-w-0">
-      <div className="space-y-3 border-b p-4 sm:p-5">
+      <section className="space-y-3 border-b p-4 sm:p-5" aria-label="评分汇总">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold">逐题对比</h2>
+            <h2 className="text-base font-semibold">评分汇总</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              两轮共同选中 {common} 题 · 可比较{" "}
-              {rows.filter((r) => r.comparable).length} 题
+              两轮共同选中 {common} 题
               {rows.length > common &&
                 " · 仅一轮选中 " + (rows.length - common) + " 题"}
             </p>
           </div>
-          {metrics.length > 1 ? (
-            <Select
-              value={key}
-              onValueChange={(v) => {
-                setChosen(v);
-                setFilter("all");
+          {metrics.length > 1 && (
+            <MetricPicker
+              metrics={metrics}
+              selected={selected}
+              onChange={(keys) => {
+                setChosen(keys);
                 setPage(1);
               }}
-            >
-              <SelectTrigger
-                aria-label="对比评分项"
-                className="max-w-full sm:w-72"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {metrics.map((m) => (
-                  <SelectItem value={groupId(m)} key={groupId(m)}>
-                    {scoreGroupLabel(m, metrics)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            metric && (
-              <span className="max-w-full break-words text-sm font-medium">
-                {scoreGroupLabel(metric, metrics)}
-              </span>
-            )
+            />
           )}
         </div>
-        {both && ga?.criterion && samePassRule(ga.criterion, gb?.criterion) && (
+        {metrics.length ? (
+          <div>
+            <div
+              className={
+                summaryGrid +
+                " border-b bg-muted/50 px-2 py-2 text-right text-xs font-medium text-muted-foreground sm:px-3"
+              }
+            >
+              <span className="text-left">评分器</span>
+              <span>基准均分</span>
+              <span>对照均分</span>
+              <span>均分变化</span>
+            </div>
+            <ul className="divide-y">
+              {selected.map((m, i) => {
+                const v = summaries[i]!,
+                  rule = scoreRule(m),
+                  group = m.left ?? m.right;
+                const nonNumeric =
+                  group?.dataType === "BOOLEAN" ||
+                  group?.dataType === "CATEGORICAL";
+                return (
+                  <li
+                    key={m.key}
+                    className={
+                      summaryGrid +
+                      " px-2 py-2.5 text-right text-sm tabular-nums [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere] sm:px-3"
+                    }
+                  >
+                    <div className="min-w-0 text-left">
+                      <p className="break-words font-medium">{m.label}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        {v.comparable} 题可比
+                        {v.numeric > 0 &&
+                          v.numeric < v.comparable &&
+                          " · 其中 " + v.numeric + " 题有数值评分"}
+                        {nonNumeric ? " · 非数值评分" : ""}
+                        {rule && " · " + rule}
+                      </p>
+                    </div>
+                    <span>{v.baseMean?.toFixed(2) ?? "—"}</span>
+                    <span>{v.candidateMean?.toFixed(2) ?? "—"}</span>
+                    <span
+                      className={
+                        v.delta === null || v.delta === 0
+                          ? "text-muted-foreground"
+                          : v.delta < 0
+                            ? "text-destructive"
+                            : "text-chart-2"
+                      }
+                    >
+                      {v.delta === null
+                        ? "—"
+                        : (v.delta > 0 ? "+" : v.delta < 0 ? "−" : "") +
+                          (Math.abs(v.delta) > 0 && Math.abs(v.delta) < 0.01
+                            ? num(Number(Math.abs(v.delta).toPrecision(2)))
+                            : Math.abs(v.delta).toFixed(2))}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-2 text-xs text-muted-foreground">
+              每项均分只计入两轮都有有效数值评分的同一道题。
+              {selected.some(
+                (m) =>
+                  m.comparable &&
+                  m.left?.source === "EVAL" &&
+                  !m.left.evaluatorVersion,
+              ) && " 未记录版本的评分器按同一评分来源对齐。"}
+            </p>
+          </div>
+        ) : (
           <p className="text-sm text-muted-foreground">
-            {scoreCriterionText(ga.criterion)}
-          </p>
-        )}
-        {both && metric?.source === "EVAL" && !metric.evaluatorVersion && (
-          <p className="text-xs text-muted-foreground">
-            本次按同一评分器对比，两份报告均未记录评分器版本。
+            两轮均未收到可展示的评分。
           </p>
         )}
         {a.checklist?.comparisonKey &&
           b.checklist?.comparisonKey &&
           !samePlan && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               两轮评分清单或连接不同，仅核对各项得分。
             </p>
           )}
-        {numeric.length > 0 && (
-          <p className="text-sm text-muted-foreground">
-            可比题均分{" "}
-            <span className="font-medium tabular-nums text-foreground">
-              {mean("base").toFixed(2)} → {mean("candidate").toFixed(2)}
-            </span>
-          </p>
-        )}
-        {differentRules && (
-          <p className="rounded-md bg-muted px-3 py-2 text-sm">
-            通过条件不同。基准
-            {ga?.criterion ? scoreCriterionText(ga.criterion) : "仅记录分数"}
-            ，对照
-            {gb?.criterion ? scoreCriterionText(gb.criterion) : "仅记录分数"}
-            。仅比较原始分值。
-          </p>
-        )}
-        {!both && (
-          <p className="rounded-md bg-muted px-3 py-2 text-sm">
-            {!metric
-              ? "两轮均未收到可展示的评分。"
-              : "这项评分缺少两轮一致的评分来源、版本或连接信息，仅展示各自的结果。"}
-          </p>
-        )}
         {(a.moreScoreGroups || b.moreScoreGroups) && (
           <p className="text-xs text-muted-foreground">
-            这里展示报告中可见的评分项，其他评分请打开原报告查看。
+            此处展示原报告中可见的评分项。
           </p>
         )}
-        <div className="flex flex-wrap gap-1.5" aria-label="筛选对比结果">
-          {(Object.keys(labels) as Filter[]).map((f) => (
-            <Button
-              key={f}
-              variant={f === filter ? "secondary" : "ghost"}
-              size="sm"
-              aria-pressed={filter === f}
-              disabled={f === "newFail" && !samePlan}
-              title={
-                f === "newFail"
-                  ? "按两份报告的整题判定和发起时的评分条件核对"
-                  : undefined
-              }
-              onClick={() => {
-                setFilter(f);
-                setPage(1);
-              }}
-            >
-              {labels[f]}{" "}
-              <span className="ml-1 tabular-nums text-muted-foreground">
-                {rows.filter((r) => matches(r, f)).length}
-              </span>
-            </Button>
-          ))}
-        </div>
-      </div>
-      <div className="hidden grid-cols-[minmax(0,1fr)_6rem_6rem_9rem] gap-3 bg-muted/50 px-5 py-2 text-xs font-medium text-muted-foreground md:grid">
-        <span>题目</span>
-        <span>基准</span>
-        <span>对照</span>
-        <span>变化</span>
-      </div>
-      <ul className="divide-y">
-        {filtered.slice((current - 1) * 20, current * 20).map((r) => (
-          <li
-            key={r.ordinal}
-            className="grid grid-cols-2 items-start gap-x-3 gap-y-2 px-4 py-3 text-sm sm:px-5 md:grid-cols-[minmax(0,1fr)_6rem_6rem_9rem]"
-          >
-            <div className="col-span-2 min-w-0 md:col-span-1">
-              <span className="text-xs text-muted-foreground">
-                第 {r.ordinal} 题
-              </span>
-              {canExport ? (
-                <button
-                  className="mt-1 flex w-full items-center gap-1 text-left font-medium hover:text-primary focus-visible:outline-primary"
-                  onClick={(e) => {
-                    trigger.current = e.currentTarget;
-                    setOpened(r.ordinal);
-                  }}
-                >
-                  <span className="line-clamp-2 break-words">
-                    {r.aItem?.questionPreview ||
-                      r.bItem?.questionPreview ||
-                      "查看回答与评分理由"}
-                  </span>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                </button>
-              ) : (
-                <p className="break-words">
-                  {r.aItem?.questionPreview || r.bItem?.questionPreview}
-                </p>
-              )}
-            </div>
-            {[
-              { side: "基准", cell: r.base },
-              { side: "对照", cell: r.candidate },
-            ].map(({ side, cell }) => {
-              return (
-                <span
-                  key={String(side)}
-                  className={
-                    "min-w-0 break-words tabular-nums " +
-                    (cell.value === undefined ? "text-muted-foreground" : "")
-                  }
-                >
-                  <span className="mr-2 text-xs text-muted-foreground md:hidden">
-                    {String(side)}
-                  </span>
-                  {cell.label}
-                </span>
-              );
-            })}
-            <div className="col-span-2 md:col-span-1">
-              <span
-                className={
-                  "inline-flex items-center gap-1 tabular-nums " +
-                  (r.change === "down"
-                    ? "text-destructive"
-                    : r.change === "up"
-                      ? "text-chart-2"
-                      : "text-muted-foreground")
+      </section>
+      <section aria-label="逐题对比">
+        <div className="space-y-2 border-b px-4 py-3 sm:px-5">
+          <h2 className="text-base font-semibold">逐题对比</h2>
+          <div className="flex flex-wrap gap-1" aria-label="筛选对比结果">
+            {(Object.keys(labels) as ComparisonFilter[]).map((f) => (
+              <Button
+                key={f}
+                variant={f === filter ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={f === filter}
+                disabled={f === "newFail" && !samePlan}
+                title={
+                  f === "newFail" ? "按相同评分条件下的整题判定核对" : undefined
                 }
+                onClick={() => {
+                  setFilter(f);
+                  setPage(1);
+                }}
               >
-                {r.change === "down" ? (
-                  <ArrowDownRight className="size-4" />
-                ) : r.change === "up" ? (
-                  <ArrowUpRight className="size-4" />
-                ) : null}
-                {changes[r.change]}
-                {r.delta !== undefined &&
-                  r.delta !== 0 &&
-                  " " + num(Math.abs(r.delta))}
-              </span>
-              {r.newFailure && (
-                <span className="block text-xs text-destructive">
-                  通过变未通过
+                {labels[f]}
+                <span className="ml-1 tabular-nums text-muted-foreground">
+                  {rows.filter((r) => matchesComparison(r, f)).length}
                 </span>
+              </Button>
+            ))}
+          </div>
+        </div>
+        <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6 bg-muted/50 px-5 py-2 text-xs font-medium text-muted-foreground lg:grid">
+          <span>题目</span>
+          <div className={itemGrid}>
+            <span>评分器</span>
+            <span className="text-right">基准</span>
+            <span className="text-right">对照</span>
+            <span className="text-right">变化</span>
+          </div>
+        </div>
+        <ul className="divide-y">
+          {filtered.slice((current - 1) * 20, current * 20).map((r) => (
+            <li
+              key={r.ordinal}
+              className="grid min-w-0 gap-3 px-4 py-3.5 text-sm sm:px-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-6"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>第 {r.ordinal} 题</span>
+                  {r.newFailure && (
+                    <span className="text-destructive">通过变未通过</span>
+                  )}
+                </div>
+                {canExport ? (
+                  <button
+                    className="mt-1 flex w-full items-center gap-1 rounded-sm text-left font-medium hover:text-primary focus-visible:outline-primary"
+                    onClick={(e) => {
+                      trigger.current = e.currentTarget;
+                      setOpened(r.ordinal);
+                    }}
+                  >
+                    <span className="line-clamp-2 break-words">
+                      {r.aItem?.questionPreview ||
+                        r.bItem?.questionPreview ||
+                        "查看回答与评分理由"}
+                    </span>
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                  </button>
+                ) : (
+                  <p className="break-words">
+                    {r.aItem?.questionPreview || r.bItem?.questionPreview}
+                  </p>
+                )}
+              </div>
+              {r.availability && (
+                <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
+                  <span>基准 · {r.availability.base}</span>
+                  <span>对照 · {r.availability.candidate}</span>
+                </div>
               )}
-            </div>
-          </li>
-        ))}
-      </ul>
+              {selected.length > 0 && (
+                <div className="min-w-0">
+                  <div
+                    aria-hidden
+                    className={
+                      itemGrid + " mb-1 text-xs text-muted-foreground lg:hidden"
+                    }
+                  >
+                    <span>评分器</span>
+                    <span className="text-right">基准</span>
+                    <span className="text-right">对照</span>
+                    <span className="text-right">变化</span>
+                  </div>
+                  {r.scores.map((v, i) => (
+                    <div
+                      key={selected[i]!.key}
+                      className={
+                        itemGrid +
+                        " py-1 text-right tabular-nums [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]"
+                      }
+                    >
+                      <span className="min-w-0 break-words text-left text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                        {selected[i]!.label}
+                      </span>
+                      <span
+                        aria-label={"基准 " + v.base.label}
+                        className={
+                          v.base.value === undefined
+                            ? "text-xs text-muted-foreground"
+                            : ""
+                        }
+                      >
+                        {v.base.label}
+                      </span>
+                      <span
+                        aria-label={"对照 " + v.candidate.label}
+                        className={
+                          v.candidate.value === undefined
+                            ? "text-xs text-muted-foreground"
+                            : ""
+                        }
+                      >
+                        {v.candidate.label}
+                      </span>
+                      <span>
+                        <ScoreChange score={v} />
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
       {!filtered.length && (
         <div className="px-5 py-8 text-center text-sm text-muted-foreground">
           {filter === "all"
@@ -503,7 +596,7 @@ export function ComparisonResults({
               item={detail.aItem}
               role="基准"
               target={a.target.name}
-              metric={key}
+              metrics={selected}
             />
             <AnswerColumn
               actor={actor}
@@ -511,7 +604,7 @@ export function ComparisonResults({
               item={detail.bItem}
               role="对照"
               target={b.target.name}
-              metric={key}
+              metrics={selected}
             />
           </div>
         </RecordDetailSheet>

@@ -55,27 +55,42 @@ export function versionMatches(a: ComparisonRun, b: ComparisonRun) {
     a.source.testSetId === b.source.testSetId,
   );
 }
+function indexItem(item: ComparisonItem) {
+  const scores = new Map<
+    string,
+    ComparisonItem["scoreResults"][number] | null
+  >();
+  for (const result of item.scoreResults) {
+    const key = groupId(result);
+    scores.set(key, scores.has(key) ? null : result);
+  }
+  return {
+    item,
+    scores,
+    checks: new Map(item.checklist?.checks.map((c) => [c.id, c.state])),
+  };
+}
+type IndexedItem = ReturnType<typeof indexItem>;
 function reading(
-  row: ComparisonItem | undefined,
+  indexed: IndexedItem | undefined,
   key: string,
   checkId?: string,
 ): Reading {
-  if (!row) return { label: "未选此题" };
+  if (!indexed) return { label: "未选此题" };
+  const row = indexed.item;
   if (row.status !== "succeeded" || !row.hasAnswer)
     return { label: "缺完整作答" };
-  const state = row.checklist?.checks.find(
-    (check) => check.id === checkId,
-  )?.state;
+  const state = checkId ? indexed.checks.get(checkId) : undefined;
   if (row.traceStatus && row.traceStatus !== "verified")
     return { label: "运行待核对" };
   if (state === "not_applicable") return { label: "不适用" };
   if (state === "ambiguous" || state === "unavailable")
     return { label: "评分待核对" };
-  const hits = row.scoreResults.filter((g) => groupId(g) === key);
-  if (!hits.length) return { label: "缺评分" };
-  if (hits.length !== 1 || hits[0]!.count !== 1 || hits[0]!.value === null)
+  const hit = indexed.scores.get(key);
+  if (hit === undefined) return { label: "缺评分" };
+  if (!hit || hit.count !== 1 || hit.value === null)
     return { label: "分数待核对" };
-  const value = hits[0]!.value!;
+  const value = hit.value;
   return {
     value,
     label: typeof value === "boolean" ? (value ? "是" : "否") : String(value),
@@ -90,62 +105,112 @@ export function samePassRule(a?: ScoreCriterion, b?: ScoreCriterion) {
     (a.rule !== "minimum" || a.minimum === b.minimum),
   );
 }
+export type MetricPair = {
+  key: string;
+  comparable: boolean;
+  checkA?: string | undefined;
+  checkB?: string | undefined;
+};
 export function compareItems(
   a: ComparisonItem[],
   b: ComparisonItem[],
-  key: string,
-  comparableGroup: boolean,
+  metrics: MetricPair[],
   samePlan: boolean,
-  checkA?: string,
-  checkB?: string,
 ) {
-  // Within one immutable published version ordinal is the source position, including for random samples.
-  const left = new Map(a.map((item) => [item.ordinal, item]));
-  const right = new Map(b.map((item) => [item.ordinal, item]));
+  // These are source ordinals within the same immutable version, including random samples.
+  const left = new Map(a.map((item) => [item.ordinal, indexItem(item)]));
+  const right = new Map(b.map((item) => [item.ordinal, indexItem(item)]));
   return [...new Set([...left.keys(), ...right.keys()])]
     .sort((x, y) => x - y)
     .map((ordinal) => {
-      const aItem = left.get(ordinal),
-        bItem = right.get(ordinal);
-      const base = reading(aItem, key, checkA),
-        candidate = reading(bItem, key, checkB);
-      const comparable =
-        comparableGroup &&
-        base.value !== undefined &&
-        candidate.value !== undefined &&
-        typeof base.value === typeof candidate.value;
-      const delta =
-        comparable &&
-        typeof base.value === "number" &&
-        typeof candidate.value === "number"
-          ? Number((candidate.value - base.value).toPrecision(12))
-          : undefined;
+      const l = left.get(ordinal),
+        r = right.get(ordinal);
+      const scores = metrics.map((metric) => {
+        const base = reading(l, metric.key, metric.checkA);
+        const candidate = reading(r, metric.key, metric.checkB);
+        const comparable =
+          metric.comparable &&
+          base.value !== undefined &&
+          candidate.value !== undefined &&
+          typeof base.value === typeof candidate.value;
+        const delta =
+          comparable &&
+          typeof base.value === "number" &&
+          typeof candidate.value === "number"
+            ? Number((candidate.value - base.value).toPrecision(12))
+            : undefined;
+        const change = !comparable
+          ? ("unpaired" as const)
+          : delta !== undefined && delta < 0
+            ? ("down" as const)
+            : delta !== undefined && delta > 0
+              ? ("up" as const)
+              : base.value !== candidate.value
+                ? ("changed" as const)
+                : ("same" as const);
+        return { base, candidate, comparable, delta, change };
+      });
       const newFailure =
         samePlan &&
-        aItem?.checklist?.verdict === "passed" &&
-        bItem?.checklist?.verdict === "failed";
-      const change: "unpaired" | "down" | "up" | "changed" | "same" =
-        !comparable
-          ? "unpaired"
-          : delta !== undefined && delta < 0
-            ? "down"
-            : delta !== undefined && delta > 0
-              ? "up"
-              : base.value !== candidate.value
-                ? "changed"
-                : "same";
+        l?.item.checklist?.verdict === "passed" &&
+        r?.item.checklist?.verdict === "failed";
+      const availability = metrics.length
+        ? undefined
+        : { base: reading(l, "").label, candidate: reading(r, "").label };
       return {
         ordinal,
-        base,
-        candidate,
-        aItem,
-        bItem,
-        comparable,
-        delta,
+        aItem: l?.item,
+        bItem: r?.item,
+        scores,
         newFailure,
-        change: change as typeof change,
+        availability,
       };
     });
+}
+export type ComparisonRow = ReturnType<typeof compareItems>[number];
+export type ComparisonFilter = "all" | "down" | "up" | "newFail" | "unpaired";
+export function matchesComparison(
+  row: ComparisonRow,
+  filter: ComparisonFilter,
+) {
+  if (filter === "all") return true;
+  if (filter === "newFail") return row.newFailure;
+  if (filter === "unpaired" && !row.scores.length) return true;
+  return row.scores.some((score) => score.change === filter);
+}
+export function metricSummary(rows: ComparisonRow[], index: number) {
+  let magnitude = 0;
+  let numeric = 0,
+    comparable = 0,
+    base = 0,
+    candidate = 0;
+  for (const row of rows) {
+    const score = row.scores[index];
+    if (!score?.comparable) continue;
+    comparable++;
+    if (
+      typeof score.base.value === "number" &&
+      typeof score.candidate.value === "number"
+    ) {
+      numeric++;
+      base += score.base.value;
+      candidate += score.candidate.value;
+      magnitude += Math.abs(score.base.value) + Math.abs(score.candidate.value);
+    }
+  }
+  // A different addition order must not turn equal means into a gain or loss.
+  const difference = candidate - base;
+  const roundedDifference =
+    Math.abs(difference) <= Number.EPSILON * numeric * magnitude
+      ? 0
+      : difference;
+  return {
+    comparable,
+    numeric,
+    baseMean: numeric ? base / numeric : null,
+    candidateMean: numeric ? candidate / numeric : null,
+    delta: numeric ? roundedDifference / numeric : null,
+  };
 }
 export function langfuseComparison(a?: string, b?: string) {
   if (!a || !b) return;
