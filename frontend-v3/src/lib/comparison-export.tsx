@@ -461,6 +461,33 @@ function Question({ ctx, q }: { ctx: ExportContext; q: QuestionData }) {
             </div>
           ))}
         </div>
+        {[q.reference, ...q.answers, ...q.reasons.flat()].some((text) =>
+          /\*\*|`|\||\]\(|^\s*(?:#{1,6} |[-*+] |\d+[.)] )/m.test(text),
+        ) && (
+          <details className="original">
+            <summary>核对未排版的原文</summary>
+            {q.reference && (
+              <>
+                <h4>参考答案</h4>
+                <pre>{q.reference}</pre>
+              </>
+            )}
+            <div className="pair">
+              {q.answers.map((answer, side) => (
+                <div key={side}>
+                  <h4>{side ? "对照回答" : "基准回答"}</h4>
+                  <pre>{answer}</pre>
+                  {q.reasons.map((rs, i) => (
+                    <div key={i}>
+                      <h4>{ctx.metrics[i]!.label} · 评分理由</h4>
+                      <pre>{rs[side]}</pre>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
       </details>
     </article>
   );

@@ -300,3 +300,14 @@ footer {
 .versions {
   margin-top: 2px;
 }
+
+.original summary {
+  font-size: 13px;
+  color: #536278;
+}
+.original pre {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.3rem 0 1rem;
+}

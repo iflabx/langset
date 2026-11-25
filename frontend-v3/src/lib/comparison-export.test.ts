@@ -291,3 +291,19 @@ it("renders emphasis and lists while keeping cited URLs as inert text in offline
   expect(html).toContain("原文（https://example.test/record）");
   expect(html).not.toContain('href="https://');
 });
+
+it("retains exact Markdown table cells and original numbering for evidence checks", async () => {
+  const original =
+    "404. 第四百零四项\n\n| 字段 | 证据 |\n| --- | --- |\n| 代码 | A\\|B |";
+  const loader = async (id: string, ns: number[]) => ({
+    items: (await load(id, ns)).items.map((row) => ({
+      ...row,
+      scores: row.scores.map((score) => ({ ...score, comment: original })),
+    })),
+  });
+  const html = await (
+    await makeComparisonFile(ctx, "html", loader, signal(), () => {})
+  ).text();
+  expect(html).toContain("核对未排版的原文");
+  expect(html).toContain("<pre>" + original + "</pre>");
+});
