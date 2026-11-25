@@ -78,7 +78,7 @@ test("the directory hierarchy and the zero-score example are readable at both wi
     await expect(subtitle).toHaveCSS("font-size", "13px");
     await expect(subtitle).toHaveText("登录账号、加入项目、分配权限");
     if (isMobile) await toggle.click();
-    const table = page.locator("article table").first();
+    const table = page.locator("article section").filter({ has: page.locator("h2#rp-example") }).getByRole("table");
     await expect(table.getByRole("row")).toHaveCount(4);
     const score = table.getByRole("row", { name: /第 2 题/ });
     await expect(score.getByRole("cell", { name: "0 分", exact: true })).toBeVisible();
@@ -114,6 +114,10 @@ test("public help works without project access and preserves article and image n
   await expect(search.locator('a[href="/help/import-data"]')).toBeVisible();
   await search.getByRole("searchbox").fill("查评分理由、补测或下载结果");
   await expect(search.locator('a[href="/help/report-guide"]')).toBeVisible();
+  await search.getByRole("searchbox").fill("回归记录");
+  await expect(search.getByRole("link").first()).toHaveAttribute("href", "/help/regression-guide#run");
+  await search.getByRole("searchbox").fill("导出对比");
+  await expect(search.getByRole("link").first()).toHaveAttribute("href", "/help/report-guide#compare-export");
   await search.getByRole("searchbox").fill("没出分");
   await search.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/help\/report-guide#rp-action$/);

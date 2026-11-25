@@ -53,12 +53,18 @@ export const guideGroups = [
       },
       {
         slug: "report-guide",
-        subtitle: "查看单题评分理由，排查缺分或下载结果",
+        subtitle: "读单题评分、对比 Agent、导出报告",
         aliases: [
           "查评分理由、补测或下载结果",
           "读报告、补测与下载",
           "分清作答、收分和通过，再决定要不要重跑",
+          "Agent 对比、评分器筛选和报告下载",
         ],
+      },
+      {
+        slug: "regression-guide",
+        subtitle: "收录问题、运行回归、追溯原题",
+        aliases: ["回归测试集", "复测", "加入回归", "待改进", "必须保持", "验证主题"],
       },
     ],
   },
@@ -124,6 +130,18 @@ export const commonQuestions: {
     slug: "rules",
     section: "r-identify",
     keywords: ["按需评分", "只跑一个", "找不到评分器", "单个评分器", "选评", "评分设置"],
+  },
+  {
+    label: "普通评测里找不到回归运行，去哪里看？",
+    slug: "regression-guide",
+    section: "run",
+    keywords: ["回归运行在哪", "回归记录", "运行记录", "找不到回归", "回归集查看"],
+  },
+  {
+    label: "怎样导出两次 Agent 的逐题对比？",
+    slug: "report-guide",
+    section: "compare-export",
+    keywords: ["导出对比", "对比文件", "对比 CSV", "离线报告"],
   },
   {
     label: "同事看得到的按钮，我为什么看不到？",
