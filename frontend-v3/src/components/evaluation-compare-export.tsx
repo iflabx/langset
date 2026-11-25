@@ -1,3 +1,4 @@
+import {comparisonFilename} from "@/lib/comparison-filename";
 import { useEffect, useRef, useState } from "react";
 import { Download, FileSpreadsheet, FileText } from "lucide-react";
 import { Button } from "./ui/button";
@@ -16,7 +17,7 @@ import type {
   ExportFormat,
   ExportItem,
 } from "@/lib/comparison-export";
-type Props = Omit<ExportContext, "generatedAt"> & { project: string };
+type Props = Omit<ExportContext, "generatedAt"> & { project: string; totalMetrics:number };
 export function ComparisonExport(props: Props) {
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<ExportFormat>("html");
@@ -61,19 +62,7 @@ export function ComparisonExport(props: Props) {
       const url = URL.createObjectURL(data),
         link = document.createElement("a");
       link.href = url;
-      const clean = (s: string) =>
-        s.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").slice(0, 55);
-      link.download =
-        "Agent对比_" +
-        clean(props.a.source.name) +
-        "_" +
-        clean(props.a.source.label) +
-        "_" +
-        clean(props.filter) +
-        "_" +
-        generatedAt.slice(0, 19).replace(/[T:]/g, "-") +
-        "." +
-        format;
+      link.download = comparisonFilename(props,props.totalMetrics,format);
       document.body.append(link);
       link.click();
       link.remove();

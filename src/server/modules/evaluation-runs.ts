@@ -1,3 +1,4 @@
+import {downloadDisposition} from "../../download-names.js";
 import { readScoreRules } from "../../evaluation/score-rules.js";
 import { openEvaluationLangfuse } from "../../evaluation/profiles.js";
 import { evaluationRunProcess } from "../../evaluation/run-process.js";
@@ -163,9 +164,9 @@ export function registerEvaluationRuns({
             .type("text/csv; charset=utf-8")
             .header(
               "content-disposition",
-              'attachment; filename="evaluation-results.csv"',
+              downloadDisposition(csv.filename),
             )
-            .send(csv);
+            .send(csv.stream);
         },
         true,
       ),

@@ -1,3 +1,4 @@
+import {datasetFilename,downloadDisposition} from "../download-names.js";
 import { MaterialsStore } from "../materials/store.js";
 import { registerAssistantRuntime } from "./modules/assistant-runtime.js";
 import { BusinessError } from "../operations/errors.js";
@@ -9676,7 +9677,7 @@ export async function buildApp(
             .send({ error: { code: "delivery_not_found" } });
         }
         delivery = await client.query(
-          `SELECT dr.id, dr.object_ref, dr.package_type, dr.status FROM delivery_record dr
+          `SELECT dr.id, dr.object_ref, dr.package_type, dr.status, ts.name AS set_name, COALESCE(v.version_label,'v'||v.sequence::text) AS label FROM delivery_record dr
            JOIN test_set_version v ON v.id = dr.version_id JOIN test_set ts ON ts.id = v.test_set_id
            JOIN project_member pm ON pm.project_id = ts.project_id AND pm.user_id = $3
            WHERE dr.version_id = $1 AND ts.project_id = $2
@@ -9770,7 +9771,7 @@ export async function buildApp(
       reply.header("content-type", "application/zip");
       reply.header(
         "content-disposition",
-        `attachment; filename="langset-${request.params.versionId}.zip"`,
+        downloadDisposition(datasetFilename(delivery.rows[0].set_name, delivery.rows[0].label, delivery.rows[0].id, "standard")),
       );
       return reply.send(packageStream);
     },
@@ -10310,7 +10311,7 @@ export async function buildApp(
             .send({ error: { code: "delivery_not_found" } });
         }
         delivery = await client.query(
-          `SELECT dr.id, dr.object_ref, dr.package_type, dr.status
+          `SELECT dr.id, dr.object_ref, dr.package_type, dr.status, ts.name AS set_name, COALESCE(v.version_label,'v'||v.sequence::text) AS label
            FROM delivery_record dr
            JOIN test_set_version v ON v.id = dr.version_id
            JOIN test_set ts ON ts.id = v.test_set_id
@@ -10426,7 +10427,7 @@ export async function buildApp(
       );
       reply.header(
         "content-disposition",
-        `attachment; filename="langset-${delivery.rows[0].package_type}-${request.params.deliveryId}.${isCsv ? "csv" : "zip"}"`,
+        downloadDisposition(datasetFilename(delivery.rows[0].set_name, delivery.rows[0].label, request.params.deliveryId, delivery.rows[0].package_type)),
       );
       return reply.send(packageStream);
     },

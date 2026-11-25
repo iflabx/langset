@@ -484,7 +484,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
     client: PoolClient,
   ) {
     const state = await client.query(
-      `SELECT v.version_label, v.parent_version_id,
+      `SELECT ts.name AS test_set_name, COALESCE(v.version_label,'v'||v.sequence::text) AS version_label, v.parent_version_id,
               CASE WHEN v.question_format IS NULL THEN to_jsonb(v)-'question_format' ELSE to_jsonb(v) END AS version_evidence,
               CASE WHEN p.question_format IS NULL THEN to_jsonb(p)-'question_format' ELSE to_jsonb(p) END AS parent_evidence, p.status AS parent_status,
               p.cleanup_pending AS parent_cleanup_pending, p.manifest_object_ref AS parent_manifest,
@@ -541,6 +541,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       [versionId, parentId, Boolean(parentPending), projectId],
     );
     return {
+      name: String(version.test_set_name),
       label: String(version.version_label),
       fingerprint: sha256(
         canonicalJson({
