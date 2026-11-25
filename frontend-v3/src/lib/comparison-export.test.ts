@@ -269,7 +269,25 @@ it("preserves actual historical multi-turn question/answer pairs when the stored
   const html = await (
     await makeComparisonFile(ctx, "html", historical, signal(), () => {})
   ).text();
-  expect(html).toContain("第 1 轮 · 第一问\n第一答");
-  expect(html).toContain("第 2 轮 · 实际追问\n第二答");
+  expect(html).toMatch(/第 1 轮 · 第一问<\/p><p[^>]*>第一答/);
+  expect(html).toMatch(/第 2 轮 · 实际追问<\/p><p[^>]*>第二答/);
   expect(html).not.toContain("末轮存档");
+});
+
+it("renders emphasis and lists while keeping cited URLs as inert text in offline reports", async () => {
+  const source = async (id: string, ns: number[]) => ({
+    items: (await load(id, ns)).items.map((item) => ({
+      ...item,
+      scores: item.scores.map((s) => ({
+        ...s,
+        comment: "1. **依据**见[原文](https://example.test/record)",
+      })),
+    })),
+  });
+  const html = await (
+    await makeComparisonFile(ctx, "html", source, signal(), () => {})
+  ).text();
+  expect(html).toContain("<strong>依据</strong>");
+  expect(html).toContain("原文（https://example.test/record）");
+  expect(html).not.toContain('href="https://');
 });

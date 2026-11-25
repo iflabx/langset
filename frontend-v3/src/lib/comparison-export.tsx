@@ -1,3 +1,4 @@
+import { AssistantMarkdown } from "@/components/assistant-markdown";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   metricSummary,
@@ -227,6 +228,13 @@ function Summary({ ctx }: { ctx: ExportContext }) {
   const { a, b, rows, metrics } = ctx;
   const down = rows.filter((r) => r.scores.some((s) => s.change === "down"));
   const fail = rows.filter((r) => r.newFailure);
+  const decided =
+    ctx.samePlan &&
+    rows.some((r) =>
+      [r.aItem, r.bItem].every((x) =>
+        ["passed", "failed"].includes(x?.checklist?.verdict ?? ""),
+      ),
+    );
   return (
     <>
       <header>
@@ -288,16 +296,7 @@ function Summary({ ctx }: { ctx: ExportContext }) {
                     <tr key={m.key}>
                       <th>
                         {m.label}
-                        <small>
-                          {[
-                            m.ruleLabel,
-                            (m.left ?? m.right)?.evaluatorVersion &&
-                              "评分器版本 " +
-                                (m.left ?? m.right)?.evaluatorVersion,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </small>
+                        {m.ruleLabel && <small>{m.ruleLabel}</small>}
                       </th>
                       <td>
                         {v.numeric} / {rows.length}
@@ -348,9 +347,9 @@ function Summary({ ctx }: { ctx: ExportContext }) {
             {down.length
               ? "分数下降 " + down.length + " 题"
               : "没有分数下降的题"}
-            {ctx.samePlan
+            {decided
               ? " · 通过变未通过 " + fail.length + " 题"
-              : " · 整题通过条件无法确认一致"}
+              : " · 未核对整题通过变化"}
           </span>
           {[...new Set([...fail, ...down])].slice(0, 12).map((r) => (
             <a key={r.ordinal} href={"#q-" + r.ordinal}>
@@ -358,6 +357,21 @@ function Summary({ ctx }: { ctx: ExportContext }) {
             </a>
           ))}
         </div>
+        {metrics.some((m) => (m.left ?? m.right)?.source === "EVAL") && (
+          <details className="versions">
+            <summary>评分器版本信息</summary>
+            <ul>
+              {metrics
+                .filter((m) => (m.left ?? m.right)?.source === "EVAL")
+                .map((m) => (
+                  <li key={m.key}>
+                    {m.label} ·{" "}
+                    {(m.left ?? m.right)?.evaluatorVersion || "未记录"}
+                  </li>
+                ))}
+            </ul>
+          </details>
+        )}
       </section>
       <section>
         <h2>逐题明细</h2>
@@ -424,18 +438,24 @@ function Question({ ctx, q }: { ctx: ExportContext; q: QuestionData }) {
         {q.reference && (
           <div>
             <h4>参考答案</h4>
-            <p className="text">{q.reference}</p>
+            <div className="rich">
+              <AssistantMarkdown text={q.reference} showLinkTargets />
+            </div>
           </div>
         )}
         <div className="pair">
           {q.answers.map((answer, side) => (
             <div key={side}>
               <h3>{side ? "对照回答" : "基准回答"}</h3>
-              <p className="text">{answer}</p>
+              <div className="rich">
+                <AssistantMarkdown text={answer} showLinkTargets />
+              </div>
               {q.reasons.map((rs, i) => (
                 <div key={i} className="why">
                   <h4>{ctx.metrics[i]!.label} · 评分理由</h4>
-                  <p className="text">{rs[side]}</p>
+                  <div className="rich">
+                    <AssistantMarkdown text={rs[side] ?? ""} showLinkTargets />
+                  </div>
                 </div>
               ))}
             </div>

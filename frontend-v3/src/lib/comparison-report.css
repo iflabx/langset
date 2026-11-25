@@ -250,3 +250,53 @@ footer {
     break-inside: avoid;
   }
 }
+
+.rich {
+  overflow-wrap: anywhere;
+}
+.rich p,
+.rich ul,
+.rich ol {
+  margin: 0.25rem 0 0.65rem;
+}
+.rich ol,
+.rich ul,
+.versions ul {
+  padding-left: 1.45rem;
+}
+.rich li + li {
+  margin-top: 0.35rem;
+}
+.rich .whitespace-pre-wrap {
+  white-space: pre-wrap;
+}
+.rich .font-semibold {
+  font-weight: 600;
+}
+.rich code {
+  font-size: 0.91em;
+  background: #e9edf3;
+  border-radius: 3px;
+  padding: 0 0.18em;
+}
+.rich pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #edf0f5;
+  padding: 0.6rem;
+}
+.rich table td,
+.rich table th {
+  text-align: left;
+}
+.rich .overflow-x-auto {
+  overflow-x: auto;
+}
+.versions summary,
+.versions li {
+  font-size: 12px;
+  color: #536278;
+}
+.versions {
+  margin-top: 2px;
+}

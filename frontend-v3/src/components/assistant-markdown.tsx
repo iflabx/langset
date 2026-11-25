@@ -1,9 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 
 // Text-only Markdown: links/images remain labels; HTML is escaped by React.
-function inline(text: string): ReactNode[] {
+function inlineText(text: string, showLinkTargets: boolean): ReactNode[] {
   return text
-    .replace(/!?\[([^\]]+)\]\([^\n)]*\)/g, "$1")
+    .replace(/!?\[([^\]]+)\]\(([^\n)]*)\)/g, showLinkTargets ? "$1（$2）" : "$1")
     .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
     .map((part, i) =>
       part.startsWith("**") && part.endsWith("**") ? (
@@ -17,7 +17,8 @@ function inline(text: string): ReactNode[] {
       ),
     );
 }
-export function AssistantMarkdown({ text }: { text: string }) {
+export function AssistantMarkdown({ text, showLinkTargets=false }: { text: string; showLinkTargets?: boolean }) {
+  const inline=(value:string)=>inlineText(value,showLinkTargets);
   const lines = text.split(/\r?\n/),
     blocks: ReactNode[] = [];
   for (let i = 0; i < lines.length; i++) {
