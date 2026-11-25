@@ -22,6 +22,7 @@ import { scoreCriterionText } from "./evaluation-checklist-settings";
 import { ResultText, readableQuestion } from "./evaluation-result-content";
 import { RecordDetailSheet } from "./record-reader";
 import { ErrorBlock, LoadingBlock } from "./state-view";
+import { ComparisonExport } from "./evaluation-compare-export";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { MetricPicker, type DisplayMetric } from "./evaluation-compare-metrics";
@@ -327,16 +328,33 @@ export function ComparisonResults({
                 " · 仅一轮选中 " + (rows.length - common) + " 题"}
             </p>
           </div>
-          {metrics.length > 1 && (
-            <MetricPicker
-              metrics={metrics}
-              selected={selected}
-              onChange={(keys) => {
-                setChosen(keys);
-                setPage(1);
-              }}
-            />
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {metrics.length > 1 && (
+              <MetricPicker
+                metrics={metrics}
+                selected={selected}
+                onChange={(keys) => {
+                  setChosen(keys);
+                  setPage(1);
+                }}
+              />
+            )}
+            {canExport && (
+              <ComparisonExport
+                project={project}
+                a={a}
+                b={b}
+                rows={filtered}
+                total={rows.length}
+                metrics={selected.map((m) => ({
+                  ...m,
+                  ruleLabel: scoreRule(m),
+                }))}
+                filter={labels[filter]}
+                samePlan={samePlan}
+              />
+            )}
+          </div>
         </div>
         {metrics.length ? (
           <div>

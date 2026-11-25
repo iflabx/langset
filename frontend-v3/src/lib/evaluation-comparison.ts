@@ -31,6 +31,7 @@ export type ComparisonItem = {
   checklist?: { verdict: string; checks: { id: string; state: string }[] };
   hasAnswer: boolean;
   status: string;
+  scoreCount?: number;
   scoreResults: (ScoreGroup & {
     count: number;
     value: Score["value"] | null;

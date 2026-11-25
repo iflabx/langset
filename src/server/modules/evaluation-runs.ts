@@ -5,7 +5,7 @@ import { evaluationChecklistSettings, evaluationChecklistCandidates, saveCheckli
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { scoreFilters } from "../../evaluation/score-checklist.js";
 import { z } from "zod";
-import { evaluationRunCsv } from "../../evaluation/run-export.js";
+import { comparisonExportItems, evaluationRunCsv } from "../../evaluation/run-export.js";
 import {
   evaluationProjects,
   listEvaluationRuns,
@@ -140,6 +140,14 @@ export function registerEvaluationRuns({
           filter.data.offset,
         );
       }),
+  );
+  app.get<{ Params: Params; Querystring: unknown }>(detail + "/export-items", guarded, (request, reply) =>
+    allowed(request, reply, async actorId => {
+      const query = z.strictObject({ ordinals: z.string().max(128).regex(/^(?:\d+(,\d+)*)?$/)
+        .transform(s => s ? s.split(",").map(Number) : []).pipe(z.array(z.number().int().min(1).max(10000)).max(16)) }).safeParse(request.query);
+      if (!query.success) throw new EvaluationProfileError(422, "evaluation_page_invalid");
+      return comparisonExportItems(db, artifacts, request.params.projectId, request.params.runId, query.data.ordinals, actorId);
+    }, true),
   );
   app.get<{ Params: Params }>(
     detail + "/results.csv",
