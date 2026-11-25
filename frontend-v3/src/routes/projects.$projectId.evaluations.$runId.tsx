@@ -317,7 +317,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
     return () => window.clearTimeout(timer);
   }, [access.canWrite, action, autoReadUntil, keepChecking, lastScoreCheck, needsScoreCheck, path, refetchDetail, run?.repairActive, scoreChecks, visible]);
 
-  async function submit(kind: "stop" | "repair") {
+  async function submit(kind: "stop" | "repair" | "scores/refresh") {
     setAction(kind);
     setError("");
     try {
@@ -381,8 +381,11 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         title="回归结果" description={[run.source.name,run.source.label,run.target.name,new Date(run.createdAt).toLocaleString("zh-CN")].join(" · ")}
         actions={<>{!running && access.canWrite && <RegressionRunActions project={projectId} actor={access.actorId} scope={scope} lastRunId={run.regressionRepeatable?run.id:null}/>}
           <Button variant="outline" onClick={()=>setRawRunId(run.id)}>查看作答详情</Button></>}/>
-      <Card className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"><Badge variant="outline">{labels[run.status]??run.status}</Badge>
+      <Card className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"><Badge variant="outline" className={!stopped && run.status==="completed" ? completedBadgeClassName : undefined}>{labels[run.status]??run.status}</Badge>
         <span>{succeeded} 题已回答 · 共 {run.count} 题</span>
+        {!running && run.scoreMode==="langfuse" && <span className="text-muted-foreground">已收分 {run.scoringCoverage.scored}/{run.scoringCoverage.eligible} 题</span>}
+        {access.canWrite && needsScoreCheck && keepChecking && <Button size="sm" variant="ghost" disabled={!!action||run.repairActive} onClick={()=>void submit("scores/refresh")}>{action==="scores/refresh"?"正在读取…":"刷新评分"}</Button>}
+        {error && <span role="alert" className="text-destructive">{error}</span>}
         {running && access.canWrite && <Button variant="outline" size="sm" disabled={!!action||run.status==="stopping"} onClick={()=>void submit("stop")}>停止运行</Button>}</Card>
       <RegressionResults key={[run.id,returnSearch.ordinal,returnSearch.requirement].join(":")} focusOrdinal={returnSearch.ordinal} focusRequirement={returnSearch.requirement}
         project={projectId} actor={access.actorId} id={run.id} scope={scope} canExport={canExport} runName={run.name} versionLabel={run.source.label}

@@ -92,7 +92,11 @@ export function RegressionResultItem({
         <span className="font-medium">
           {row.label} {row.critical && "· 关键项"}
         </span>
-        <Badge variant="outline">{resultLabel[row.result]}</Badge>
+        <Badge variant="outline" className={
+          row.state === "passed" ? "border-chart-2/30 bg-chart-2/10 text-chart-2" :
+          row.state === "failed" ? "border-destructive/30 bg-destructive/10 text-destructive" :
+          "border-chart-5/30 bg-chart-5/10 text-chart-5"
+        }>{resultLabel[row.result]}</Badge>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         {[

@@ -11,7 +11,7 @@ import {
   Settings,
 } from "lucide-react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   Sidebar,
@@ -49,6 +49,12 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
   const location = useRouterState({ select: (router) => router.location });
   const pathname = location.pathname;
   const projectEvaluation = /^\/projects\/[^/]+\/evaluations(?:\/|$)/.test(pathname);
+  // The report loads its type under this shared key, including when opened through an old URL.
+  const report = useQuery<{ regression: boolean }>({
+    queryKey: ["evaluation-run", "/api" + pathname],
+    queryFn: skipToken,
+  });
+  const regressionPage = pathname.includes("/regressions") || (projectEvaluation && report.data?.regression === true);
   const requestedProjectId =
     projectIdAt(pathname) ??
     (pathname === "/settings" && typeof location.search.project === "string"
@@ -191,7 +197,7 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
                   )}
                   {access.canRead && (
                     <SidebarMenuItem>
-                      <SidebarMenuButton asChild isActive={projectEvaluation}>
+                      <SidebarMenuButton asChild isActive={projectEvaluation && !regressionPage}>
                         <Link
                           to="/projects/$projectId/evaluations"
                           params={{ projectId }}
@@ -205,7 +211,7 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
                   )}
                   {access.canRead && (
                     <SidebarMenuItem>
-                      <SidebarMenuButton asChild isActive={pathname.includes("/regressions")}>
+                      <SidebarMenuButton asChild isActive={regressionPage}>
                         <Link to="/projects/$projectId/regressions" params={{ projectId }} aria-label="回归测试">
                           <ListChecks className="size-4" />
                           {!collapsed && <span>回归测试</span>}
