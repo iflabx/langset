@@ -22,6 +22,7 @@ import { scoreCriterionText } from "./evaluation-checklist-settings";
 import { ResultText, readableQuestion } from "./evaluation-result-content";
 import { RecordDetailSheet } from "./record-reader";
 import { ErrorBlock, LoadingBlock } from "./state-view";
+import { RegressionCollect } from "./regression-collect";
 import { ComparisonExport } from "./evaluation-compare-export";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
@@ -231,6 +232,7 @@ const summaryGrid =
 const itemGrid =
   "grid grid-cols-[minmax(0,1fr)_minmax(2.5rem,0.45fr)_minmax(2.5rem,0.45fr)_minmax(3.4rem,0.62fr)] items-baseline gap-x-2 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_6rem] sm:gap-x-3";
 export function ComparisonResults({
+  canWrite,
   a,
   b,
   project,
@@ -242,6 +244,7 @@ export function ComparisonResults({
   project: string;
   actor: string;
   canExport: boolean;
+  canWrite: boolean;
 }) {
   const pa = reportPath(project, a.id),
     pb = reportPath(project, b.id);
@@ -339,6 +342,7 @@ export function ComparisonResults({
                 }}
               />
             )}
+            {canWrite && filtered.length>0 && <RegressionCollect project={project} actor={actor} runId={b.id} base={a.id} ordinals={filtered.map(r=>r.ordinal)} metrics={selected.map(m=>m.right?.evaluatorIdentity??m.right?.configId??"").filter(Boolean)}/>}
             {canExport && (
               <ComparisonExport
                 actor={actor}

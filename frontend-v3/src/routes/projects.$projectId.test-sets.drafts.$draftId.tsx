@@ -36,6 +36,7 @@ import {
   type OnlineUser,
 } from "@/services/collaboration";
 import { mergeRecordSnapshot, type FieldConflict, type RecordField } from "@/services/merge-draft";
+import { RegressionCases } from "@/components/regression-panels";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import {
   addSharedDraftRecord,
@@ -1244,6 +1245,7 @@ function DraftWorkspace() {
                         ? "未保存"
                         : "已保存"}</span>
             </p>
+            <RegressionCases project={projectId} actor={access.actorId} id={draft.id} kind="drafts" name={draft.name} revision={draft.revision} write={canEdit}/>
             {(syncIssue || error || conflict || draft.suspended) && (
               <Card className="mb-5 min-w-0">
                 <CardContent className="p-0">

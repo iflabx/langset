@@ -114,6 +114,7 @@ import { registerSelection } from "./modules/selection.js";
 import { registerModelConnection } from "./modules/model-connection.js";
 import { registerEvaluationSettings } from "./modules/evaluation-settings.js";
 import { registerExternalEvaluations } from "./modules/evaluation-external.js";
+import { registerRegression } from "./modules/regression.js";
 import { registerEvaluationRuns } from "./modules/evaluation-runs.js";
 import { registerEvaluationSnapshots } from "./modules/evaluation-snapshots.js";
 
@@ -463,6 +464,7 @@ export async function buildApp(
   registerEvaluationSettings({ db, app, config, authenticate, writeAllowed });
   registerExternalEvaluations({ db, app, config, authenticate, writeAllowed });
   registerEvaluationSnapshots({ db, app, config, authenticate, writeAllowed });
+  registerRegression({db,app,authenticate,writeAllowed});
   registerEvaluationRuns({
     db,
     app,

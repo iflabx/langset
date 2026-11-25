@@ -36,6 +36,7 @@ export type EvaluationRunScope = {
   testSetId: string;
   versionId: string;
   versionLabel: string;
+  regression?: {ordinals:number[]; label:string; checks?:ScoringCheck[]|undefined; requirements:{ordinal:number;key:string}[]};
 };
 export type ExternalEvaluationScope = { projectId: string; bindingId: string; versionLabel: string };
 type Mapping = { questionMode: "text" | "json-object"; historyMetadataKey?: string };
@@ -83,6 +84,8 @@ type LocalSubmission = {
   name: string;
   count: number;
   selection?: "sequential" | "random" | "all" | "original";
+  regressionOrdinals?:number[];
+  regressionChecks?:{ordinal:number;key:string}[];
   requestKey: string;
   sourceHash: string;
   applicationId: string;
@@ -239,7 +242,7 @@ export function EvaluationRunButton({ scope }: { scope: EvaluationRunScope }) {
         if (!sending) setOpen(value);
       }}
     >
-      <Button onClick={() => setOpen(true)}>发起评测</Button>
+      <Button onClick={() => setOpen(true)}>{scope.regression?"运行回归":"发起评测"}</Button>
       {open && (
         <EvaluationRunDialog
           scope={scope}
@@ -318,6 +321,7 @@ function RunForm({
   onSendingChange: (sending: boolean) => void;
 }) {
   const { projectId } = scope;
+  const batch = "versionId" in scope ? scope.regression : undefined;
   const binding = "bindingId" in scope ? scope : undefined;
   const versionId = "versionId" in scope ? scope.versionId : undefined;
   const path = "bindingId" in scope
@@ -342,7 +346,7 @@ function RunForm({
   });
   const [name, setName] = useState(preset?.name ?? "");
   const [readLinkedScores, setReadLinkedScores] = useState(preset?.scoreMode === "langfuse");
-  const [answersOnly, setAnswersOnly] = useState(preset?.scoreMode === "none");
+  const [answersOnly, setAnswersOnly] = useState(batch ? !batch.checks?.length : preset?.scoreMode === "none");
   const [scoreDraft, setScoreDraft] = useState<{ connectionKey: string; onDemand: boolean; rows: ScoringRow[] }>();
   const [target, setTarget] = useState(preset?.target.id ?? "");
   const [selection, setSelection] = useState<"sequential" | "random" | "all" | "original">(
@@ -356,7 +360,7 @@ function RunForm({
   const [error, setError] = useState("");
   const pending = useRef(false);
   const storageKey =
-    "langset:pending-evaluation:" + path + ":" + (preset?.id ?? "") + ":" + Boolean(unsentOnly);
+    "langset:pending-evaluation:" + path + ":" + (preset?.id ?? "") + ":" + Boolean(unsentOnly) + (batch ? ":" + JSON.stringify(batch) : "");
   const [frozen, setFrozen] = useState(() => readSubmission(storageKey));
   const data = config.data;
   const selectedTarget =
@@ -364,7 +368,7 @@ function RunForm({
   const application = data?.applications.find((item) => item.id === selectedTarget);
   const connection = data?.connection;
   const max = Math.min(data?.maxItems ?? 0, data?.source.count ?? 0);
-  const countText =
+  const countText = batch ? String(batch.ordinals.length) :
     selection === "all"
       ? String(data?.source.count ?? 0)
       : selection === "original"
@@ -372,7 +376,7 @@ function RunForm({
         : (quantity ?? String(Math.min(max, 10)));
   const count = Number(countText);
   const shape = data?.shape;
-  const exactTurnEstimate = Boolean(!unsentOnly && (selection === "sequential" || selection === "all") && count <= (shape?.prefix.length ?? 0));
+  const exactTurnEstimate = Boolean(!batch && !unsentOnly && (selection === "sequential" || selection === "all") && count <= (shape?.prefix.length ?? 0));
   const estimatedTurns = exactTurnEstimate
     ? (shape?.prefix.slice(0, count).reduce((total, item) => total + (
         item.fixture || (item.turns > 1 && application?.multiTurn === false) ||
@@ -407,16 +411,18 @@ function RunForm({
   const currentDirectory = !directoryChanged && !scoringCatalog.isError ? directory : undefined;
   const candidates = currentDirectory?.candidates ?? [];
   const onDemand = currentDirectory?.onDemandScoring === true;
-  const defaultChecks = data?.scoreDefaults ?? [];
+  const defaultChecks = batch?.checks ?? data?.scoreDefaults ?? [];
+  const defaultOnDemand = batch ? onDemand : data?.scoreDefaultsOnDemand;
   const draftMatches = scoreDraft?.connectionKey === connectionKey && scoreDraft.onDemand === onDemand;
-  const inheritedOnDemand = data?.scoreDefaultsOnDemand ? defaultChecks : [];
+  const inheritedOnDemand = defaultOnDemand ? defaultChecks : [];
   const requestedOnDemand = scoreDraft?.onDemand ? scoreDraft.rows
     : !scoreDraft ? inheritedOnDemand : [];
-  const selectionUnavailable = editScores && !scoringCatalog.isPending && requestedOnDemand.length > 0 &&
+  const missingRegressionScorer = Boolean(batch?.checks?.length && !scoreDraft && !scoringCatalog.isPending && batch.checks.some(c=>!candidates.some(x=>x.id===c.configId)));
+  const selectionUnavailable = editScores && (missingRegressionScorer || (!scoringCatalog.isPending && requestedOnDemand.length > 0 &&
     (!onDemand || (scoreDraft?.onDemand && !draftMatches) ||
-      requestedOnDemand.some(check => !candidates.some(candidate => candidate.id === check.configId)));
+      requestedOnDemand.some(check => !candidates.some(candidate => candidate.id === check.configId)))));
   const scoreRows: ScoringRow[] = draftMatches ? scoreDraft.rows
-    : (scoreDraft?.connectionKey !== connectionKey && Boolean(data?.scoreDefaultsOnDemand) === onDemand ? defaultChecks : [])
+    : (scoreDraft?.connectionKey !== connectionKey && Boolean(defaultOnDemand) === onDemand ? defaultChecks : [])
       .map(({ minimum, ...check }) => ({
         ...check, ...(minimum !== undefined && { minimum: String(minimum) }),
       }));
@@ -463,6 +469,7 @@ function RunForm({
         count,
         mapping: unsentOnly ? preset!.mapping : newMapping,
         selection,
+        ...(batch && {regressionOrdinals:batch.ordinals,regressionChecks:batch.requirements}),
         ...(readScores && { scoreMode: "langfuse" }),
         ...(unsentOnly ? { snapshotId: preset!.snapshotId } : { synchronize: true }),
         ...(editScores && {
@@ -569,7 +576,8 @@ function RunForm({
                 </SelectContent>
               </Select>
             </div>
-            {!unsentOnly && (
+            {batch && <div className="rounded-md bg-muted p-3 text-sm">{batch.label} · 已固定 {batch.ordinals.length} 题</div>}
+            {!unsentOnly && !batch && (
               <div className="space-y-2 text-sm">
                 <span id="evaluation-selection">选取方式</span>
                 <Select
@@ -596,12 +604,12 @@ function RunForm({
                 min={1}
                 max={max}
                 value={countText}
-                readOnly={unsentOnly || selection === "all" || selection === "original"}
+                readOnly={!!batch || unsentOnly || selection === "all" || selection === "original"}
                 onChange={(event) => setQuantity(event.target.value)}
               />
             </label>
             <p className="text-xs text-muted-foreground">
-              {selection === "random"
+              {batch ? "使用回归清单中选定的原题。" : selection === "random"
                 ? "随机选取不同记录；重试和恢复会沿用本次记录。"
                 : selection === "original"
                   ? "使用上次评测的题目和顺序。"

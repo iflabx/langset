@@ -116,6 +116,7 @@ export type EvaluationRun = {
   request_key: string;
   score_mode: "none" | "langfuse";
   score_checklist: ScoreChecklist | null;
+  regression_checks?: {ordinal:number;key:string}[] | null;
   score_error: string | null;
   score_checked_at: Date | null;
   score_read_offset: number;
@@ -176,6 +177,8 @@ const inputSchema = z
     connectionRevision: z.number().int().positive(),
     count: z.number().int().positive(),
     selection: z.enum(["sequential", "random", "all", "original"]).optional(),
+    regressionChecks: z.array(z.strictObject({ordinal:z.number().int().min(1).max(10000),key:z.string().min(1).max(128)})).min(1).max(64000).optional(),
+    regressionOrdinals: z.array(z.number().int().min(1).max(10000)).min(1).max(maxEvaluationItems).optional(),
     mapping: evaluationMapping,
     snapshotId: id.optional(),
     scoreMode: z.literal("langfuse").optional(),
@@ -418,10 +421,19 @@ export async function admitEvaluationRun(
       fail("evaluation_preview_changed");
     if (intent.count > Math.min(source.count, maxEvaluationItems))
       fail("evaluation_run_limit", 422);
+    if(Boolean(intent.regressionOrdinals)!==Boolean(intent.regressionChecks))fail('evaluation_preview_changed');
+    if (intent.regressionOrdinals && (intent.regressionOrdinals.length !== intent.count || new Set(intent.regressionOrdinals).size !== intent.count || intent.parentRunId || intent.selection !== 'sequential' || !(await client.query('SELECT 1 FROM regression_version WHERE version_id=$1',[scope.versionId])).rowCount)) fail('evaluation_preview_changed');
     if (intent.selection === "all" && intent.count !== source.count)
       fail("evaluation_run_limit", 422);
     if (intent.selection === "original" && !intent.parentRunId)
       fail("evaluation_parent_invalid");
+    if(intent.regressionChecks && intent.regressionOrdinals){
+      const cases=await client.query(`SELECT vm.ordinal,rc.review FROM resolve_version_members($1) vm
+        LEFT JOIN regression_version_case rc ON rc.version_id=$1 AND rc.case_id=vm.case_id WHERE vm.ordinal=ANY($2::int[])`,[scope.versionId,intent.regressionOrdinals]);
+      const permitted=new Set(cases.rows.flatMap(c=>(c.review?.requirements??[{key:"first"}]).map((r:{key:string})=>c.ordinal+":"+r.key)));
+      const pairs=intent.regressionChecks.map(r=>r.ordinal+":"+r.key);
+      if(new Set(pairs).size!==pairs.length || new Set(intent.regressionChecks.map(r=>r.ordinal)).size!==intent.count || pairs.some(k=>!permitted.has(k)))fail("evaluation_preview_changed");
+    }
     const [target, connection] = await Promise.all([
       openEvaluationApplication(client, config, scope.projectId, intent.applicationId),
       openEvaluationLangfuse(client, config, scope.projectId),
@@ -524,6 +536,7 @@ export async function admitEvaluationRun(
       count: intent.count, scoreMode: checklist || scoreMode === "langfuse" ? "langfuse" : undefined,
       ...(checklist && { checklist }),
     });
+    if(intent.regressionChecks)await client.query('UPDATE evaluation_run SET regression_checks=$2 WHERE id=$1',[runId,JSON.stringify(intent.regressionChecks)]);
     const frozen = await client.query(
       `INSERT INTO evaluation_run_item(run_id,ordinal,case_id,case_revision_id,checklist_applicable)
        SELECT $1,v.ordinal,v.case_id,v.case_revision_id,$7::boolean FROM resolve_version_members($2) v
@@ -531,7 +544,7 @@ export async function admitEvaluationRun(
          SELECT 1 FROM evaluation_run_item original WHERE original.run_id=$3 AND original.ordinal=v.ordinal
            AND original.case_id=v.case_id AND original.case_revision_id=v.case_revision_id
            AND (NOT $5::boolean OR (original.send_started_at IS NULL AND original.status='not_sent'))
-       )) ORDER BY CASE WHEN $6::boolean THEN random() END, v.ordinal LIMIT $4`,
+       )) AND ($8::int[] IS NULL OR v.ordinal=ANY($8)) ORDER BY CASE WHEN $6::boolean THEN random() END, v.ordinal LIMIT $4`,
       [
         runId,
         scope.versionId,
@@ -542,6 +555,7 @@ export async function admitEvaluationRun(
         Boolean(intent.unsentOnly),
         intent.selection === "random" && !intent.unsentOnly,
         checklist ? true : null,
+        intent.regressionOrdinals ?? null,
       ],
     );
     if (frozen.rowCount !== intent.count) fail("evaluation_preview_changed");

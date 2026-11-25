@@ -14,6 +14,8 @@ import { toast } from "sonner";
 import { downloadVersionBundle } from "@/services/version-download";
 
 import { Button } from "@/components/ui/button";
+import { RegressionCollect } from "@/components/regression-collect";
+import { RegressionCases } from "@/components/regression-panels";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -265,6 +267,7 @@ function TestSetDetailPage() {
                         {actionLabel}
                       </Button>
                     )}
+                    {access.canWrite && <RegressionCollect project={projectId} actor={access.actorId} runId={data.version.id} published/>}
                     {access.canWrite && (
                       <EvaluationRunButton
                         key={data.version.id}
@@ -349,6 +352,7 @@ function TestSetDetailPage() {
                   </>
                 }
               />
+              <RegressionCases project={projectId} actor={access.actorId} id={data.version.id} kind="versions" name={data.testSet.name} write={access.canWrite} versionScope={{projectId,testSetId,versionId:data.version.id,versionLabel:data.version.label}}/>
               <VersionSummary data={data} />
               {access.canWrite && drafts.isError && (
                 <div className="mb-4">

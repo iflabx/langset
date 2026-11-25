@@ -1,3 +1,4 @@
+import { RegressionLibrary } from "@/components/regression-panels";
 import { DataNavigation } from "@/components/data-navigation";
 import { useDataListState } from "@/hooks/use-data-list-state";
 import { showEvaluationExternalCopies } from "@/components/evaluation-sync";
@@ -84,6 +85,7 @@ function TestSetsPage() {
   const [page, setPage] = useDataListState(listScope, "page", 1);
   const { search, committedSearch, setSearch, inputProps } = useListSearch(setPage, savedSearch, saveSearch);
   const [filter, setFilter] = useDataListState<"all" | "draft" | "published">(listScope, "filter", "all");
+  const [regression,setRegression]=useState(false);
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
   const drafts = useQuery({
@@ -211,12 +213,14 @@ function TestSetsPage() {
     }
   }
 
+  if(regression && access.canRead)return <RegressionLibrary project={projectId} actor={access.actorId} write={access.canWrite} back={()=>setRegression(false)}/>;
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title={<DataNavigation projectId={projectId} active="test-sets" />}
         actions={
           <>
+            {access.canRead && <Button variant="outline" onClick={()=>setRegression(true)}>回归测试集</Button>}
             {access.canManage && (
               <Button variant="outline" onClick={() => setTrashOpen(true)}>
                 <Trash2 className="size-4" />

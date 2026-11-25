@@ -232,6 +232,7 @@ function ComparePage() {
             b={b}
             project={projectId}
             actor={access.actorId}
+            canWrite={access.canWrite}
             canExport={access.data?.capabilities.export === true}
           />
           {url && (

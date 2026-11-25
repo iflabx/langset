@@ -24,6 +24,8 @@ import { ErrorBlock, LoadingBlock, PageHeader, QueryFeedback } from "@/component
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RegressionCollect } from "@/components/regression-collect";
+import { RegressionResults } from "@/components/regression-panels";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import { canRetainReadResult, getSoloVersionRecord, request, type VersionRecord } from "@/services/workspace";
 import { evaluationRunSearch } from "@/lib/evaluation-navigation";
@@ -421,6 +423,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         actions={
           <>
             {scope && !running && <Button variant="outline" asChild><Link to="/projects/$projectId/evaluations/compare" params={{projectId}} search={{base:run.id,candidate:undefined}}><ArrowLeftRight/>对比评测</Link></Button>}
+            {scope && !running && access.canWrite && <RegressionCollect project={projectId} actor={access.actorId} runId={run.id}/>}
             {scope && !running && !unsent && access.canWrite && rerunButton}
             {canExport && (
               <Button variant={running || unsent ? "outline" : "default"} asChild>
@@ -455,6 +458,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           </>
         }
       />
+      {scope && <RegressionResults project={projectId} actor={access.actorId} id={run.id} write={access.canWrite} updated={[run.status,run.reported,run.scoreCheckedAt].join(":")}/>}
       <Card className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -762,6 +766,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         description={run.source.name + " · " + run.source.label}
         navigation={rowNavigation.navigation} onRestoreFocus={rowNavigation.restoreFocus}
         widthPreferenceKey="langset:evaluation-result-width">
+        {expanded!==undefined && scope && !running && access.canWrite && <div className="mb-3"><RegressionCollect project={projectId} actor={access.actorId} runId={run.id} ordinals={[expanded]} single/></div>}
         {canExport && <div className="mb-4 flex gap-2" role="group" aria-label="结果视图"><Button variant={!processView ? "secondary" : "ghost"} size="sm" onClick={() => setProcessView(false)}>结果</Button><Button variant={processView ? "secondary" : "ghost"} size="sm" onClick={() => setProcessView(true)}>执行过程</Button></div>}
         {canExport && processView && expanded !== undefined ? <EvaluationProcess key={path + expanded} path={path} ordinal={expanded} initialTurn={processTurn}/> : item ? (
           <ItemPreview run={run} onProcess={(turn) => {setProcessTurn(turn);setProcessView(true);}} scope={scope} ordinal={item.ordinal} item={item} answer={canExport && canRetainReadResult(answer.error) ? answer.data : undefined}
