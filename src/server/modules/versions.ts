@@ -1,7 +1,7 @@
 import { chatCsv, messagesVersionFormat } from "../../evaluation/chat-format.js";
 import { versionOperations } from "../../version/store.js";
 import { DraftOperationError } from "../../drafts/operations.js";
-import {datasetFilename, downloadDisposition} from "../../download-names.js";
+import { datasetFilename, downloadDisposition } from "../../download-names.js";
 import { type AssistantGuard } from "../../operations/commit.js";
 
 import type { FastifyRequest, FastifyReply } from "fastify";
@@ -524,7 +524,10 @@ export function registerVersions(
             .type("text/csv; charset=utf-8")
             .header(
               "content-disposition",
-              downloadDisposition(datasetFilename(evidence.name, evidence.label, request.params.versionId, name === "data.csv" ? "data" : "provenance")),
+              downloadDisposition(datasetFilename(
+                evidence.name, evidence.label, request.params.versionId,
+                name === "data.csv" ? "data" : "provenance",
+              )),
             )
             .send(document);
         } catch (error) {

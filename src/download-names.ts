@@ -34,36 +34,20 @@ export function shortTitle(
     : title;
 }
 
-type DatasetExport =
-  | "data"
-  | "provenance"
-  | "standard"
-  | "full_provenance"
-  | "langfuse_csv";
 export function datasetFilename(
   name: string,
   label: string,
   identity: string,
-  kind: DatasetExport,
+  kind: "data" | "provenance",
 ): string {
-  const suffix = {
-    data: "",
-    provenance: "_溯源",
-    standard: "_标准包",
-    full_provenance: "_完整溯源包",
-    langfuse_csv: "_Langfuse",
-  }[kind];
-  const extension =
-    kind === "standard" || kind === "full_provenance" ? "zip" : "csv";
   return (
     shortTitle(name, 24, "测试集") +
     "_" +
     shortTitle(label, 10, "版本") +
-    suffix +
+    (kind === "provenance" ? "_溯源" : "") +
     "_" +
     downloadCode(identity) +
-    "." +
-    extension
+    ".csv"
   );
 }
 

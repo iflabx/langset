@@ -1,4 +1,4 @@
-import {datasetFilename,downloadDisposition} from "../../src/download-names";
+import { datasetFilename, downloadDisposition } from "../../src/download-names";
 import { readFile } from "node:fs/promises";
 import { strFromU8, unzipSync } from "fflate";
 import { expect, test, type Download } from "@playwright/test";
@@ -219,7 +219,9 @@ test("shows the frozen provenance controls and record detail for the selected ve
       await route.fulfill({
         contentType: "text/csv; charset=utf-8",
         headers: {
-          "content-disposition": downloadDisposition(datasetFilename("客服问答","v2","version_v2",provenance?"provenance":"data")),
+          "content-disposition": downloadDisposition(
+            datasetFilename("客服问答", "v2", "version_v2", provenance ? "provenance" : "data"),
+          ),
         },
         body: provenance
           ? "change_type,question,source_file,source_record\r\nmodified,已更新的问题,原始资料.csv,1\r\n"
@@ -245,7 +247,9 @@ test("shows the frozen provenance controls and record detail for the selected ve
   page.on("download", (download) => downloads.push(download));
   await page.getByRole("menuitem", { name: "下载数据与溯源" }).click();
   await expect.poll(() => downloads.length).toBe(1);
-  expect(downloads[0]!.suggestedFilename()).toBe(datasetFilename("客服问答","v2","version_v2","data").replace(".csv","_含溯源.zip"));
+  expect(downloads[0]!.suggestedFilename()).toBe(
+    datasetFilename("客服问答", "v2", "version_v2", "data").replace(".csv", "_含溯源.zip"),
+  );
   const files = unzipSync(await readFile((await downloads[0]!.path())!));
   expect(Object.keys(files).sort()).toEqual(["data.csv", "provenance.csv"]);
   expect(strFromU8(files["data.csv"]!)).toBe(

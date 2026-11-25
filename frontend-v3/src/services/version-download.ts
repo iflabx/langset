@@ -1,4 +1,4 @@
-import {versionBundleFilename} from "../../../src/download-names";
+import { versionBundleFilename } from "../../../src/download-names";
 import { zipSync } from "fflate";
 import { request, soloVersionDownloadUrl } from "./workspace";
 /** Same authorized CSV endpoints as the version page; no private object URLs enter model output. */

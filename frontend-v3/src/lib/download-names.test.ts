@@ -63,7 +63,7 @@ describe("export filenames", () => {
     expect(name).toMatch(/^院系问答_v2_溯源_[a-z0-9]{7}\.csv$/);
     const long = "😀".repeat(120) + "校验\r\n<>:|*";
     for (const n of [
-      datasetFilename(long, long, "v-1", "full_provenance"),
+      datasetFilename(long, long, "v-1", "provenance"),
       comparisonFilename(
         { ...scope, a: run("a", long), b: run("b", "对" + long) },
         2,

@@ -1,4 +1,4 @@
-import {resultFilename} from "../download-names.js";
+import { resultFilename } from "../download-names.js";
 import { readChecklistResults } from "./score-checklist.js";
 import type { EvaluationTurn } from "./run-script.js";
 import { storedReferenceText } from "./result-presentation.js";
@@ -218,5 +218,8 @@ export async function evaluationRunCsv(
       }
     }
   }
-  return { stream: Readable.from(rows()), filename: resultFilename(run.name, run.id, run.item_count) };
+  return {
+    stream: Readable.from(rows()),
+    filename: resultFilename(run.name, run.id, run.item_count),
+  };
 }
