@@ -458,7 +458,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           </>
         }
       />
-      {scope && <RegressionResults project={projectId} actor={access.actorId} id={run.id} write={access.canWrite} updated={[run.status,run.reported,run.scoreCheckedAt].join(":")}/>}
+      {scope && <RegressionResults project={projectId} actor={access.actorId} id={run.id} canExport={canExport} runName={run.name} versionLabel={run.source.label} createdAt={run.createdAt} write={access.canWrite} updated={[run.status,run.reported,run.scoreCheckedAt].join(":")}/>}
       <Card className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">

@@ -1728,7 +1728,8 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
     const version = await db.query(
       `SELECT ts.id AS test_set_id, ts.name, ts.purpose, v.id AS version_id,
                 v.version_label, v.item_count, v.parent_version_id, v.published_at,
-                v.publication_order, v.generation, v.branch_number
+                v.publication_order, v.generation, v.branch_number,
+                EXISTS(SELECT 1 FROM regression_version rv WHERE rv.version_id=v.id) AS regression
            FROM test_set ts
            JOIN test_set_version v ON v.test_set_id = ts.id
           WHERE ts.project_id = $1 AND ts.id = $2 AND v.id = $3
@@ -1772,6 +1773,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       version: {
         id: current.version_id,
         label: current.version_label,
+        regression: current.regression === true,
         recordCount: Number(current.item_count),
         parentVersionId: current.parent_version_id,
         createdAt: new Date(current.published_at).toISOString(),

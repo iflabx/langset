@@ -18,6 +18,7 @@ type Settings = {
   evaluatorVersion?: string;
 };
 export type Score = {
+  configRule?: string;
   defaults?: Settings[];
   onDemand?: boolean;
   key: string;
@@ -41,6 +42,7 @@ type Ref = {
   actor?: string;
 };
 export type Requirement = {
+  configRule?: string;
   key: string;
   purpose: "improve" | "protect";
   group: string;
@@ -138,6 +140,7 @@ export async function readSource(
       {
         key: "whole",
         label: "整题通过条件",
+        configRule: fullRule,
         rule: fullRule,
         state,
         defaults,
@@ -149,6 +152,7 @@ export async function readSource(
       const v = c && "evidence" in c ? c.evidence?.value : undefined;
       scores.push({
         key: d.key,
+        configRule: d.rule,
         label: d.label,
         rule: hash([
           d.rule,

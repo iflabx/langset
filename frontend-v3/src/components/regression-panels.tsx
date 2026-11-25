@@ -15,6 +15,8 @@ import {
   DialogFooter,
 } from "./ui/dialog";
 import { EvaluationRunButton, type EvaluationRunScope } from "./evaluation-run";
+import { regressionResultFile } from "@/lib/regression-export";
+import { fullRunTime } from "../../../src/download-names";
 import { planBatches, issueGroups } from "@/lib/regression-plans";
 import { request } from "@/services/workspace";
 import {
@@ -267,39 +269,47 @@ export function RegressionCases({
   const active = plans.get(batch) ?? plans.values().next().value;
   const pg = Math.min(page, Math.max(0, Math.ceil(rows.length / 10) - 1));
   function csv() {
-    downloadPlan(name, [
+    downloadPlan(
+      name,
       [
-        "问题组",
-        "优先级",
-        "独立题数",
-        "出现次数",
-        "代表题",
-        "失败表现与目标",
-        "配套保护题",
-        "验收方式",
+        [
+          "问题组",
+          "优先级",
+          "独立题数",
+          "出现次数",
+          "代表题",
+          "失败表现与目标",
+          "配套保护题",
+          "验收方式",
+        ],
+        ...issues.map((x) => [
+          x.name,
+          x.critical ? "关键" : "普通",
+          String(x.questions),
+          String(x.occurrences),
+          "第 " + x.example.ordinal + " 题 · " + x.example.question,
+          x.goals.join("；"),
+          x.protect.map((n) => "第 " + n + " 题").join("、"),
+          [...new Set(x.members.map((m) => m.req.label))].join("、"),
+        ]),
+        [],
+        ["逐项明细", "题号", "用途", "问题", "期望行为", "验收项", "来源运行及题号"],
+        ...rows.map(({ row, req }) => [
+          req.group,
+          String(row.ordinal),
+          purposeLabel[req.purpose],
+          row.question,
+          req.goal,
+          req.label,
+          req.refs.map((r) => r.run + " #" + r.ordinal).join("、"),
+        ]),
       ],
-      ...issues.map((x) => [
-        x.name,
-        x.critical ? "关键" : "普通",
-        String(x.questions),
-        String(x.occurrences),
-        "第 " + x.example.ordinal + " 题 · " + x.example.question,
-        x.goals.join("；"),
-        x.protect.map((n) => "第 " + n + " 题").join("、"),
-        [...new Set(x.members.map((m) => m.req.label))].join("、"),
-      ]),
-      [],
-      ["逐项明细", "题号", "用途", "问题", "期望行为", "验收项", "来源运行及题号"],
-      ...rows.map(({ row, req }) => [
-        req.group,
-        String(row.ordinal),
-        purposeLabel[req.purpose],
-        row.question,
-        req.goal,
-        req.label,
-        req.refs.map((r) => r.run + " #" + r.ordinal).join("、"),
-      ]),
-    ]);
+      JSON.stringify([actor, project]),
+      id,
+      [versionScope?.versionLabel, group, use ? purposeLabel[use as Purpose] : ""]
+        .filter(Boolean)
+        .join("_"),
+    );
   }
   return (
     <Card className={frame}>
@@ -588,12 +598,20 @@ export function RegressionResults({
   id,
   write,
   updated,
+  runName,
+  versionLabel,
+  createdAt,
+  canExport,
 }: {
   project: string;
   actor: string;
   id: string;
   write: boolean;
   updated: string;
+  runName: string;
+  versionLabel: string;
+  createdAt: string;
+  canExport: boolean;
 }) {
   const [joined, J] = useState<string[]>([]);
   const path = regPath(project) + "/runs/" + id,
@@ -618,6 +636,28 @@ export function RegressionResults({
   const filtered = rows.filter((r) => !filter || r.result === filter);
   const pg = Math.min(page, Math.max(0, Math.ceil(filtered.length / 10) - 1));
   const critical = rows.filter((r) => r.critical && r.state === "failed").length;
+  const sectionStats = (purpose: Purpose) => {
+    const cases = rows.filter((r) => r.purpose === purpose);
+    return (
+      "可判 " +
+      cases.filter((r) => r.state !== "unknown").length +
+      " / 计划 " +
+      cases.length +
+      " 项"
+    );
+  };
+  const exportRows = (fmt: "csv" | "html") =>
+    regressionResultFile(
+      runName,
+      versionLabel,
+      filter,
+      filtered,
+      fmt,
+      JSON.stringify([actor, project]),
+      [id, ...joined].join(","),
+      fullRunTime({ id, createdAt }),
+    );
+
   return (
     <Card className={frame}>
       <div className={header}>
@@ -664,7 +704,18 @@ export function RegressionResults({
           ["验收覆盖", "first_passed", "first_failed", "unknown"],
         ].map(([title, ...keys]) => (
           <div key={title} className="bg-card px-4 py-3">
-            <h3 className="mb-2 text-xs text-muted-foreground">{title}</h3>
+            <h3 className="mb-2 text-xs text-muted-foreground">
+              {title} ·{" "}
+              {title === "修复进展"
+                ? sectionStats("improve")
+                : title === "能力保持"
+                  ? sectionStats("protect")
+                  : "可判 " +
+                    rows.filter((r) => r.state !== "unknown").length +
+                    " / 计划 " +
+                    rows.length +
+                    " 项"}
+            </h3>
             <div className="flex flex-wrap gap-x-3 gap-y-1">
               {keys.map((k) => (
                 <button
@@ -686,6 +737,17 @@ export function RegressionResults({
       </div>
       {opened && (
         <div className="p-4">
+          {canExport && filtered.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => void exportRows("html")}>
+                <Download />
+                下载回归报告
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void exportRows("csv")}>
+                下载验收明细 CSV
+              </Button>
+            </div>
+          )}
           <label className="flex items-center gap-2 text-sm">
             结果
             <select

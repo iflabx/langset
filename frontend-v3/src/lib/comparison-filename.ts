@@ -86,6 +86,10 @@ async function claimStem(
   }
 }
 
+export async function reserveReportName(stem:string, timed:string, entity:string, content:unknown, namespace:string){
+  return claimStem(stem,timed,{pair:digest(entity),snapshot:digest(JSON.stringify([entity,content]))},namespace);
+}
+
 export async function comparisonFilename(
   scope: NamingScope,
   totalMetrics: number,

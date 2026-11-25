@@ -74,7 +74,7 @@ export function issueGroups(rows: Member[]) {
       members,
       critical: members.some((x) => x.req.critical),
       questions: new Set(members.map((x) => x.row.ordinal)).size,
-      occurrences: new Set(members.flatMap((x) => x.req.refs.map((r) => r.run + ":" + r.ordinal)))
+      occurrences: new Set(members.flatMap((x) => x.req.refs.filter(r=>r.run).map((r) => r.run + ":" + r.ordinal)))
         .size,
       goals: [...new Set(members.map((x) => x.req.goal || x.req.label))],
       protect: members.filter((x) => x.req.purpose === "protect").map((x) => x.row.ordinal),

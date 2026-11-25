@@ -268,7 +268,7 @@ function TestSetDetailPage() {
                       </Button>
                     )}
                     {access.canWrite && <RegressionCollect project={projectId} actor={access.actorId} runId={data.version.id} published/>}
-                    {access.canWrite && (
+                    {access.canWrite && !data.version.regression && (
                       <EvaluationRunButton
                         key={data.version.id}
                         scope={{

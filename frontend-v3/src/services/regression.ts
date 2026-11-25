@@ -1,3 +1,6 @@
+import { saveFile, csvBlob } from "./download-file";
+import { shortTitle } from "../../../src/download-names";
+import { reserveReportName } from "@/lib/comparison-filename";
 import type { ScoringCheck } from "@/components/evaluation-checklist-settings";
 import { request } from "./workspace";
 import { createSharedDraft } from "./drafts";
@@ -121,17 +124,16 @@ export async function targetDraft(
       ).draft.id
     : target;
 }
-export function downloadPlan(name: string, rows: string[][]) {
-  const cell = (s: string) =>
-    '"' + (/^[\s]*[=+@-]|^[\t\r\n]/.test(s) ? "'" : "") + s.replaceAll('"', '""') + '"';
-  const url = URL.createObjectURL(
-    new Blob(["\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], {
-      type: "text/csv;charset=utf-8",
-    }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").slice(0, 54) + "_改进清单.csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+export async function downloadPlan(
+  name: string,
+  rows: string[][],
+  namespace: string,
+  entity: string,
+  filters: string,
+) {
+  const stem =
+    shortTitle(name, 24, "回归集") +
+    (filters ? "_" + shortTitle(filters, 12, "选中") : "") +
+    "_改进清单";
+  saveFile((await reserveReportName(stem, stem, entity, rows, namespace)) + ".csv", csvBlob(rows));
 }

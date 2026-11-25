@@ -179,6 +179,7 @@ export async function collect(
         key,
         criterion: s.key,
         rule: s.rule,
+        configRule: s.configRule,
         label: s.label,
         purpose: body.purpose,
         critical: body.critical,

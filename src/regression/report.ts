@@ -76,6 +76,7 @@ export async function report(db: Db, p: string, actor: string, runId: string) {
               label: req.label,
               state,
               rule: hash(checks.map((c) => c!.rule).sort()),
+              configRule: hash(checks.map((c) => c!.configRule ?? null).sort()),
             };
           }
         }
@@ -109,13 +110,17 @@ export async function report(db: Db, p: string, actor: string, runId: string) {
               ? "作答尚未完成"
               : req.manual
                 ? (decision?.reason ?? "等待人工复核")
-                : !sameRule
-                  ? "评分规则不同或本次未选择该评分器"
-                  : !sameTask
-                    ? "题目或参考依据已更新，按首次验收记录"
-                    : current === "unknown"
-                      ? "缺少可判定的评分"
-                      : "",
+                : score?.state === "unknown" &&
+                    req.configRule &&
+                    req.configRule === score.configRule
+                  ? "缺少可判定的评分"
+                  : !sameRule
+                    ? "评分规则不同或本次未选择该评分器"
+                    : !sameTask
+                      ? "题目或参考依据已更新，按首次验收记录"
+                      : current === "unknown"
+                        ? "缺少可判定的评分"
+                        : "",
           manual: !!req.manual,
           refs: req.refs,
         };
