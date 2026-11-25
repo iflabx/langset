@@ -15,7 +15,7 @@ import {
 } from "./ui/dialog";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "./ui/select";
 import { PageHeader, EmptyBlock, StateView } from "./state-view";
-import { RegressionRunActions } from "./regression-run-actions";
+import { evaluationExecutionLabels, isActiveEvaluation } from "./evaluation-run";
 import { request } from "@/services/workspace";
 import { regPath, mutation, type Catalog } from "@/services/regression";
 import { catalogEntries } from "@/lib/regression-navigation";
@@ -207,7 +207,7 @@ export function RegressionLibrary({
                         来源测试集
                       </th>
                       <th className="hidden w-1/4 px-4 py-2 font-medium sm:table-cell">最近验收</th>
-                      <th className="w-[44%] px-2 py-2 text-right font-medium sm:px-4 md:w-[24%]">
+                      <th className="w-20 px-2 py-2 text-right font-medium sm:w-24 sm:px-4">
                         操作
                       </th>
                     </tr>
@@ -218,15 +218,18 @@ export function RegressionLibrary({
                         d = e.drafts[0],
                         last = v?.latestRun,
                         sum = last?.summary;
-                      const result = sum
-                        ? [
-                            sum.failed && sum.failed + " 项未通过",
-                            sum.unknown && sum.unknown + " 项待核对",
-                            sum.passed && sum.passed + " 项通过",
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")
-                        : "";
+                      const result =
+                        last?.status && isActiveEvaluation(last.status)
+                          ? evaluationExecutionLabels[last.status]
+                          : sum
+                            ? [
+                                sum.failed && sum.failed + " 项未通过",
+                                sum.unknown && sum.unknown + " 项待核对",
+                                sum.passed && sum.passed + " 项通过",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")
+                            : "";
                       const sources = [
                         ...new Set(
                           [...(v?.sources ?? []), ...e.drafts.flatMap((x) => x.sources ?? [])].map(
@@ -237,26 +240,7 @@ export function RegressionLibrary({
                       return (
                         <tr key={e.id} className="border-t border-border hover:bg-accent/40">
                           <td className="min-w-0 px-4 py-3">
-                            {v ? (
-                              <Link
-                                to="/projects/$projectId/regressions/$testSetId"
-                                params={{ projectId: project, testSetId: v.testSetId }}
-                                search={{ version: v.versionId }}
-                                className="break-words font-medium hover:text-primary"
-                              >
-                                {e.name}
-                              </Link>
-                            ) : (
-                              d && (
-                                <Link
-                                  to="/projects/$projectId/regressions/drafts/$draftId"
-                                  params={{ projectId: project, draftId: d.id }}
-                                  className="break-words font-medium hover:text-primary"
-                                >
-                                  {e.name}
-                                </Link>
-                              )
-                            )}
+                            <span className="break-words font-medium">{e.name}</span>
                             <p className="mt-1 text-xs text-muted-foreground">
                               {v
                                 ? v.label + " · " + v.count + " 题"
@@ -264,7 +248,7 @@ export function RegressionLibrary({
                               {v && d && " · 有待发布修改"}
                             </p>
                             <p className="mt-1 text-xs text-muted-foreground sm:hidden">
-                              {result || (last ? "查看运行记录" : "尚无运行")}
+                              {result || (last ? "已有运行记录" : "尚无运行")}
                             </p>
                           </td>
                           <td className="hidden break-words px-4 py-3 text-xs text-muted-foreground md:table-cell">
@@ -272,48 +256,42 @@ export function RegressionLibrary({
                           </td>
                           <td className="hidden px-4 py-3 sm:table-cell">
                             {last ? (
-                              <Link
-                                to="/projects/$projectId/evaluations/$runId"
-                                params={{ projectId: project, runId: last.id }}
-                                className="hover:text-primary"
-                              >
-                                {result || "查看运行记录"}
+                              <div>
+                                {result || "已有运行记录"}
                                 <span className="mt-1 block text-xs text-muted-foreground">
                                   {last.agent} · {last.count} 题 ·{" "}
                                   {new Date(last.createdAt).toLocaleDateString("zh-CN")}
                                 </span>
-                              </Link>
+                              </div>
                             ) : (
                               <span className="text-muted-foreground">尚无运行</span>
                             )}
                           </td>
-                          <td className="px-2 py-3 sm:px-4">
-                            <div className="flex flex-wrap justify-end gap-2">
-                              {write && v && (
-                                <RegressionRunActions
-                                  project={project}
-                                  actor={actor}
-                                  scope={{
-                                    projectId: project,
-                                    testSetId: v.testSetId,
-                                    versionId: v.versionId,
-                                    versionLabel: v.label,
-                                  }}
-                                  {...(last?.canRepeat ? { lastRunId: last.id } : {})}
-                                />
-                              )}
-                              {write &&
-                                e.drafts.map((draft) => (
-                                  <Button asChild key={draft.id} size="sm" variant="outline">
-                                    <Link
-                                      to="/projects/$projectId/regressions/drafts/$draftId"
-                                      params={{ projectId: project, draftId: draft.id }}
-                                    >
-                                      继续编辑{e.drafts.length > 1 && " · " + draft.name}
-                                    </Link>
-                                  </Button>
-                                ))}
-                            </div>
+                          <td className="px-2 py-3 text-right sm:px-4">
+                            {v ? (
+                              <Button asChild variant="outline" size="sm">
+                                <Link
+                                  to="/projects/$projectId/regressions/$testSetId"
+                                  params={{ projectId: project, testSetId: v.testSetId }}
+                                  search={{ version: v.versionId }}
+                                  aria-label={"查看 " + e.name}
+                                >
+                                  查看
+                                </Link>
+                              </Button>
+                            ) : (
+                              d && (
+                                <Button asChild variant="outline" size="sm">
+                                  <Link
+                                    to="/projects/$projectId/regressions/drafts/$draftId"
+                                    params={{ projectId: project, draftId: d.id }}
+                                    aria-label={"查看 " + e.name}
+                                  >
+                                    查看
+                                  </Link>
+                                </Button>
+                              )
+                            )}
                           </td>
                         </tr>
                       );

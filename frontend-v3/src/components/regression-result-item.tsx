@@ -25,7 +25,7 @@ function SourceLink({
   if (!version) return null;
   const ordinal = entry.origin?.ordinal;
   return (
-    <Button asChild variant="ghost" size="sm" className="h-auto px-1.5 py-1 text-xs">
+    <Button asChild variant="outline" size="sm">
       <Link
         to="/projects/$projectId/test-sets/$testSetId"
         params={{ projectId: project, testSetId: version.testSetId }}
@@ -110,7 +110,7 @@ export function RegressionResultItem({
           .join(" · ")}
       </p>
       {row.reason && <p className="mt-1 text-muted-foreground">{row.reason}</p>}
-      <div className="mt-1 flex flex-wrap items-center gap-x-1">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         {anchor && <SourceLink project={project} entry={anchor} />}
         {baseline && (
           <RegressionEvidence
@@ -138,14 +138,14 @@ export function RegressionResultItem({
           compare={observed ? { ...observed, title: "入库作答" } : undefined}
         />
         {write && row.manual && (
-          <Button size="sm" variant="ghost" onClick={decide}>
+          <Button size="sm" variant="outline" onClick={decide}>
             人工复核
           </Button>
         )}
         {write &&
           row.result === "fixed" &&
           (saved ? (
-            <Button asChild size="sm" variant="ghost">
+            <Button asChild size="sm" variant="outline">
               <Link
                 to="/projects/$projectId/regressions/drafts/$draftId"
                 params={{ projectId: project, draftId: saved.draftId }}
@@ -155,7 +155,7 @@ export function RegressionResultItem({
               </Link>
             </Button>
           ) : (
-            <Button size="sm" variant="ghost" disabled={saving} onClick={() => void protect()}>
+            <Button size="sm" variant="outline" disabled={saving} onClick={() => void protect()}>
               加入下版保护
             </Button>
           ))}

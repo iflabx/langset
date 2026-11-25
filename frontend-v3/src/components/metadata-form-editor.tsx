@@ -95,7 +95,7 @@ function PasteBox({ target, entries, apply, close }: {
           <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-words">{JSON.stringify(nodeValue(preview, target.name), null, 2)}</pre>
         </div>}
         <footer className="flex flex-wrap justify-end gap-2">
-          <Button type="button" size="sm" variant="ghost" onClick={close}>取消</Button>
+          <Button type="button" size="sm" variant="outline" onClick={close}>取消</Button>
           <Button type="button" size="sm" variant="outline" onClick={inspect}>预览</Button>
           <Button type="button" size="sm" disabled={!preview || changed} onClick={() => preview && apply(preview)}>应用</Button>
         </footer>
@@ -200,7 +200,7 @@ export function DraftMetadataEditor({ entries, disabled, recordId, onChange, tur
             {renderValue(entry.node, [...path, index], childNames, pathLabel, nameControl, actions)}
           </div>;
         })}
-        <Button type="button" size="sm" variant="ghost" className="justify-self-start text-primary"
+        <Button type="button" size="sm" variant="outline" className="justify-self-start"
           onClick={() => change([...branch.children, { key: "", node: emptyNode(inArray ? branch.children.at(-1)?.node.kind ?? "text" : "text") }])}>
           <Plus />{inArray ? "添加列表项" : "添加子字段"}
         </Button>
@@ -276,11 +276,11 @@ export function DraftMetadataEditor({ entries, disabled, recordId, onChange, tur
       </summary>
       <fieldset disabled={disabled} className="metadata-fields">
         <div className="metadata-toolbar">
-          <Button type="button" variant="ghost" size="sm" className="text-primary"
+          <Button type="button" variant="outline" size="sm"
             onClick={() => onChange([...entries, { key: "", value: "" }])}>
             <Plus />添加 Metadata 字段
           </Button>
-          <Button id={wholePasteId} type="button" variant="ghost" size="sm" className="text-muted-foreground"
+          <Button id={wholePasteId} type="button" variant="outline" size="sm"
             onClick={() => openPaste([], "整段 Metadata", "object", wholePasteId)}>
             <ClipboardPaste />粘贴整段 JSON
           </Button>

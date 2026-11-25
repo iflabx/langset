@@ -153,7 +153,7 @@ function ComparePage() {
                   <h2 className="text-sm font-semibold">{sideLabel}报告</h2>
                   <Button
                     size="sm"
-                    variant={run ? "ghost" : "outline"}
+                    variant="outline"
                     disabled={!isBase && !a?.source.versionId}
                     onClick={() => setPicker(side)}
                   >
@@ -199,7 +199,7 @@ function ComparePage() {
                 <div className="flex items-center justify-center border-y bg-muted/25 px-2 md:border-x md:border-y-0">
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="outline"
                     aria-label="交换基准和对照"
                     title="交换基准和对照"
                     disabled={!compatible}
@@ -237,7 +237,7 @@ function ComparePage() {
           />
           {url && (
             <div className="mt-3 flex justify-end">
-              <Button asChild size="sm" variant="ghost">
+              <Button asChild size="sm" variant="outline">
                 <a href={url} target="_blank" rel="noreferrer">
                   在 Langfuse 中对比
                   <ExternalLink className="size-3.5" />

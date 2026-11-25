@@ -55,7 +55,7 @@ export function MetricPicker({
           <span className="text-sm font-medium">显示评分器</span>
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             disabled={all}
             onClick={() => {
               onChange(null);
@@ -81,9 +81,9 @@ export function MetricPicker({
                 <span className="min-w-0 break-words">{m.label}</span>
               </label>
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="shrink-0 px-2 text-xs text-muted-foreground"
+                className="shrink-0"
                 aria-label={"只看" + m.label}
                 onClick={() => {
                   onChange([m.key]);

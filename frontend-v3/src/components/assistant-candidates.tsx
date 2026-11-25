@@ -206,7 +206,7 @@ export function AssistantCandidates({
         {text && (
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             onClick={() => {
               setText("");
               setOffset(0);
@@ -289,7 +289,7 @@ export function AssistantCandidates({
         )}
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           disabled={readOnly || !chosen.size}
           onClick={() => onSelect({ scope: "task", reviewRevision: revision ?? "", resultIds: [] })}
         >
@@ -316,7 +316,7 @@ export function AssistantCandidates({
             <DropdownMenuTrigger asChild>
               <Button
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={stale || data.isFetching || !data.isSuccess || chosen.size === 0}
               >
                 另存为…
@@ -352,7 +352,7 @@ export function AssistantCandidates({
           {data.isError && (
             <div role="alert" className="p-3 text-destructive">
               读取中断，显示上次结果。请重试读取后操作。
-              <Button size="sm" variant="ghost" onClick={() => void data.refetch()}>
+              <Button size="sm" variant="outline" onClick={() => void data.refetch()}>
                 重试读取候选
               </Button>
             </div>

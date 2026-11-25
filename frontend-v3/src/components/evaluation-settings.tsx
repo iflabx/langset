@@ -571,7 +571,7 @@ function ProfileForm({
             {base && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() => credentials("preserve")}
               >
@@ -679,7 +679,7 @@ function ProfileForm({
             {base?.hasCredential && credentialAction === "preserve" && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 className="text-destructive"
                 onClick={() => credentials("clear")}

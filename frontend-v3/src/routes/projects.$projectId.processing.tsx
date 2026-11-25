@@ -437,7 +437,7 @@ function ProcessingPage() {
               )}
               {(source || runId) && (
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   onClick={() =>
                     void navigate({
                       search: { source: undefined, sourceId: undefined, run: undefined },
@@ -570,8 +570,7 @@ function ProcessingPage() {
                 </Button>
                 {(historySearch || historyStatus !== "all") && (
                   <Button
-                    size="sm"
-                    variant="ghost"
+                    variant="outline"
                     onClick={() => {
                       setHistorySearch("");
                       setHistoryStatus("all");
@@ -1167,7 +1166,7 @@ function ProcessingForm({
           {followup && visibleInput?.parent && (
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="ghost">上一轮要求</Button>
+                <Button variant="outline">上一轮要求</Button>
               </PopoverTrigger>
               <PopoverContent
                 aria-label="上一轮处理要求"
@@ -1187,7 +1186,7 @@ function ProcessingForm({
               </PopoverContent>
             </Popover>
           )}
-          <Button variant="ghost" asChild>
+          <Button variant="outline" asChild>
             <Link
               to="/projects/$projectId/processing"
               params={{ projectId }}
@@ -1321,7 +1320,7 @@ function ProcessingForm({
                   </Button>
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="outline"
                     disabled={rerun || busy || !selected.size}
                     onClick={() => {
                       setSelected(new Set());
@@ -1497,7 +1496,7 @@ function ProcessingForm({
                     <div className="space-y-2 p-6 text-center text-sm">
                       <p>{selectedOnly ? "当前范围没有已选记录。" : "没有匹配记录。"}</p>
                       <Button
-                        variant="ghost"
+                        variant="outline"
                         onClick={() => {
                           setSearch("");
                           setConditions([]);
@@ -1806,7 +1805,7 @@ function ProcessingRoundHistory({
         <div className="mt-5 space-y-4">
           {round ? (
             <>
-              <Button variant="ghost" onClick={() => setRound(undefined)}>
+              <Button variant="outline" onClick={() => setRound(undefined)}>
                 返回轮次历史
               </Button>
               {detail.isPending ? (
@@ -1890,7 +1889,7 @@ function ProcessingRoundHistory({
                 pages={Math.max(1, Math.ceil((history.data?.total ?? 0) / 20))}
                 onChange={setPage}
               />
-              <Button variant="ghost" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
                 返回当前成果
               </Button>
             </>
@@ -2208,7 +2207,7 @@ function ProcessingResults({
         <Button variant="outline" onClick={() => void data.refetch()}>
           重试
         </Button>
-        <Button variant="ghost" onClick={onBack}>
+        <Button variant="outline" onClick={onBack}>
           返回任务
         </Button>
       </div>
@@ -2446,7 +2445,7 @@ function ProcessingResults({
       {data.isError && (
         <div role="alert" className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">
           状态读取中断，下面保留上次确认的结果；不能确认当前进度。
-          <Button variant="ghost" size="sm" onClick={() => void data.refetch()}>
+          <Button variant="outline" size="sm" onClick={() => void data.refetch()}>
             重试读取
           </Button>
         </div>
@@ -2487,22 +2486,24 @@ function ProcessingResults({
             已保存 {item.adopted} 条处理结果{item.draftId ? "到草稿。" : "到原始数据。"}
           </span>
           {item.draftId && (
-            <Link
-              className="text-primary"
-              to="/projects/$projectId/test-sets/drafts/$draftId"
-              params={{ projectId, draftId: item.draftId }}
-            >
-              返回草稿
-            </Link>
+            <Button asChild variant="outline" size="sm">
+              <Link
+                to="/projects/$projectId/test-sets/drafts/$draftId"
+                params={{ projectId, draftId: item.draftId }}
+              >
+                返回草稿
+              </Link>
+            </Button>
           )}
           {item.collectionId && !item.draftId && (
-            <Link
-              className="text-primary"
-              to="/projects/$projectId/datasets/$collectionId/files/$assetId"
-              params={{ projectId, collectionId: item.collectionId, assetId: item.assetId }}
-            >
-              打开原始数据
-            </Link>
+            <Button asChild variant="outline" size="sm">
+              <Link
+                to="/projects/$projectId/datasets/$collectionId/files/$assetId"
+                params={{ projectId, collectionId: item.collectionId, assetId: item.assetId }}
+              >
+                打开原始数据
+              </Link>
+            </Button>
           )}
         </div>
       ))}
@@ -2523,8 +2524,7 @@ function ProcessingResults({
         </div>
         {text && (
           <Button
-            size="sm"
-            variant="ghost"
+            variant="outline"
             onClick={() => {
               setText("");
               setPage(1);
@@ -2614,7 +2614,7 @@ function ProcessingResults({
             )}
             <Button
               size="sm"
-              variant="ghost"
+              variant="outline"
               disabled={busy || unknownSave || Boolean(deduplication)}
               onClick={() => {
                 setSelected(new Set());
@@ -2694,7 +2694,7 @@ function ProcessingResults({
             {sourceDraft && (
               <Button
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={
                   !terminal || busy || !selected.size || data.isError || stale || unknownSave
                 }
@@ -2714,7 +2714,7 @@ function ProcessingResults({
                   已选中 {savedSelection.length} 条已保存结果，不能继续处理。
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="outline"
                     disabled={busy || unknownSave}
                     onClick={() => {
                       setSelected(

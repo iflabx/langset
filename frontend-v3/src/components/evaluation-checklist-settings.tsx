@@ -76,7 +76,7 @@ export function EvaluationScoreFields({ rows, candidates, onChange }: {
               row.rule === "received" ? <p className="text-xs text-muted-foreground">当前仅收分，评分类型或来源待核对。</p>
                 : <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-muted-foreground">原设置 · {scoreCriterionText({ ...row, minimum: Number(row.minimum) })}</span>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => update(row.configId, { rule: "received" })}>改为只收分</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => update(row.configId, { rule: "received" })}>改为只收分</Button>
                 </div>
             )}
           </div>}

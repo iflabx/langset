@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { request } from "@/services/workspace";
+import { Button } from "./ui/button";
 
 type ModelChoice = { revision: number; connectionId: string; name: string; model: string };
 type Purpose = "assistant" | "processing";
@@ -92,13 +93,14 @@ export function ProjectModelPicker({
         </select>
       </label>
       {selection.failed && (
-        <button
+        <Button
           type="button"
-          className="text-xs text-muted-foreground underline"
+          variant="outline"
+          size="sm"
           onClick={selection.refresh}
         >
           重新读取模型列表
-        </button>
+        </Button>
       )}
     </div>
   );

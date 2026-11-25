@@ -31,7 +31,7 @@ import {
   ArrowDown,
   FileUp,
 } from "lucide-react";
-import { Button } from "./ui/button";
+import { Button, buttonVariants } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
@@ -1076,14 +1076,14 @@ export function FormalAssistant({
       </div>
       <div className="flex justify-between border-t p-2">
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
           disabled={!offset}
           onClick={() => setOffset(Math.max(0, offset - 20))}
         >
           上一页
         </Button>
-        <Button variant="ghost" size="sm" disabled={next === null} onClick={() => setOffset(next!)}>
+        <Button variant="outline" size="sm" disabled={next === null} onClick={() => setOffset(next!)}>
           下一页
         </Button>
       </div>
@@ -1161,7 +1161,7 @@ export function FormalAssistant({
                 </p>
               </div>
               {tab.href && !tab.error && (
-                <a className="shrink-0 text-sm text-primary hover:underline" href={tab.href}>
+                <a className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0" })} href={tab.href}>
                   {tab.kind === "draft" ? "打开完整草稿" : "打开处理页面"}
                 </a>
               )}
@@ -1404,7 +1404,7 @@ export function FormalAssistant({
         </span>
         <div className="ml-auto flex gap-1">
           {snapshot && (
-            <Button variant="ghost" size="sm" onClick={() => setProgressOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => setProgressOpen(true)}>
               查看进度
             </Button>
           )}
@@ -1415,7 +1415,7 @@ export function FormalAssistant({
           )}
           {inFlight && (
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
               disabled={readOnlyHistory}
               onClick={() => void action("stop")}
@@ -1537,7 +1537,7 @@ export function FormalAssistant({
                       <>
                         {hasEarlier && (
                           <Button
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
                             onClick={() => void runtime.thread.loadEarlier()}
                           >
@@ -1719,7 +1719,7 @@ export function FormalAssistant({
                                     确认追加
                                   </Button>
                                   <Button
-                                    variant="ghost"
+                                    variant="outline"
                                     disabled={busy || readOnlyHistory}
                                     onClick={() => void confirm(c.id, false)}
                                   >
@@ -1826,13 +1826,13 @@ export function FormalAssistant({
                                     已发布 · {r.label} · {r.recordCount} 条
                                   </h2>
                                   <a
-                                    className="text-sm text-primary hover:underline"
+                                    className={buttonVariants({ variant: "outline", size: "sm" })}
                                     href={`/projects/${projectId}/test-sets/${r.testSetId}?version=${r.versionId}`}
                                   >
                                     查看正式版本
                                   </a>
                                   <a
-                                    className="ml-3 text-sm text-primary hover:underline"
+                                    className={buttonVariants({ variant: "outline", size: "sm", className: "ml-3" })}
                                     href={soloVersionDownloadUrl(
                                       projectId,
                                       r.testSetId!,
@@ -1901,7 +1901,7 @@ export function FormalAssistant({
                                     确认保存
                                   </Button>
                                   <Button
-                                    variant="ghost"
+                                    variant="outline"
                                     disabled={readOnlyHistory || busy}
                                     onClick={() => void confirm(c.id, false)}
                                   >
@@ -1945,7 +1945,7 @@ export function FormalAssistant({
                                   )}
                                   {r.assetId && canExport && (
                                     <a
-                                      className="ml-3 text-sm text-primary hover:underline"
+                                      className={buttonVariants({ variant: "outline", size: "sm", className: "ml-3" })}
                                       href={
                                         "/api/projects/" +
                                         encodeURIComponent(projectId) +
@@ -1998,7 +1998,7 @@ export function FormalAssistant({
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <span>部分历史消息未加载。</span>
                       <Button
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         onClick={() => sessionId && void fillHistory(sessionId)}
                       >
@@ -2130,7 +2130,7 @@ export function FormalAssistant({
                         {nativeSource.unmapped.map((a) => (
                           <Button
                             key={a.id}
-                            variant="link"
+                            variant="outline"
                             size="sm"
                             disabled={busy || readOnlyHistory}
                             onClick={() =>

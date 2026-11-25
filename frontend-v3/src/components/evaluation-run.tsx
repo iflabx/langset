@@ -495,7 +495,7 @@ function RunForm({
         body: JSON.stringify(submission),
       });
       await navigate({
-        to: "/projects/$projectId/evaluations/$runId",
+        to: batch ? "/projects/$projectId/regressions/runs/$runId" : "/projects/$projectId/evaluations/$runId",
         params: { projectId, runId: run.id },
         search: returnSearch,
         state: { evaluationReturnIndex: returnIndex },
@@ -542,7 +542,7 @@ function RunForm({
             {!sending && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() => {
                   saveSubmission(storageKey);
@@ -632,7 +632,7 @@ function RunForm({
                 : <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p>{onDemand ? "选择要运行的评分器" : "Langfuse 自动评分"}</p>
-                    <Button type="button" variant="ghost" size="sm" disabled={scoringCatalog.isFetching}
+                    <Button type="button" variant="outline" size="sm" disabled={scoringCatalog.isFetching}
                       onClick={() => {
                         if (directoryChanged) void config.refetch();
                         void scoringCatalog.refetch();

@@ -22,6 +22,7 @@ import {
   type OnlineUser,
 } from "@/services/collaboration";
 import { RecordDensityProvider } from "@/components/record-density";
+import { Button } from "@/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { currentSession, installation, logout, myAccount } from "@/services/account";
@@ -194,19 +195,21 @@ function AuthenticatedApp() {
               <SidebarTrigger />
               <span className="text-sm text-muted-foreground">团队测试资料库</span>
               {(status.isError || session.isError) && (
-                <button
-                  className="text-xs text-muted-foreground hover:text-primary"
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
                     void status.refetch();
                     void session.refetch();
                   }}
                 >
                   连接暂时中断，重试
-                </button>
+                </Button>
               )}
               <OnlineAvatars users={users} selfId={actor.id} className="ml-auto" />
-              <button
-                className="text-sm hover:text-primary"
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={async () => {
                   if (projectId) await leavePresence(projectId).catch(() => undefined);
                   await logout();
@@ -214,7 +217,7 @@ function AuthenticatedApp() {
                 }}
               >
                 登出
-              </button>
+              </Button>
             </header>
             <main
               className={
@@ -280,9 +283,9 @@ function ConnectionShell({ message, onRetry }: { message: string; onRetry?: () =
             {message}
           </p>
           {onRetry && (
-            <button className="mb-6 text-sm text-primary hover:underline" onClick={onRetry}>
+            <Button variant="outline" size="sm" className="mb-6" onClick={onRetry}>
               重试
-            </button>
+            </Button>
           )}
           <LoadingBlock rows={5} />
         </main>

@@ -184,7 +184,7 @@ export function ModelConnectionSettings({
                   <span className="break-all font-mono">{row.model}</span>
                   <span className="text-muted-foreground">{status(row)}</span>
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     disabled={busy || !settings.encryptionReady}
                     onClick={() => void test(row)}
@@ -447,7 +447,7 @@ function ConnectionEditor({
               </p>
             )}
             <footer className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={close}>
+              <Button type="button" variant="outline" onClick={close}>
                 取消
               </Button>
               <Button type="submit" variant="outline">

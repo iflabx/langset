@@ -31,6 +31,7 @@ export function ComparePicker({
   version,
   omit,
   side,
+  includeRegression = false,
   choose,
   close,
 }: {
@@ -39,6 +40,7 @@ export function ComparePicker({
   version?: string | undefined;
   omit?: string | undefined;
   side: string;
+  includeRegression?: boolean;
   choose: (id: string) => void;
   close: () => void;
 }) {
@@ -46,7 +48,7 @@ export function ComparePicker({
   const search = useListSearch(setPage);
   const q = search.committedSearch;
   const rows = useQuery({
-    queryKey: ["compare-options", actor, projectId, version, q, page],
+    queryKey: ["compare-options", actor, projectId, version, q, page, includeRegression],
     queryFn: ({ signal }) => {
       const params = new URLSearchParams({
         projectId,
@@ -55,6 +57,7 @@ export function ComparePicker({
         offset: String((page - 1) * 10),
       });
       if (version) params.set("versionId", version);
+      if (includeRegression) params.set("scope", "all");
       return request<{ items: Option[]; total: number }>(
         "/api/evaluations?" + params,
         { signal },

@@ -314,7 +314,7 @@ export function RegressionCases({
             </Select>
           )}
           {canExport && rows.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={csv}>
+            <Button variant="outline" onClick={csv}>
               <Download />
               导出改进清单
             </Button>
@@ -407,7 +407,7 @@ export function RegressionCases({
                           <DropdownMenuTrigger asChild>
                             <Button
                               size="sm"
-                              variant="ghost"
+                              variant="outline"
                               aria-label={"第 " + row.ordinal + " 题更多操作"}
                             >
                               更多
@@ -433,7 +433,7 @@ export function RegressionCases({
                       </div>
                     ) : result ? (
                       <Link
-                        to="/projects/$projectId/evaluations/$runId"
+                        to="/projects/$projectId/regressions/runs/$runId"
                         params={{ projectId: project, runId: result.runId }}
                         search={{ ordinal: row.ordinal, requirement: req.key }}
                         className="text-primary"
@@ -829,20 +829,23 @@ export function RegressionResults({
                     rows.length +
                     " 项"}
             </h3>
-            <div className="flex flex-wrap gap-x-3 gap-y-1">
+            <div className="flex flex-wrap gap-2">
               {keys.map((k) => (
-                <button
+                <Button
+                  type="button"
                   key={k}
-                  className="text-left text-sm hover:text-primary focus-visible:outline-ring"
+                  size="sm"
+                  variant={filter === k ? "default" : "outline"}
+                  aria-pressed={filter === k}
                   onClick={() => {
                     F(k);
                     P(0);
                     O(true);
                   }}
                 >
-                  <strong className="mr-1 tabular-nums">{stats(k)}</strong>
+                  <strong className="tabular-nums">{stats(k)}</strong>
                   {resultLabel[k]}
-                </button>
+                </Button>
               ))}
             </div>
           </div>

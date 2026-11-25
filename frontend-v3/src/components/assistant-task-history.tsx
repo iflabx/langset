@@ -56,7 +56,7 @@ export function AssistantTaskHistory({
   const task = checkpoint.error ? undefined : checkpoint.data?.task;
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
         查看历史任务
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>

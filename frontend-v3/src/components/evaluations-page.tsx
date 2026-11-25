@@ -239,6 +239,9 @@ export function EvaluationsPage({
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title={fixedProject ? "评测" : "全部评测"}
+        description={fixedProject
+          ? "查看本项目的普通评测记录。回归运行请到对应回归集的「运行记录」查看。"
+          : "查看各项目的普通评测记录。回归运行请到所属项目的「回归测试」查看。"}
         actions={
           <>
             {fixedProject && <Button asChild variant="outline"><Link to="/projects/$projectId/evaluations/compare" params={{ projectId: fixedProject }} search={{ base: undefined, candidate: undefined }}><ArrowLeftRight />Agent 对比</Link></Button>}
@@ -584,6 +587,7 @@ function NewEvaluation({
           {projectId && !binding && (
             <VersionPicker
               key={projectId}
+              ordinaryOnly
               projectId={projectId}
               value={version}
               onChange={setVersion}
@@ -681,7 +685,7 @@ export function VersionPicker({
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={page === 1}
                 onClick={() => setPage(page - 1)}
               >
@@ -690,7 +694,7 @@ export function VersionPicker({
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={page * versionPageSize >= (versions.data?.total ?? 0)}
                 onClick={() => setPage(page + 1)}
               >

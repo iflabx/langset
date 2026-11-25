@@ -52,7 +52,7 @@ export function RegressionUsage({
   });
   if (result.isError)
     return compact ? null : (
-      <Button variant="ghost" size="sm" onClick={() => void result.refetch()}>
+      <Button variant="outline" size="sm" onClick={() => void result.refetch()}>
         使用去向读取失败，重试
       </Button>
     );
@@ -119,7 +119,7 @@ export function RegressionUsage({
                   ) : null}
                   {e.latestRunId && (
                     <Link
-                      to="/projects/$projectId/evaluations/$runId"
+                      to="/projects/$projectId/regressions/runs/$runId"
                       params={{ projectId: project, runId: e.latestRunId }}
                       search={{
                         ordinal: e.latestOrdinal ?? e.ordinal,

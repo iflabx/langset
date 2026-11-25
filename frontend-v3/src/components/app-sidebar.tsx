@@ -11,7 +11,7 @@ import {
   Settings,
 } from "lucide-react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   Sidebar,
@@ -49,12 +49,7 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
   const location = useRouterState({ select: (router) => router.location });
   const pathname = location.pathname;
   const projectEvaluation = /^\/projects\/[^/]+\/evaluations(?:\/|$)/.test(pathname);
-  // The report loads its type under this shared key, including when opened through an old URL.
-  const report = useQuery<{ regression: boolean }>({
-    queryKey: ["evaluation-run", "/api" + pathname],
-    queryFn: skipToken,
-  });
-  const regressionPage = pathname.includes("/regressions") || (projectEvaluation && report.data?.regression === true);
+  const regressionPage = pathname.includes("/regressions");
   const requestedProjectId =
     projectIdAt(pathname) ??
     (pathname === "/settings" && typeof location.search.project === "string"
@@ -197,7 +192,7 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
                   )}
                   {access.canRead && (
                     <SidebarMenuItem>
-                      <SidebarMenuButton asChild isActive={projectEvaluation && !regressionPage}>
+                      <SidebarMenuButton asChild isActive={projectEvaluation}>
                         <Link
                           to="/projects/$projectId/evaluations"
                           params={{ projectId }}

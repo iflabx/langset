@@ -162,7 +162,7 @@ export function AdoptOriginal({
                   {old.isError && (
                     <p role="alert">
                       原题暂时不可读取。
-                      <Button size="sm" variant="link" onClick={() => void old.refetch()}>
+                      <Button size="sm" variant="outline" onClick={() => void old.refetch()}>
                         重试
                       </Button>
                     </p>

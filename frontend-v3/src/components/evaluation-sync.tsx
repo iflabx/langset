@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   DialogContent,
@@ -377,7 +377,7 @@ export function EvaluationSyncDialog({
               <div className="flex flex-wrap items-center gap-2">
                 {snapshot.status === "ready" && snapshot.datasetUrl && (
                   <a
-                    className="text-sm text-primary hover:underline"
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
                     href={snapshot.datasetUrl}
                     target="_blank"
                     rel="noreferrer"

@@ -365,7 +365,7 @@ function MoveFileDialog({
           </p>
         )}
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => close(false)}>
+          <Button type="button" variant="outline" onClick={() => close(false)}>
             取消
           </Button>
           <Button disabled={!targetId || move.isPending} onClick={() => move.mutate()}>

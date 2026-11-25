@@ -472,6 +472,23 @@ describe("versioned regression requirements through public routes", () => {
           0.5,
         ),
         reportPath = "/regression/runs/" + repaired;
+      const listRuns = async (query: Record<string, string>) => {
+        const response = await app.inject({
+          url: "/api/evaluations?" + new URLSearchParams(query),
+          headers: headers(),
+        });
+        expect(response.statusCode).toBe(200);
+        return response.json() as { total: number; items: { id: string }[] };
+      };
+      const plain = await listRuns({ projectId: p, search: "实验", state: "ended" });
+      expect(plain.total).toBe(3);
+      expect(plain.items.map(r => r.id).sort()).toEqual([...pairBases, candidate].sort());
+      expect(await listRuns({ versionId: suite.version.id, search: "实验" })).toEqual({ total: 0, items: [] });
+      expect(await listRuns({ projectId: p, search: "实验", offset: "3" })).toEqual({ total: 3, items: [] });
+      expect(await listRuns({ projectId: p, versionId: suite.version.id, scope: "all" }))
+        .toMatchObject({ total: 1, items: [{ id: repaired }] });
+      expect((await call("GET", "/regression/versions/" + suite.version.id)).runs)
+        .toContainEqual(expect.objectContaining({ id: repaired }));
       const numeric = (await call("GET", reportPath)).items.find(
         (r: { manual: boolean }) => !r.manual,
       );

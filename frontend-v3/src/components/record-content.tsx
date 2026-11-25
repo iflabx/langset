@@ -98,7 +98,7 @@ function FieldList({
         })}
       </dl>
       {matching.length > count && (
-        <Button type="button" variant="ghost" size="sm" onClick={() => setCount(count + limit)}>
+        <Button type="button" variant="outline" size="sm" onClick={() => setCount(count + limit)}>
           显示更多（还有 {matching.length - count} 项）
         </Button>
       )}

@@ -121,7 +121,7 @@ export function MetadataEditor({
           </Button>
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
           <Button onClick={save}>保存 Metadata</Button>

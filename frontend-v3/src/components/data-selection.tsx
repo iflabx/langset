@@ -380,7 +380,7 @@ export function DataSelection({
                 ) : files.error ? (
                   <div role="alert">
                     文件加载失败。
-                    <Button variant="link" onClick={() => void files.refetch()}>
+                    <Button variant="outline" size="sm" onClick={() => void files.refetch()}>
                       重试
                     </Button>
                   </div>
@@ -427,7 +427,7 @@ export function DataSelection({
                 </Button>
                 {scope.length > 0 && (
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     disabled={disabled}
                     onClick={() => {
@@ -616,7 +616,7 @@ export function DataSelection({
                     </div>
                   ))}
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     disabled={disabled || rules.length >= 20}
                     onClick={() => {
@@ -639,7 +639,7 @@ export function DataSelection({
                     <p role="status" className="mr-auto text-sm text-muted-foreground">
                       选题条件已变化，请重新预览。
                     </p>
-                    <Button variant="ghost" disabled={busy} onClick={() => setStep("review")}>
+                    <Button variant="outline" disabled={busy} onClick={() => setStep("review")}>
                       查看上次预览
                     </Button>
                   </>

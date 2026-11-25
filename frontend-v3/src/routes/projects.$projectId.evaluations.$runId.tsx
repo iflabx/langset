@@ -31,7 +31,7 @@ import { RegressionResults } from "@/components/regression-panels";
 import { RegressionRunActions } from "@/components/regression-run-actions";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import { canRetainReadResult, getSoloVersionRecord, request, type VersionRecord } from "@/services/workspace";
-import { evaluationRunSearch } from "@/lib/evaluation-navigation";
+import { evaluationRunSearch, type EvaluationRunSearch } from "@/lib/evaluation-navigation";
 import { ArrowLeft, ArrowLeftRight, ChevronRight, MoreHorizontal } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import {
@@ -202,10 +202,12 @@ function scoresOutstanding(run: Detail) {
 
 function RunPage() {
   const { projectId, runId } = Route.useParams();
-  return <RunDetail key={runId} projectId={projectId} runId={runId} />;
+  return <RunDetail key={runId} projectId={projectId} runId={runId} returnSearch={Route.useSearch()} />;
 }
 
-function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
+export function RunDetail({ projectId, runId, returnSearch, regressionPage = false }: {
+  projectId: string; runId: string; returnSearch: EvaluationRunSearch; regressionPage?: boolean;
+}) {
   const [page, setPage] = useState(1);
   const [scoreFilter, setScoreFilter] = useState<ScoreFilter>();
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -216,7 +218,6 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   const [scoreSelection, setScoreSelection] = useState<ScoreGroupSummary>();
   const [runDialog, setRunDialog] = useState<"rerun" | "unsent">();
   const [sending, setSending] = useState(false);
-  const returnSearch = Route.useSearch();
   const router = useRouter();
   const { state } = useLocation();
   function goBack(event: MouseEvent<HTMLAnchorElement>) {
@@ -253,6 +254,18 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
     },
   });
   const run = (canRetainReadResult(detail.error) ? detail.data : undefined);
+  const wrongSection = Boolean(run && Boolean(run.regression) !== regressionPage);
+  const redirecting = useRef(false);
+  useEffect(() => {
+    if (!wrongSection || redirecting.current) return;
+    redirecting.current = true;
+    void router.navigate({
+      replace: true,
+      to: regressionPage ? "/projects/$projectId/evaluations/$runId" : "/projects/$projectId/regressions/runs/$runId",
+      params: { projectId, runId },
+      search: returnSearch,
+    });
+  }, [wrongSection, regressionPage, router, projectId, runId, returnSearch]);
   const canExport = access.canRead && access.data?.capabilities.export === true;
   const items = useQuery({
     queryKey: ["evaluation-run-items", path, page, canExport, scoreFilter],
@@ -341,7 +354,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         onRetry={() => void detail.refetch()}
       />
     );
-  if (!run) return <LoadingBlock />;
+  if (!run || wrongSection) return <LoadingBlock />;
   const unsent = run.counts["not_sent"] ?? 0;
   const scope = run.source.testSetId && run.source.versionId ? {
     projectId,
@@ -377,14 +390,14 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
   if (run.regression && scope && rawRunId !== run.id) {
     return <div className="mx-auto max-w-7xl space-y-4">
       <PageHeader eyebrow={<Button variant="ghost" size="sm" className="-ml-2" asChild><Link to="/projects/$projectId/regressions/$testSetId"
-        params={{projectId,testSetId:scope.testSetId}} search={{version:scope.versionId}}><ArrowLeft/>返回回归集</Link></Button>}
+        params={{projectId,testSetId:scope.testSetId}} search={{version:scope.versionId,tab:"runs"}}><ArrowLeft/>返回运行记录</Link></Button>}
         title="回归结果" description={[run.source.name,run.source.label,run.target.name,new Date(run.createdAt).toLocaleString("zh-CN")].join(" · ")}
         actions={<>{!running && access.canWrite && <RegressionRunActions project={projectId} actor={access.actorId} scope={scope} lastRunId={run.regressionRepeatable?run.id:null}/>}
           <Button variant="outline" onClick={()=>setRawRunId(run.id)}>查看作答详情</Button></>}/>
       <Card className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"><Badge variant="outline" className={!stopped && run.status==="completed" ? completedBadgeClassName : undefined}>{labels[run.status]??run.status}</Badge>
         <span>{succeeded} 题已回答 · 共 {run.count} 题</span>
         {!running && run.scoreMode==="langfuse" && <span className="text-muted-foreground">已收分 {run.scoringCoverage.scored}/{run.scoringCoverage.eligible} 题</span>}
-        {access.canWrite && needsScoreCheck && keepChecking && <Button size="sm" variant="ghost" disabled={!!action||run.repairActive} onClick={()=>void submit("scores/refresh")}>{action==="scores/refresh"?"正在读取…":"刷新评分"}</Button>}
+        {access.canWrite && needsScoreCheck && keepChecking && <Button size="sm" variant="outline" disabled={!!action||run.repairActive} onClick={()=>void submit("scores/refresh")}>{action==="scores/refresh"?"正在读取…":"刷新评分"}</Button>}
         {error && <span role="alert" className="text-destructive">{error}</span>}
         {running && access.canWrite && <Button variant="outline" size="sm" disabled={!!action||run.status==="stopping"} onClick={()=>void submit("stop")}>停止运行</Button>}</Card>
       <RegressionResults key={[run.id,returnSearch.ordinal,returnSearch.requirement].join(":")} focusOrdinal={returnSearch.ordinal} focusRequirement={returnSearch.requirement}
@@ -403,7 +416,10 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
       <PageHeader
         eyebrow={
           <Button asChild variant="ghost" size="sm" className="-ml-2 px-2">
-            {returnSearch.from === "version" && scope ? (
+            {run.regression && scope ? (
+              <Link to="/projects/$projectId/regressions/$testSetId" params={{projectId,testSetId:scope.testSetId}}
+                search={{version:scope.versionId,tab:"runs"}}><ArrowLeft aria-hidden /> 返回运行记录</Link>
+            ) : returnSearch.from === "version" && scope ? (
               <Link
                 to="/projects/$projectId/test-sets/$testSetId"
                 params={{ projectId, testSetId: scope.testSetId }}
@@ -432,12 +448,14 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         description={
           <>
             <Button
-              variant="link"
+              variant="outline"
               size="sm"
-              className="h-auto whitespace-normal p-0 text-left"
+              className="max-w-full align-middle"
+              aria-haspopup="dialog"
+              title={run.source.name + " · " + run.source.label}
               onClick={(event) => openSource(event)}
             >
-              {run.source.name} · {run.source.label}
+              <span className="truncate">{run.source.name} · {run.source.label}</span>
             </Button>
             <span className="mx-2" aria-hidden>
               →
@@ -518,7 +536,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           )}
           {access.canWrite && run.repairable && (
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
               disabled={Boolean(action) || run.repairActive}
               onClick={() => void submit("repair")}
@@ -585,7 +603,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
           </p>
         </section>}
         {run.checklist?.version === "draft-selection-evidence-v1" && (
-          <Button variant="ghost" size="sm" disabled={detail.isFetching || items.isFetching}
+          <Button variant="outline" size="sm" disabled={detail.isFetching || items.isFetching}
             onClick={() => void Promise.all([detail.refetch(), items.refetch(), ...(canExport && expanded !== undefined ? [answer.refetch()] : [])])}>
             重新核对证据
           </Button>
@@ -602,15 +620,15 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
                     setScoreTab(tab);
                     setScoreSelection(group);
                   }
-                  return <li key={scoreGroupKey(group)} className="flex items-center justify-between gap-3 py-1">
-                    <button type="button" aria-haspopup="dialog" aria-label={label + "，查看评分规则"}
-                      className="min-w-0 break-words rounded-sm px-1 py-2 text-left font-medium hover:underline focus-visible:outline"
-                      onClick={e => openScore("rules", e.currentTarget)}>{label}</button>
-                    <button type="button" aria-haspopup="dialog" aria-label={label + "，" + summary + "，查看评分结果"}
-                      className="flex shrink-0 items-center gap-1 rounded-sm px-1 py-2 text-muted-foreground tabular-nums hover:underline focus-visible:outline"
+                  return <li key={scoreGroupKey(group)} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                    <Button type="button" variant="outline" size="sm" aria-haspopup="dialog" aria-label={label + "，查看评分规则"}
+                      className="max-w-full" title={label}
+                      onClick={e => openScore("rules", e.currentTarget)}><span className="truncate">{label}</span></Button>
+                    <Button type="button" variant="outline" size="sm" aria-haspopup="dialog" aria-label={label + "，" + summary + "，查看评分结果"}
+                      className="max-w-full tabular-nums" title={summary}
                       onClick={e => openScore("results", e.currentTarget)}>
-                      {summary}<ChevronRight className="size-4" aria-hidden="true" />
-                    </button>
+                      <span className="truncate">{summary}</span><ChevronRight className="size-4" aria-hidden="true" />
+                    </Button>
                   </li>;
                 })}
               </ul>
@@ -630,7 +648,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
       </Card>
       <div className="flex flex-wrap items-center gap-2">
         <RecordModeControl mode={mode} onChange={setMode} />
-        {scoreFilter && <Button variant="ghost" size="sm" onClick={() => { setPage(1); setScoreFilter(undefined); }}>查看全部题目</Button>}
+        {scoreFilter && <Button variant="outline" size="sm" onClick={() => { setPage(1); setScoreFilter(undefined); }}>查看全部题目</Button>}
       </div>
       <QueryFeedback busy={detail.isFetching || items.isFetching} error={detail.error || (readableItems && items.error)} onRetry={() => { void detail.refetch(); void items.refetch(); }} />
       <div ref={rowNavigation.region} tabIndex={-1}>
@@ -882,9 +900,13 @@ function DraftEvidenceDetail({ evidence }: { evidence: DraftEvidence }) {
           {evidence.result === "failed" && <dd>缺少 {ordinalText(evidence.missing)} · 多出 {ordinalText(evidence.extra)} · 原记录变化 {ordinalText(evidence.changed)}</dd>}
         </>}
         {evidence.resultReason && <dd className="text-muted-foreground">{evidenceReasons[evidence.resultReason]}</dd>}
-        <dd className="flex flex-wrap gap-3 text-xs">
-          <Link to="/projects/$projectId/test-sets/drafts/$draftId" params={{ projectId, draftId: draft.id }} className="text-primary underline-offset-4 hover:underline">打开目标草稿</Link>
-          <Link to="/projects/$projectId/test-sets/drafts/$draftId" params={{ projectId, draftId: draft.controlId }} className="text-primary underline-offset-4 hover:underline">打开对照草稿</Link>
+        <dd className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link to="/projects/$projectId/test-sets/drafts/$draftId" params={{ projectId, draftId: draft.id }}>打开目标草稿</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link to="/projects/$projectId/test-sets/drafts/$draftId" params={{ projectId, draftId: draft.controlId }}>打开对照草稿</Link>
+          </Button>
         </dd>
       </div>
     </dl>
@@ -1080,7 +1102,7 @@ function ItemPreview({
             <div className="space-y-1 rounded-md border bg-muted/30 p-3" key={turn.turn}>
               <div className="flex items-center gap-2">
                 <span>第 {turn.turn} 轮</span>
-                {canExport && onProcess && <Button variant="ghost" size="sm" onClick={() => onProcess(turn.turn)}>查看过程</Button>}
+                {canExport && onProcess && <Button variant="outline" size="sm" onClick={() => onProcess(turn.turn)}>查看过程</Button>}
                 <Badge variant="secondary">{labels[turn.status] ?? "待核对"}</Badge>
               </div>
               <p className="whitespace-pre-wrap break-words">{readableQuestion(turn.question).text}</p>

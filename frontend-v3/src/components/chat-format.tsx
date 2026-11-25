@@ -97,11 +97,11 @@ export function DraftQuestionsEditor({ questions, disabled, onChange, recordId, 
               i === index ? { ...turn, content: event.target.value } : turn) })}
           />
           {multiple && <div className="flex flex-wrap gap-1">
-            <Button type="button" size="sm" variant="ghost" disabled={disabled || index === 0}
+            <Button type="button" size="sm" variant="outline" disabled={disabled || index === 0}
               aria-label={`上移第 ${index + 1} 轮`} onClick={() => move(index, -1)}>上移</Button>
-            <Button type="button" size="sm" variant="ghost" disabled={disabled || index === messages.length - 1}
+            <Button type="button" size="sm" variant="outline" disabled={disabled || index === messages.length - 1}
               aria-label={`下移第 ${index + 1} 轮`} onClick={() => move(index, 1)}>下移</Button>
-            <Button type="button" size="sm" variant="ghost" disabled={disabled}
+            <Button type="button" size="sm" variant="outline" disabled={disabled}
               aria-label={`删除第 ${index + 1} 轮`}
               onClick={() => reorder(messages.map((_, i) => i).filter((i) => i !== index))}>
               {Array.isArray(checks) && checks.some((check) => check?.turn === turnOrder[index]) ? "删除本轮及其检查" : "删除本轮"}

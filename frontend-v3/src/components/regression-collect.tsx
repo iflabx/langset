@@ -392,7 +392,7 @@ export function RegressionCollect({ ordinal, ordinals, filterKey, loadFilter }: 
         </Button>
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           disabled={busy || reading}
           onClick={(e) =>
             ctx.begin(
@@ -407,7 +407,7 @@ export function RegressionCollect({ ordinal, ordinals, filterKey, loadFilter }: 
         >
           更改
         </Button>
-        <Button size="sm" variant="ghost" disabled={busy || reading} onClick={ctx.clear}>
+        <Button size="sm" variant="outline" disabled={busy || reading} onClick={ctx.clear}>
           结束
         </Button>
       </div>
@@ -416,7 +416,7 @@ export function RegressionCollect({ ordinal, ordinals, filterKey, loadFilter }: 
   return (
     <Button
       size={single ? "sm" : "default"}
-      variant={single ? "ghost" : "outline"}
+      variant="outline"
       disabled={busy}
       aria-label={
         single

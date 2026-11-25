@@ -51,6 +51,7 @@ const scoreItemPage = page.pick({ offset: true, limit: true }).extend({
   evaluatorIdentity: z.string().max(200).optional(),
 });
 const listQuery = z.strictObject({
+  scope: z.enum(["ordinary", "all"]).default("ordinary"),
   projectId: z.string().min(1).max(200).optional(),
   versionId: z.string().min(1).max(200).optional(),
   search: z.string().trim().max(200).default(""),

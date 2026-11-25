@@ -561,7 +561,7 @@ function ReadyForm(
             <div className="overflow-hidden rounded-md border bg-card">
               <div className="flex flex-wrap items-center gap-1 border-b bg-muted/40 px-2 py-1">
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   disabled={!shown.length || shown.length > 1000 || invalidMinimum}
                   onClick={() => setSelected(new Map(shown.map((r) => [r.ordinal, r])))}
@@ -569,7 +569,7 @@ function ReadyForm(
                   选择全部筛选结果（{shown.length} 题）
                 </Button>
                 {!!picks.length && (
-                  <Button variant="ghost" size="sm" onClick={resetPicks}>
+                  <Button variant="outline" size="sm" onClick={resetPicks}>
                     清除
                   </Button>
                 )}
@@ -675,7 +675,7 @@ function ReadyForm(
                   <div className="flex items-center gap-2">
                     <Button
                       size="sm"
-                      variant="ghost"
+                      variant="outline"
                       disabled={!reviewPosition}
                       onClick={() => setReviewIndex(reviewPosition - 1)}
                     >
@@ -686,7 +686,7 @@ function ReadyForm(
                     </span>
                     <Button
                       size="sm"
-                      variant="ghost"
+                      variant="outline"
                       disabled={reviewPosition + 1 >= picks.length}
                       onClick={() => setReviewIndex(reviewPosition + 1)}
                     >
@@ -789,7 +789,7 @@ function ReadyForm(
             所选题目或评分已更新。
             <Button
               size="sm"
-              variant="link"
+              variant="outline"
               onClick={() =>
                 setSelected(
                   new Map(

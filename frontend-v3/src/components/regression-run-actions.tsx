@@ -148,7 +148,7 @@ export function RegressionRunActions({
         },
       );
       await navigate({
-        to: "/projects/$projectId/evaluations/$runId",
+        to: "/projects/$projectId/regressions/runs/$runId",
         params: { projectId: project, runId: response.id },
         search: { from: "version" },
       });
@@ -163,7 +163,7 @@ export function RegressionRunActions({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {lastRunId && (
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => void repeat()}>
+        <Button variant="outline" disabled={busy} onClick={() => void repeat()}>
           {busy ? "正在发起…" : "按上次配置运行"}
         </Button>
       )}
@@ -174,8 +174,7 @@ export function RegressionRunActions({
         }}
       >
         <Button
-          size="sm"
-          variant={lastRunId ? "ghost" : "outline"}
+          variant="outline"
           disabled={busy}
           onClick={() => {
             setChoice("");
@@ -325,7 +324,7 @@ export function RegressionPublishActions({
           }),
         });
         await navigate({
-          to: "/projects/$projectId/evaluations/$runId",
+          to: "/projects/$projectId/regressions/runs/$runId",
           params: { projectId: project, runId: result.id },
           search: { from: "version" },
         });

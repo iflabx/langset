@@ -20,6 +20,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from ".
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "./ui/dialog";
 import { PageHeader, EmptyBlock, ErrorBlock, StateView } from "./state-view";
 import { ManualRegressionItem } from "./regression-manual-item";
+import { evaluationExecutionLabels, isActiveEvaluation } from "./evaluation-run";
 
 function Back({ project }: { project: string }) {
   return (
@@ -129,7 +130,7 @@ export function RegressionDraftPage({
                   <Button variant="outline" onClick={() => choose("report")}>
                     从评测结果收录
                   </Button>
-                  <Button variant="ghost" onClick={() => choose("manual")}>
+                  <Button variant="outline" onClick={() => choose("manual")}>
                     <Plus />
                     手动添加验收项
                   </Button>
@@ -179,6 +180,7 @@ export function RegressionDraftPage({
                   projectId={project}
                   actor={access.actorId}
                   side="收录来源"
+                  includeRegression
                   choose={(id) => {
                     choose(undefined);
                     setSource({ id, published: false });
@@ -244,6 +246,8 @@ export function RegressionVersionPage({
         { signal },
       ),
     enabled: access.canRead && Boolean(versionId) && search.tab === "runs",
+    refetchInterval: ({ state }) =>
+      state.data?.runs.some((r) => isActiveEvaluation(r.status)) ? 5000 : false,
     retry: false,
   });
   const [busy, B] = useState(false);
@@ -369,18 +373,31 @@ export function RegressionVersionPage({
                       {data.runs?.length ? (
                         <ul className="divide-y">
                           {data.runs.map((r) => (
-                            <li key={r.id}>
-                              <Link
-                                to="/projects/$projectId/evaluations/$runId"
-                                params={{ projectId: project, runId: r.id }}
-                                className="block px-4 py-3 text-sm hover:bg-accent/40"
-                              >
-                                <strong className="font-medium">{r.name}</strong>
+                            <li
+                              key={r.id}
+                              className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                            >
+                              <div className="min-w-0">
+                                <strong className="break-words font-medium">{r.name}</strong>
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                  {r.agent} · {r.count} 题 ·{" "}
-                                  {new Date(r.createdAt).toLocaleString("zh-CN")}
+                                  {[
+                                    r.status && evaluationExecutionLabels[r.status],
+                                    r.agent,
+                                    r.count + " 题",
+                                    new Date(r.createdAt).toLocaleString("zh-CN"),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
                                 </p>
-                              </Link>
+                              </div>
+                              <Button asChild size="sm" variant="outline" className="shrink-0">
+                                <Link
+                                  to="/projects/$projectId/regressions/runs/$runId"
+                                  params={{ projectId: project, runId: r.id }}
+                                >
+                                  {isActiveEvaluation(r.status) ? "查看进度" : "查看结果"}
+                                </Link>
+                              </Button>
                             </li>
                           ))}
                         </ul>

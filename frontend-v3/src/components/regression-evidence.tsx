@@ -118,9 +118,8 @@ export function RegressionEvidence({
     <>
       <Button
         ref={trigger}
-        variant="ghost"
+        variant="outline"
         size="sm"
-        className="h-auto px-1.5 py-1 text-xs"
         onClick={() => setOpen(true)}
       >
         {label}

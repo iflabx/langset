@@ -39,7 +39,7 @@ import { useAssistantDraft, readAssistantDraft, writeAssistantDraft } from "@/li
 import { AssistantMarkdown } from "./assistant-markdown";
 import { ProcessingSourcePicker } from "./processing-source-picker";
 import "@/assistant-workspace.css";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
 import { request, canRetainReadResult } from "@/services/workspace";
@@ -1104,7 +1104,7 @@ export function ProjectAssistant({
             返回我的会话
           </Button>
           <Button
-            variant="ghost"
+            variant="outline"
             onClick={() => {
               void conversation.refetch();
               void history.refetch();
@@ -1215,7 +1215,7 @@ export function ProjectAssistant({
             visible?.task?.goal &&
             !["complete", "stopped"].includes(visible.task.stage) && (
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 disabled={busy}
                 onClick={() => void control("stop")}
@@ -1372,7 +1372,7 @@ export function ProjectAssistant({
               <div className="flex justify-between gap-2 border-t p-2">
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="outline"
                   disabled={!sessionOffset}
                   onClick={() => setSessionOffset((n) => n - 20)}
                 >
@@ -1380,7 +1380,7 @@ export function ProjectAssistant({
                 </Button>
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="outline"
                   disabled={sessionOffset + 20 >= (sessions.data?.pagination?.total ?? 0)}
                   onClick={() => setSessionOffset((n) => n + 20)}
                 >
@@ -1405,7 +1405,7 @@ export function ProjectAssistant({
               <div ref={contentRef} className="space-y-5">
                 {history.hasNextPage && (
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     disabled={history.isFetchingNextPage}
                     onClick={() => {
@@ -1568,7 +1568,7 @@ export function ProjectAssistant({
                                   {validLink(item.result?.url) && (
                                     <Link
                                       to={validLink(item.result?.url)!}
-                                      className="text-primary underline-offset-4 hover:underline"
+                                      className={buttonVariants({ variant: "outline", size: "sm" })}
                                       onClick={() => undefined}
                                     >
                                       查看结果
@@ -1621,7 +1621,7 @@ export function ProjectAssistant({
                                     暂不执行
                                   </Button>
                                   {validLink(p.summary.url) && (
-                                    <Button size="sm" variant="ghost" asChild>
+                                    <Button size="sm" variant="outline" asChild>
                                       <Link
                                         to={validLink(p.summary.url)!}
                                         onClick={() => undefined}
@@ -1658,7 +1658,7 @@ export function ProjectAssistant({
                                   to="/projects/$projectId/test-sets/$testSetId"
                                   params={{ projectId, testSetId: p.receipt.testSet.id }}
                                   search={{ version: p.receipt.version.id }}
-                                  className="inline-block text-primary hover:underline"
+                                  className={buttonVariants({ variant: "outline", size: "sm" })}
                                   onClick={() => undefined}
                                 >
                                   查看已发布版本
@@ -1667,7 +1667,7 @@ export function ProjectAssistant({
                                 <Link
                                   to="/projects/$projectId/test-sets/drafts/$draftId"
                                   params={{ projectId, draftId: p.receipt.receipt.draftId }}
-                                  className="inline-block text-primary hover:underline"
+                                  className={buttonVariants({ variant: "outline", size: "sm" })}
                                   onClick={() => undefined}
                                 >
                                   继续编辑草稿
@@ -1675,7 +1675,7 @@ export function ProjectAssistant({
                               ) : validLink(p.summary.url) ? (
                                 <Link
                                   to={p.summary.url!}
-                                  className="inline-block text-primary hover:underline"
+                                  className={buttonVariants({ variant: "outline", size: "sm" })}
                                   onClick={() => undefined}
                                 >
                                   查看结果
@@ -1753,7 +1753,7 @@ export function ProjectAssistant({
                     <Button
                       type="button"
                       size="sm"
-                      variant="ghost"
+                      variant="outline"
                       onClick={() => openWork("sources")}
                     >
                       上传背景文档
@@ -1792,7 +1792,7 @@ export function ProjectAssistant({
                 <div className="flex flex-wrap items-center gap-1">
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     onClick={() => setSourcePicker(true)}
                   >
@@ -1801,7 +1801,7 @@ export function ProjectAssistant({
                   </Button>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     onClick={() => openWork("sources")}
                   >
@@ -1856,7 +1856,7 @@ export function ProjectAssistant({
                 {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
               </Button>
               {expanded && (
-                <Button size="sm" variant="ghost" onClick={showChat}>
+                <Button size="sm" variant="outline" onClick={showChat}>
                   <ChevronLeft className="size-4" />
                   对话
                 </Button>
@@ -1941,7 +1941,7 @@ export function ProjectAssistant({
                               {validLink(delivery.run?.url) && (
                                 <Link
                                   to={validLink(delivery.run?.url)!}
-                                  className="text-primary hover:underline"
+                                  className={buttonVariants({ variant: "outline", size: "sm" })}
                                 >
                                   查看处理任务
                                 </Link>
@@ -2368,7 +2368,7 @@ function ProcessingTaskCard({
         </p>
       )}
       {done && task.data!.total > 0 && (
-        <Button variant="ghost" size="sm" className="h-auto px-0 text-primary" onClick={onReview}>
+        <Button variant="outline" size="sm" onClick={onReview}>
           预览本任务候选
         </Button>
       )}
@@ -2382,7 +2382,7 @@ function ProcessingTaskCard({
             </p>
           )}
           <Link
-            className="inline-block text-sm text-primary hover:underline"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
             to="/projects/$projectId/processing"
             params={{ projectId }}
             search={{ run: runId }}

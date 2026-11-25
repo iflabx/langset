@@ -29,6 +29,7 @@ import { Route as ProjectsProjectIdRegressionsIndexRouteImport } from './routes/
 import { Route as ProjectsProjectIdRegressionsTestSetIdRouteImport } from './routes/projects.$projectId.regressions.$testSetId'
 import { Route as ProjectsProjectIdTestSetsTestSetIdRouteImport } from './routes/projects.$projectId.test-sets.$testSetId'
 import { Route as ProjectsProjectIdRegressionsDraftsDraftIdRouteImport } from './routes/projects.$projectId.regressions.drafts.$draftId'
+import { Route as ProjectsProjectIdRegressionsRunsRunIdRouteImport } from './routes/projects.$projectId.regressions.runs.$runId'
 import { Route as ProjectsProjectIdTestSetsDraftsDraftIdRouteImport } from './routes/projects.$projectId.test-sets.drafts.$draftId'
 import { Route as ProjectsProjectIdDatasetsCollectionIdFilesAssetIdRouteImport } from './routes/projects.$projectId.datasets.$collectionId.files.$assetId'
 
@@ -146,6 +147,12 @@ const ProjectsProjectIdRegressionsDraftsDraftIdRoute =
     path: '/projects/$projectId/regressions/drafts/$draftId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ProjectsProjectIdRegressionsRunsRunIdRoute =
+  ProjectsProjectIdRegressionsRunsRunIdRouteImport.update({
+    id: '/projects/$projectId/regressions/runs/$runId',
+    path: '/projects/$projectId/regressions/runs/$runId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ProjectsProjectIdTestSetsDraftsDraftIdRoute =
   ProjectsProjectIdTestSetsDraftsDraftIdRouteImport.update({
     id: '/drafts/$draftId',
@@ -180,6 +187,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/evaluations/': typeof ProjectsProjectIdEvaluationsIndexRoute
   '/projects/$projectId/regressions/': typeof ProjectsProjectIdRegressionsIndexRoute
   '/projects/$projectId/regressions/drafts/$draftId': typeof ProjectsProjectIdRegressionsDraftsDraftIdRoute
+  '/projects/$projectId/regressions/runs/$runId': typeof ProjectsProjectIdRegressionsRunsRunIdRoute
   '/projects/$projectId/test-sets/drafts/$draftId': typeof ProjectsProjectIdTestSetsDraftsDraftIdRoute
   '/projects/$projectId/datasets/$collectionId/files/$assetId': typeof ProjectsProjectIdDatasetsCollectionIdFilesAssetIdRoute
 }
@@ -204,6 +212,7 @@ export interface FileRoutesByTo {
   '/projects/$projectId/evaluations': typeof ProjectsProjectIdEvaluationsIndexRoute
   '/projects/$projectId/regressions': typeof ProjectsProjectIdRegressionsIndexRoute
   '/projects/$projectId/regressions/drafts/$draftId': typeof ProjectsProjectIdRegressionsDraftsDraftIdRoute
+  '/projects/$projectId/regressions/runs/$runId': typeof ProjectsProjectIdRegressionsRunsRunIdRoute
   '/projects/$projectId/test-sets/drafts/$draftId': typeof ProjectsProjectIdTestSetsDraftsDraftIdRoute
   '/projects/$projectId/datasets/$collectionId/files/$assetId': typeof ProjectsProjectIdDatasetsCollectionIdFilesAssetIdRoute
 }
@@ -229,6 +238,7 @@ export interface FileRoutesById {
   '/projects/$projectId/evaluations/': typeof ProjectsProjectIdEvaluationsIndexRoute
   '/projects/$projectId/regressions/': typeof ProjectsProjectIdRegressionsIndexRoute
   '/projects/$projectId/regressions/drafts/$draftId': typeof ProjectsProjectIdRegressionsDraftsDraftIdRoute
+  '/projects/$projectId/regressions/runs/$runId': typeof ProjectsProjectIdRegressionsRunsRunIdRoute
   '/projects/$projectId/test-sets/drafts/$draftId': typeof ProjectsProjectIdTestSetsDraftsDraftIdRoute
   '/projects/$projectId/datasets/$collectionId/files/$assetId': typeof ProjectsProjectIdDatasetsCollectionIdFilesAssetIdRoute
 }
@@ -255,6 +265,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/evaluations/'
     | '/projects/$projectId/regressions/'
     | '/projects/$projectId/regressions/drafts/$draftId'
+    | '/projects/$projectId/regressions/runs/$runId'
     | '/projects/$projectId/test-sets/drafts/$draftId'
     | '/projects/$projectId/datasets/$collectionId/files/$assetId'
   fileRoutesByTo: FileRoutesByTo
@@ -279,6 +290,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/evaluations'
     | '/projects/$projectId/regressions'
     | '/projects/$projectId/regressions/drafts/$draftId'
+    | '/projects/$projectId/regressions/runs/$runId'
     | '/projects/$projectId/test-sets/drafts/$draftId'
     | '/projects/$projectId/datasets/$collectionId/files/$assetId'
   id:
@@ -303,6 +315,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/evaluations/'
     | '/projects/$projectId/regressions/'
     | '/projects/$projectId/regressions/drafts/$draftId'
+    | '/projects/$projectId/regressions/runs/$runId'
     | '/projects/$projectId/test-sets/drafts/$draftId'
     | '/projects/$projectId/datasets/$collectionId/files/$assetId'
   fileRoutesById: FileRoutesById
@@ -324,6 +337,7 @@ export interface RootRouteChildren {
   ProjectsProjectIdEvaluationsIndexRoute: typeof ProjectsProjectIdEvaluationsIndexRoute
   ProjectsProjectIdRegressionsIndexRoute: typeof ProjectsProjectIdRegressionsIndexRoute
   ProjectsProjectIdRegressionsDraftsDraftIdRoute: typeof ProjectsProjectIdRegressionsDraftsDraftIdRoute
+  ProjectsProjectIdRegressionsRunsRunIdRoute: typeof ProjectsProjectIdRegressionsRunsRunIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -468,6 +482,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdRegressionsDraftsDraftIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/$projectId/regressions/runs/$runId': {
+      id: '/projects/$projectId/regressions/runs/$runId'
+      path: '/projects/$projectId/regressions/runs/$runId'
+      fullPath: '/projects/$projectId/regressions/runs/$runId'
+      preLoaderRoute: typeof ProjectsProjectIdRegressionsRunsRunIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/$projectId/test-sets/drafts/$draftId': {
       id: '/projects/$projectId/test-sets/drafts/$draftId'
       path: '/drafts/$draftId'
@@ -582,6 +603,8 @@ const rootRouteChildren: RootRouteChildren = {
     ProjectsProjectIdRegressionsIndexRoute,
   ProjectsProjectIdRegressionsDraftsDraftIdRoute:
     ProjectsProjectIdRegressionsDraftsDraftIdRoute,
+  ProjectsProjectIdRegressionsRunsRunIdRoute:
+    ProjectsProjectIdRegressionsRunsRunIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

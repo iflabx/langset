@@ -2,6 +2,7 @@ import { useState, type SyntheticEvent } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
 
 type Structure = Record<string, unknown> | unknown[];
 
@@ -132,13 +133,15 @@ function StructureEntries({ value }: { value: Structure }) {
         ))}
       </dl>
       {visible < total && (
-        <button
+        <Button
           type="button"
-          className="mt-2 text-primary underline"
+          variant="outline"
+          size="sm"
+          className="mt-2"
           onClick={() => setVisible(visible + 50)}
         >
           显示更多（还有 {total - visible} 项）
-        </button>
+        </Button>
       )}
     </>
   );

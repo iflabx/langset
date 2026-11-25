@@ -1557,7 +1557,7 @@ function DraftWorkspace() {
                       </p>
                     </div>
                       <Button
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         disabled={busy || creatingChat || conflict}
                         onClick={() => {
@@ -1677,7 +1677,7 @@ function DraftWorkspace() {
                       <div className="flex justify-between border-t pt-4 text-xs text-muted-foreground">
                         <span>离开字段后自动保存到当前草稿。</span>
                         <Button
-                          variant="ghost"
+                          variant="outline"
                           className="text-destructive"
                           disabled={!canEdit || busy || removedRecord}
                           onClick={() => setConfirmTarget("record")}

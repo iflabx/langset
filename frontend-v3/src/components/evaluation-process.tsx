@@ -2,7 +2,7 @@ import { canRetainReadResult } from "@/services/workspace";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { request } from "@/services/workspace";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RecordSection, RawRecordValue } from "@/components/record-content";
 import { LoadingBlock, ErrorBlock, QueryFeedback } from "@/components/state-view";
@@ -125,7 +125,7 @@ export function EvaluationProcess({
         </Button>
         {value.traceUrl && (
           <a
-            className="text-primary hover:underline"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
             href={value.traceUrl}
             target="_blank"
             rel="noreferrer"
@@ -190,7 +190,7 @@ export function EvaluationProcess({
           >
             <Button
               className="lg:hidden"
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={() => setShowDetail(false)}
             >

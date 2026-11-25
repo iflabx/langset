@@ -1698,7 +1698,7 @@ function VersionRecordBrowser({
               </button>
             </span>
           ))}
-          <Button variant="ghost" size="sm" onClick={clearFilters}>
+          <Button variant="outline" size="sm" onClick={clearFilters}>
             清除全部
           </Button>
         </div>
@@ -1729,8 +1729,9 @@ function VersionRecordBrowser({
                   <tr key={record.ordinal} className="border-t border-border">
                     <td className="px-4 py-2">
                       <Button
-                        variant="link"
-                        className="h-auto p-0 font-mono"
+                        variant="outline"
+                        size="sm"
+                        className="tabular-nums"
                         data-record-key={record.ordinal}
                         onClick={(event) => detail.open(index, event)}
                       >
