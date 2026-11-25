@@ -3,6 +3,7 @@ import {
   datasetFilename,
   downloadDisposition,
   resultFilename,
+  runTimeSuffix,
   shortTitle,
   versionBundleFilename,
 } from "../../../src/download-names";
@@ -58,100 +59,123 @@ const scope: Pick<ExportContext, "a" | "b" | "metrics" | "filter" | "rows"> = {
   rows: compareItems([item(1)], [item(0)], [metric], true),
 };
 describe("export filenames", () => {
-  it("uses human names and bounds Unicode filename length, including extensions and stable IDs", () => {
-    const name = datasetFilename("院系问答", "v2", "v-2", "provenance");
-    expect(name).toMatch(/^院系问答_v2_溯源_[a-z0-9]{7}\.csv$/);
+  it("keeps unique human names bare; the evidence bundle uses the CSV stem", () => {
+    const name = datasetFilename("客服问答", "v1", "data");
+    expect(name).toBe("客服问答_v1.csv");
+    expect(datasetFilename("客服问答", "v1", "provenance")).toBe(
+      "客服问答_v1_溯源.csv",
+    );
+    const duplicate = datasetFilename("客服问答", "v1", "data", "version1");
+    expect(duplicate).toMatch(/^客服问答_v1_[a-z0-9]{7}\.csv$/);
+    expect(duplicate).not.toBe(
+      datasetFilename("客服问答", "v1", "data", "version2"),
+    );
+    for (const n of [name, duplicate]) {
+      const header = downloadDisposition(n);
+      expect(header).toMatch(/^[\x20-\x7e]+$/);
+      expect(versionBundleFilename(header, "正式版本")).toBe(
+        n.slice(0, -4) + "_含溯源.zip",
+      );
+    }
+    expect(versionBundleFilename("bad", "v3")).toBe("测试集_v3_含溯源.zip");
+    expect(
+      versionBundleFilename("attachment; filename*=UTF-8''..%2Fbad.csv", "v3"),
+    ).toBe("测试集_v3_含溯源.zip");
+    expect(resultFilename("第一批", 10)).toBe("第一批_结果10题.csv");
+    expect(downloadDisposition(resultFilename("teſt", 1))).toMatch(
+      /^[\x20-\x7e]+$/,
+    );
+  });
+  it("adds minutes, seconds, dates or a code only as necessary for peer runs", () => {
+    const timed = (id: string, at: string) => ({ id, createdAt: at });
+    const a = timed("a", "2026-11-25T03:40:28Z");
+    expect(runTimeSuffix(a, [])).toBe("");
+    expect(runTimeSuffix(a, [timed("b", "2026-11-25T03:41:28Z")])).toBe("1140");
+    expect(runTimeSuffix(a, [timed("b", "2026-11-25T03:40:59Z")])).toBe(
+      "114028",
+    );
+    expect(runTimeSuffix(a, [timed("b", "2026-11-24T03:40:28Z")])).toBe(
+      "1125-1140",
+    );
+    expect(runTimeSuffix(a, [timed("b", "2025-11-25T03:40:28Z")])).toBe(
+      "20261125-1140",
+    );
+    expect(runTimeSuffix(a, [timed("b", a.createdAt)])).toMatch(
+      /^114028_[a-z0-9]{7}$/,
+    );
+  });
+  it("pairs CSV and HTML, repeats names for the same scope and uses codes only on actual collisions", async () => {
+    const name = await comparisonFilename(scope, 2, "csv");
+    expect(name).toBe("基准实验_对比_第二轮_AI安全评估器-v1_降分1题.csv");
+    expect(await comparisonFilename(scope, 2, "html")).toBe(
+      name.replace(".csv", ".html"),
+    );
+    expect(
+      await comparisonFilename({ ...scope, filter: "全部" }, 1, "csv"),
+    ).toBe("基准实验_对比_第二轮_1题.csv");
+    const other = { ...scope, metrics: [{ ...metric, key: "other" }] };
+    const alternate = await comparisonFilename(other, 2, "csv");
+    expect(alternate).toMatch(/降分1题_[a-z0-9]{7}\.csv$/);
+    expect(await comparisonFilename(other, 2, "html")).toBe(
+      alternate.replace(".csv", ".html"),
+    );
+    expect(await comparisonFilename(scope, 2, "csv")).toBe(name);
+    const changed = {
+      ...scope,
+      rows: compareItems([item(1)], [item(0.5)], [metric], true),
+    };
+    expect(await comparisonFilename(changed, 2, "csv")).not.toBe(alternate);
+    const rerun = {
+      ...scope,
+      a: { ...scope.a, id: "repeat", createdAt: "2026-11-25T04:22:00Z" },
+    };
+    expect(await comparisonFilename(rerun, 2, "csv")).toMatch(
+      /基准实验_20261125-122200_对比_第二轮_20261125-122100_.+1题\.csv$/,
+    );
+  });
+  it("distinguishes agents and reruns while preserving portable filename lengths", async () => {
+    const both = {
+      ...scope,
+      a: run("a", "问答验证"),
+      b: { ...run("b", "问答验证"), createdAt: "2026-11-25T04:21:59Z" },
+    };
+    expect(await comparisonFilename(both, 1, "html")).toMatch(
+      /^问答验证_122100对比122159_降分1题\.html$/,
+    );
+    expect(
+      await comparisonFilename({ ...both, a: both.b, b: both.a }, 1, "html"),
+    ).toMatch(/^问答验证_122159对比122100_/);
+    const apps = { ...both, b: { ...both.b, target: { name: "第二个应用" } } };
+    const nextDay = {
+      ...both,
+      a: { ...both.a, id: "new-a", createdAt: "2026-11-26T04:21:00Z" },
+      b: { ...both.b, id: "new-b", createdAt: "2026-11-26T04:21:59Z" },
+    };
+    expect(await comparisonFilename(nextDay, 1, "csv")).toMatch(
+      /20261126-122100对比20261126-122159_降分1题\.csv$/,
+    );
+    expect(await comparisonFilename(nextDay, 1, "csv", "另一个账号")).toBe(
+      "问答验证_122100对比122159_降分1题.csv",
+    );
+    expect(await comparisonFilename(apps, 1, "csv")).toMatch(
+      /^被测应用_对比_第二个应用_/,
+    );
     const long = "😀".repeat(120) + "校验\r\n<>:|*";
-    for (const n of [
-      datasetFilename(long, long, "v-1", "provenance"),
-      comparisonFilename(
-        { ...scope, a: run("a", long), b: run("b", "对" + long) },
+    const names = [
+      datasetFilename(long, long, "provenance", "v-1"),
+      await comparisonFilename(
+        { ...scope, a: run("u", long), b: run("v", "对" + long) },
         2,
         "html",
       ),
-    ]) {
+    ];
+    for (const n of names) {
       expect(new TextEncoder().encode(n).length).toBeLessThan(240);
       expect(n).not.toMatch(/[\r\n<>:"/\\|?*]/u);
     }
     expect(shortTitle("...CON.txt", 12, "评测")).toBe("_CON.txt");
     expect(() =>
-      downloadDisposition(resultFilename("x\uD800报\u202e告", "id", 3)),
+      downloadDisposition(resultFilename("x\uD800报\u202e告", 3)),
     ).not.toThrow();
-  });
-  it("distinguishes like-named datasets, runs and delivery types; repeated exports retain the same name", () => {
-    const version = (id: string, kind: "data" | "provenance") =>
-      datasetFilename("客服问答", "v1", id, kind);
-    const name = version("version01", "data");
-    expect(name).toBe(version("version01", "data"));
-    expect(name).not.toBe(version("version02", "data"));
-    expect(name).not.toBe(version("version01", "provenance"));
-    expect(resultFilename("测试", "run01", 6)).not.toBe(
-      resultFilename("测试", "run02", 6),
-    );
-    const header = downloadDisposition(name);
-    expect(header).toMatch(/^[\x20-\x7e]+$/);
-    expect(versionBundleFilename(header, "正式版本", "version01")).toBe(
-      name.slice(0, -4) + "_含溯源.zip",
-    );
-    expect(versionBundleFilename("bad", "v3", "version03")).toMatch(
-      /^测试集_v3_.*_含溯源\.zip$/,
-    );
-    expect(
-      downloadDisposition(version("version01", "provenance")).split(";")[1],
-    ).not.toBe(header.split(";")[1]);
-  });
-  it("captures the ordered report pair, selected scorers, filter and question content, independent of export time", () => {
-    const name = comparisonFilename(scope, 2, "html");
-    expect(name).toMatch(/^基准实验_对比_第二轮_.+降分1题_[a-z0-9]{7}\.html$/);
-    expect(comparisonFilename(scope, 2, "csv")).toBe(
-      name.replace(".html", ".csv"),
-    );
-    const alternatives = [
-      { a: scope.b, b: scope.a },
-      { filter: "全部" },
-      { metrics: [{ ...metric, key: "another-key" }] },
-      { rows: compareItems([item(1)], [item(0.5)], [metric], true) },
-      { b: run("other", "第二轮") },
-    ];
-    expect(
-      new Set([
-        name,
-        ...alternatives.map((extra) =>
-          comparisonFilename({ ...scope, ...extra }, 2, "html"),
-        ),
-      ]).size,
-    ).toBe(alternatives.length + 1);
-    expect(comparisonFilename(scope, 2, "html")).toBe(name);
-  });
-  it("disambiguates same-title runs including trials started at exactly the same instant", () => {
-    const auto = (id: string, app: string) => ({
-      ...run(id, "计算机学院招生问题专题 · v1 · " + app + " · 2026/11/25"),
-      target: { name: app },
-    });
-    expect(
-      comparisonFilename(
-        { ...scope, a: auto("a", "招生助手A"), b: auto("b", "招生助手B") },
-        1,
-        "csv",
-      ),
-    ).toMatch(/^招生助手A_对比_招生助手B_/);
-    expect(downloadDisposition("测试集_v1_含溯源.zip")).toMatch(
-      /filename="langset-[a-z0-9]+\.zip"/,
-    );
-    const same = {
-      ...scope,
-      a: run("first", "问答验证"),
-      b: run("second", "问答验证"),
-    };
-    expect(comparisonFilename(same, 1, "csv")).not.toBe(
-      comparisonFilename({ ...same, a: same.b, b: same.a }, 1, "csv"),
-    );
-    expect(
-      comparisonFilename(
-        { ...same, b: { ...same.b, createdAt: "2026-11-25T04:22:00Z" } },
-        1,
-        "csv",
-      ),
-    ).toMatch(/问答验证_\d{4}对比\d{4}_/);
   });
 });

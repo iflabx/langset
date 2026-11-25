@@ -470,6 +470,18 @@ export function registerVersions(
               .code(404)
               .send({ error: { code: "version_not_found" } });
           }
+          const kind = name === "data.csv" ? "data" : "provenance";
+          const plainName = datasetFilename(evidence.name, evidence.label, kind);
+          const siblings = await lock.query<{name: string; label: string}>(
+            `SELECT ts.name, COALESCE(v.version_label, 'v'||v.sequence::text) AS label
+             FROM test_set ts JOIN test_set_version v ON v.test_set_id=ts.id
+             WHERE ts.project_id=$1 AND ts.status='available' AND v.status='published' AND v.id<>$2`,
+            [request.params.projectId, request.params.versionId],
+          );
+          const duplicate = siblings.rows.some(s =>
+            datasetFilename(s.name, s.label, kind).toLowerCase() === plainName.toLowerCase());
+          const filename = duplicate
+            ? datasetFilename(evidence.name, evidence.label, kind, request.params.versionId) : plainName;
           const evidenceFingerprint = evidence.fingerprint;
           await lock.query(
             `DELETE FROM version_export_cache
@@ -524,10 +536,7 @@ export function registerVersions(
             .type("text/csv; charset=utf-8")
             .header(
               "content-disposition",
-              downloadDisposition(datasetFilename(
-                evidence.name, evidence.label, request.params.versionId,
-                name === "data.csv" ? "data" : "provenance",
-              )),
+              downloadDisposition(filename),
             )
             .send(document);
         } catch (error) {

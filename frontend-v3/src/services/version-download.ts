@@ -25,7 +25,7 @@ export async function downloadVersionBundle(
     );
   const link = document.createElement("a");
   link.href = url;
-  link.download = versionBundleFilename(filename, version.label, version.id);
+  link.download = versionBundleFilename(filename, version.label);
   document.body.append(link);
   link.click();
   link.remove();

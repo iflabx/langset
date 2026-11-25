@@ -17,7 +17,7 @@ import type {
   ExportFormat,
   ExportItem,
 } from "@/lib/comparison-export";
-type Props = Omit<ExportContext, "generatedAt"> & { project: string; totalMetrics:number };
+type Props = Omit<ExportContext, "generatedAt"> & { project: string; actor: string; totalMetrics: number };
 export function ComparisonExport(props: Props) {
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<ExportFormat>("html");
@@ -59,10 +59,12 @@ export function ComparisonExport(props: Props) {
         setDone,
       );
       job.signal.throwIfAborted();
+      const filename = await comparisonFilename(props, props.totalMetrics, format, JSON.stringify([props.actor, props.project]));
+      job.signal.throwIfAborted();
       const url = URL.createObjectURL(data),
         link = document.createElement("a");
       link.href = url;
-      link.download = comparisonFilename(props,props.totalMetrics,format);
+      link.download = filename;
       document.body.append(link);
       link.click();
       link.remove();

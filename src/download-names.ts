@@ -37,39 +37,86 @@ export function shortTitle(
 export function datasetFilename(
   name: string,
   label: string,
-  identity: string,
   kind: "data" | "provenance",
+  duplicateId?: string,
 ): string {
   return (
     shortTitle(name, 24, "测试集") +
     "_" +
     shortTitle(label, 10, "版本") +
     (kind === "provenance" ? "_溯源" : "") +
-    "_" +
-    downloadCode(identity) +
+    (duplicateId ? "_" + downloadCode(duplicateId) : "") +
     ".csv"
   );
 }
 
-export function resultFilename(
-  name: string,
-  id: string,
-  count: number,
-): string {
+type TimedRun = { id: string; createdAt: Date | string };
+// Server downloads and browser-generated reports must use the same clock.
+const clock = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+function clockParts(at: Date | string) {
+  const date = new Date(at);
+  return Number.isFinite(date.getTime())
+    ? clock.format(date).replace(/[^0-9]/g, "")
+    : "";
+}
+
+export function runTimeSuffix(run: TimedRun, others: readonly TimedRun[]) {
+  if (!others.length) return "";
+  const stamp = clockParts(run.createdAt);
+  if (!stamp) return downloadCode(run.id);
+  const peers = others.map((other) => clockParts(other.createdAt));
+  const yearDiffers = peers.some(
+    (other) => other.slice(0, 4) !== stamp.slice(0, 4),
+  );
+  const dayDiffers = peers.some(
+    (other) => other.slice(0, 8) !== stamp.slice(0, 8),
+  );
+  const seconds = peers.some(
+    (other) => other.slice(0, 12) === stamp.slice(0, 12),
+  );
+  const day = dayDiffers ? stamp.slice(yearDiffers ? 0 : 4, 8) + "-" : "";
+  return (
+    day +
+    stamp.slice(8, seconds ? 14 : 12) +
+    (peers.includes(stamp) ? "_" + downloadCode(run.id) : "")
+  );
+}
+
+export function fullRunTime(run: TimedRun) {
+  const stamp = clockParts(run.createdAt);
+  return stamp
+    ? stamp.slice(0, 8) + "-" + stamp.slice(8)
+    : downloadCode(run.id);
+}
+
+export function resultFilename(name: string, count: number, time = "") {
   return (
     shortTitle(name, 26, "评测") +
     "_结果" +
     count +
-    "题_" +
-    downloadCode(id) +
+    "题" +
+    (time ? "_" + time : "") +
     ".csv"
   );
 }
 
 // Both filename parameters are ASCII on the wire; browsers use the UTF-8 name.
 export function downloadDisposition(name: string): string {
-  const fallback =
-    "langset-" + downloadCode(name) + (name.endsWith(".zip") ? ".zip" : ".csv");
+  const dot = name.lastIndexOf(".");
+  const asciiStem = name
+    .slice(0, dot)
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const fallback = (asciiStem || "langset") + name.slice(dot);
   const encoded = encodeURIComponent(name).replace(
     /['()*]/g,
     (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
@@ -82,19 +129,21 @@ export function downloadDisposition(name: string): string {
 export function versionBundleFilename(
   header: string | null,
   label: string,
-  id: string,
 ): string {
   const encoded = header?.match(/(?:^|;)\s*filename\*=UTF-8''([^;\s]+)/iu)?.[1];
   if (encoded) {
     try {
       const name = decodeURIComponent(encoded);
-      if (/^[^<>:"/\\|?*\u0000-\u001f]+_[a-z0-9]{7}\.csv$/u.test(name))
+      if (
+        /^[^<>:"/\\|?*\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+\.csv$/u.test(
+          name,
+        ) &&
+        !name.startsWith(".")
+      )
         return name.slice(0, -4) + "_含溯源.zip";
     } catch {
       /* Earlier servers may omit the Unicode filename. */
     }
   }
-  return (
-    datasetFilename("测试集", label, id, "data").slice(0, -4) + "_含溯源.zip"
-  );
+  return datasetFilename("测试集", label, "data").slice(0, -4) + "_含溯源.zip";
 }

@@ -220,7 +220,7 @@ test("shows the frozen provenance controls and record detail for the selected ve
         contentType: "text/csv; charset=utf-8",
         headers: {
           "content-disposition": downloadDisposition(
-            datasetFilename("客服问答", "v2", "version_v2", provenance ? "provenance" : "data"),
+            datasetFilename("客服问答", "v2", provenance ? "provenance" : "data"),
           ),
         },
         body: provenance
@@ -248,7 +248,7 @@ test("shows the frozen provenance controls and record detail for the selected ve
   await page.getByRole("menuitem", { name: "下载数据与溯源" }).click();
   await expect.poll(() => downloads.length).toBe(1);
   expect(downloads[0]!.suggestedFilename()).toBe(
-    datasetFilename("客服问答", "v2", "version_v2", "data").replace(".csv", "_含溯源.zip"),
+    "客服问答_v2_含溯源.zip",
   );
   const files = unzipSync(await readFile((await downloads[0]!.path())!));
   expect(Object.keys(files).sort()).toEqual(["data.csv", "provenance.csv"]);

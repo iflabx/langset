@@ -341,6 +341,7 @@ export function ComparisonResults({
             )}
             {canExport && (
               <ComparisonExport
+                actor={actor}
                 totalMetrics={metrics.length}
                 project={project}
                 a={a}

@@ -1,4 +1,4 @@
-import { resultFilename } from "../download-names.js";
+import { resultFilename, runTimeSuffix } from "../download-names.js";
 import { readChecklistResults } from "./score-checklist.js";
 import type { EvaluationTurn } from "./run-script.js";
 import { storedReferenceText } from "./result-presentation.js";
@@ -218,8 +218,13 @@ export async function evaluationRunCsv(
       }
     }
   }
-  return {
-    stream: Readable.from(rows()),
-    filename: resultFilename(run.name, run.id, run.item_count),
-  };
+  const candidates = await db.query<{id: string; name: string; createdAt: Date}>(
+    `SELECT id, name, created_at AS "createdAt" FROM evaluation_run
+     WHERE project_id=$1 AND item_count=$2 AND id<>$3`,
+    [projectId, run.item_count, run.id],
+  );
+  const plain = resultFilename(run.name, run.item_count).toLowerCase();
+  const peers = candidates.rows.filter(r => resultFilename(r.name, run.item_count).toLowerCase() === plain);
+  const time = runTimeSuffix({id: run.id, createdAt: run.created_at}, peers);
+  return { stream: Readable.from(rows()), filename: resultFilename(run.name, run.item_count, time) };
 }
