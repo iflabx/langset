@@ -9,7 +9,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ClipboardCheck, Plus, Search } from "lucide-react";
+import { ArrowLeftRight, ClipboardCheck, Plus, Search } from "lucide-react";
 import {
   EvaluationRunDialog,
   evaluationExecutionLabels,
@@ -240,12 +240,14 @@ export function EvaluationsPage({
       <PageHeader
         title={fixedProject ? "评测" : "全部评测"}
         actions={
-          (fixedProject ? access.canWrite : writable.length > 0) && (
+          <>
+            {fixedProject && <Button asChild variant="outline"><Link to="/projects/$projectId/evaluations/compare" params={{ projectId: fixedProject }} search={{ base: undefined, candidate: undefined }}><ArrowLeftRight />Agent 对比</Link></Button>}
+            {(fixedProject ? access.canWrite : writable.length > 0) && (
             <Button onClick={() => setCreating(true)}>
               <Plus className="size-4" />
               新建评测
             </Button>
-          )
+          )}</>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">

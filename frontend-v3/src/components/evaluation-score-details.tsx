@@ -1,3 +1,4 @@
+import { groupId } from "@/lib/evaluation-comparison";
 import { ScoreRulesPanel } from "./score-rules-panel";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useState } from "react";
@@ -33,6 +34,7 @@ export type ScoreGroupSummary = ScoreGroup & {
   trueCount: number | null;
   dataType: "NUMERIC" | "BOOLEAN" | "CATEGORICAL" | null;
   criterion?: ScoreCriterion;
+  criterionCheckId?: string;
   evaluatorUrl?: string;
 };
 type ScoreItem = { ordinal: number; count: number; value: Score["value"] | null };
@@ -45,7 +47,7 @@ function evaluatorIdentity(group: ScoreGroup | Score) {
 }
 
 export function scoreGroupKey(group: ScoreGroup | Score) {
-  return JSON.stringify([group.name, group.source, group.configId, group.evaluatorVersion, evaluatorIdentity(group)]);
+  return groupId({ ...group, evaluatorIdentity: evaluatorIdentity(group) });
 }
 
 export function scoreGroupLabel(group: ScoreGroup | Score, groups: (ScoreGroup | Score)[]) {

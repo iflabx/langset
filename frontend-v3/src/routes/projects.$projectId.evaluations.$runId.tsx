@@ -27,7 +27,7 @@ import { Card } from "@/components/ui/card";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import { canRetainReadResult, getSoloVersionRecord, request, type VersionRecord } from "@/services/workspace";
 import { evaluationRunSearch } from "@/lib/evaluation-navigation";
-import { ArrowLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ChevronRight, MoreHorizontal } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -420,6 +420,7 @@ function RunDetail({ projectId, runId }: { projectId: string; runId: string }) {
         }
         actions={
           <>
+            {scope && !running && <Button variant="outline" asChild><Link to="/projects/$projectId/evaluations/compare" params={{projectId}} search={{base:run.id,candidate:undefined}}><ArrowLeftRight/>对比评测</Link></Button>}
             {scope && !running && !unsent && access.canWrite && rerunButton}
             {canExport && (
               <Button variant={running || unsent ? "outline" : "default"} asChild>

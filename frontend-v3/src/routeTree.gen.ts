@@ -24,6 +24,7 @@ import { Route as ProjectsProjectIdAssistantSessionIdRouteImport } from './route
 import { Route as ProjectsProjectIdDatasetsCollectionIdRouteImport } from './routes/projects.$projectId.datasets.$collectionId'
 import { Route as ProjectsProjectIdEvaluationsIndexRouteImport } from './routes/projects.$projectId.evaluations.index'
 import { Route as ProjectsProjectIdEvaluationsRunIdRouteImport } from './routes/projects.$projectId.evaluations.$runId'
+import { Route as ProjectsProjectIdEvaluationsCompareRouteImport } from './routes/projects.$projectId.evaluations.compare'
 import { Route as ProjectsProjectIdTestSetsTestSetIdRouteImport } from './routes/projects.$projectId.test-sets.$testSetId'
 import { Route as ProjectsProjectIdTestSetsDraftsDraftIdRouteImport } from './routes/projects.$projectId.test-sets.drafts.$draftId'
 import { Route as ProjectsProjectIdDatasetsCollectionIdFilesAssetIdRouteImport } from './routes/projects.$projectId.datasets.$collectionId.files.$assetId'
@@ -112,6 +113,12 @@ const ProjectsProjectIdEvaluationsRunIdRoute =
     path: '/projects/$projectId/evaluations/$runId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ProjectsProjectIdEvaluationsCompareRoute =
+  ProjectsProjectIdEvaluationsCompareRouteImport.update({
+    id: '/projects/$projectId/evaluations/compare',
+    path: '/projects/$projectId/evaluations/compare',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ProjectsProjectIdTestSetsTestSetIdRoute =
   ProjectsProjectIdTestSetsTestSetIdRouteImport.update({
     id: '/$testSetId',
@@ -146,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/assistant/$sessionId': typeof ProjectsProjectIdAssistantSessionIdRoute
   '/projects/$projectId/datasets/$collectionId': typeof ProjectsProjectIdDatasetsCollectionIdRouteWithChildren
   '/projects/$projectId/evaluations/$runId': typeof ProjectsProjectIdEvaluationsRunIdRoute
+  '/projects/$projectId/evaluations/compare': typeof ProjectsProjectIdEvaluationsCompareRoute
   '/projects/$projectId/test-sets/$testSetId': typeof ProjectsProjectIdTestSetsTestSetIdRoute
   '/projects/$projectId/evaluations/': typeof ProjectsProjectIdEvaluationsIndexRoute
   '/projects/$projectId/test-sets/drafts/$draftId': typeof ProjectsProjectIdTestSetsDraftsDraftIdRoute
@@ -166,6 +174,7 @@ export interface FileRoutesByTo {
   '/projects/$projectId/assistant/$sessionId': typeof ProjectsProjectIdAssistantSessionIdRoute
   '/projects/$projectId/datasets/$collectionId': typeof ProjectsProjectIdDatasetsCollectionIdRouteWithChildren
   '/projects/$projectId/evaluations/$runId': typeof ProjectsProjectIdEvaluationsRunIdRoute
+  '/projects/$projectId/evaluations/compare': typeof ProjectsProjectIdEvaluationsCompareRoute
   '/projects/$projectId/test-sets/$testSetId': typeof ProjectsProjectIdTestSetsTestSetIdRoute
   '/projects/$projectId/evaluations': typeof ProjectsProjectIdEvaluationsIndexRoute
   '/projects/$projectId/test-sets/drafts/$draftId': typeof ProjectsProjectIdTestSetsDraftsDraftIdRoute
@@ -187,6 +196,7 @@ export interface FileRoutesById {
   '/projects/$projectId/assistant/$sessionId': typeof ProjectsProjectIdAssistantSessionIdRoute
   '/projects/$projectId/datasets/$collectionId': typeof ProjectsProjectIdDatasetsCollectionIdRouteWithChildren
   '/projects/$projectId/evaluations/$runId': typeof ProjectsProjectIdEvaluationsRunIdRoute
+  '/projects/$projectId/evaluations/compare': typeof ProjectsProjectIdEvaluationsCompareRoute
   '/projects/$projectId/test-sets/$testSetId': typeof ProjectsProjectIdTestSetsTestSetIdRoute
   '/projects/$projectId/evaluations/': typeof ProjectsProjectIdEvaluationsIndexRoute
   '/projects/$projectId/test-sets/drafts/$draftId': typeof ProjectsProjectIdTestSetsDraftsDraftIdRoute
@@ -209,6 +219,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/assistant/$sessionId'
     | '/projects/$projectId/datasets/$collectionId'
     | '/projects/$projectId/evaluations/$runId'
+    | '/projects/$projectId/evaluations/compare'
     | '/projects/$projectId/test-sets/$testSetId'
     | '/projects/$projectId/evaluations/'
     | '/projects/$projectId/test-sets/drafts/$draftId'
@@ -229,6 +240,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/assistant/$sessionId'
     | '/projects/$projectId/datasets/$collectionId'
     | '/projects/$projectId/evaluations/$runId'
+    | '/projects/$projectId/evaluations/compare'
     | '/projects/$projectId/test-sets/$testSetId'
     | '/projects/$projectId/evaluations'
     | '/projects/$projectId/test-sets/drafts/$draftId'
@@ -249,6 +261,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/assistant/$sessionId'
     | '/projects/$projectId/datasets/$collectionId'
     | '/projects/$projectId/evaluations/$runId'
+    | '/projects/$projectId/evaluations/compare'
     | '/projects/$projectId/test-sets/$testSetId'
     | '/projects/$projectId/evaluations/'
     | '/projects/$projectId/test-sets/drafts/$draftId'
@@ -267,6 +280,7 @@ export interface RootRouteChildren {
   ProjectsProjectIdProcessingRoute: typeof ProjectsProjectIdProcessingRoute
   ProjectsProjectIdTestSetsRoute: typeof ProjectsProjectIdTestSetsRouteWithChildren
   ProjectsProjectIdEvaluationsRunIdRoute: typeof ProjectsProjectIdEvaluationsRunIdRoute
+  ProjectsProjectIdEvaluationsCompareRoute: typeof ProjectsProjectIdEvaluationsCompareRoute
   ProjectsProjectIdEvaluationsIndexRoute: typeof ProjectsProjectIdEvaluationsIndexRoute
 }
 
@@ -375,6 +389,13 @@ declare module '@tanstack/react-router' {
       path: '/projects/$projectId/evaluations/$runId'
       fullPath: '/projects/$projectId/evaluations/$runId'
       preLoaderRoute: typeof ProjectsProjectIdEvaluationsRunIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/$projectId/evaluations/compare': {
+      id: '/projects/$projectId/evaluations/compare'
+      path: '/projects/$projectId/evaluations/compare'
+      fullPath: '/projects/$projectId/evaluations/compare'
+      preLoaderRoute: typeof ProjectsProjectIdEvaluationsCompareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/$projectId/test-sets/$testSetId': {
@@ -488,6 +509,8 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsProjectIdTestSetsRoute: ProjectsProjectIdTestSetsRouteWithChildren,
   ProjectsProjectIdEvaluationsRunIdRoute:
     ProjectsProjectIdEvaluationsRunIdRoute,
+  ProjectsProjectIdEvaluationsCompareRoute:
+    ProjectsProjectIdEvaluationsCompareRoute,
   ProjectsProjectIdEvaluationsIndexRoute:
     ProjectsProjectIdEvaluationsIndexRoute,
 }

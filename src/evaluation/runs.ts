@@ -738,6 +738,10 @@ export async function evaluationRunDetail(
         ...(run.score_checklist.version === externalChecklistVersion && {
           collectionOnly: run.score_checklist.checks.every(check => check.rule === "received"),
           checks: checklistLabels(run.score_checklist.checks),
+          comparisonKey: sha256(canonicalJson(externalChecks.map(check => ({
+            evaluator: check.configId, version: check.evaluatorVersion ?? null,
+            rule: check.rule, minimum: check.rule === "minimum" ? check.minimum : null,
+          })).sort((a, b) => a.evaluator.localeCompare(b.evaluator)))),
         }),
       },
       checklistSummary: summarizeChecklist(run.item_count, [...checklistResults.values()]),
@@ -748,6 +752,7 @@ export async function evaluationRunDetail(
       const legacyId = group.evaluatorIdentity && !group.evaluatorIdentity.startsWith(evaluatorAssignmentPrefix) ? group.evaluatorIdentity : null;
       return {
         ...group,
+        ...(criterion && { criterionCheckId: criterion.id }),
         ...(criterion && criterion.rule !== "received" && { criterion: checklistLabels([criterion])[0] }),
         ...(group.source === "EVAL" && {
           evaluatorUrl: projectUrl + "/evals" + (legacyId ? "/" + encodeURIComponent(legacyId) : ""),
