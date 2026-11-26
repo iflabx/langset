@@ -207,7 +207,7 @@ test("every guide and frequently asked question resolves on a narrow screen", as
 
 test("a new member can find a task by its starting point or by its symptom", async ({ page }) => {
   await page.goto("/help");
-  await page.locator(".help-intro").getByRole("link", { name: "项目工作区" }).click();
+  await page.locator(".help-intro").getByRole("link", { name: "找到项目里的常用功能" }).click();
   await page.getByRole("link", { name: "查看解析记录", exact: true }).click();
   await expect(page.locator("h2#library-read")).toBeInViewport();
 
@@ -273,7 +273,7 @@ test("each topic has one directory entry and common tasks have direct starting p
     await expect(page.locator(".help-start").getByRole("link", { name: new RegExp(label) })).toHaveAttribute("href", "/help/" + slug);
   }
   for (const [query, path] of [
-    ["退步题", "agent-compare#compare-runs"], ["邀请同事", "team-members#team-invite"],
+    ["退步题", "agent-compare#compare-changes"], ["邀请同事", "team-members#team-invite"],
     ["多轮题文件", "chat-csv#chat-import"], ["触发条件", "scoring-setup#r-prepare"],
   ] as const) {
     await page.keyboard.press("Control+k");

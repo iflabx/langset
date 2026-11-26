@@ -276,7 +276,7 @@ export const commonQuestions: {
   {
     label: "怎么找出新版本答得更差的题？",
     slug: "agent-compare",
-    section: "compare-runs",
+    section: "compare-changes",
     keywords: ["退步题", "哪些题退步", "找退步", "比较两个 Agent"],
   },
   {

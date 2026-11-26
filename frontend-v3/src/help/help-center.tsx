@@ -408,7 +408,7 @@ export function HelpCenter() {
               <p className="help-crumb">使用指南</p>
               <h1>LangSet 帮助文档</h1>
               <p className="help-intro">
-                第一次使用？从{topicLink({ slug: "workspace" }, "项目工作区")}找到手头任务的入口。
+                第一次使用？先{topicLink({ slug: "workspace", section: "workspace-start" }, "找到项目里的常用功能")}，按手头的任务选择入口。
               </p>
               <h2 id="start">从这里开始</h2>
               <div className="help-start">
