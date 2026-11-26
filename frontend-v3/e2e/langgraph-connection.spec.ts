@@ -37,9 +37,10 @@ test("check an Agent Server assistant, confirm its identity, and recheck an unke
   await page.goto("/settings?project=demo&section=evaluation-apps");
   await page.getByRole("button", { name: "新建被测应用" }).click();
   const form = page.getByRole("dialog");
+  await expect(form.getByRole("link", { name: "怎样取得 Dify 服务地址和密钥" })).toHaveAttribute("href", "/help/dify#dify-connect");
   await form.getByRole("combobox", { name: "应用协议" }).click();
   await page.getByRole("option", { name: /LangChain/ }).click();
-  await expect(form.getByRole("link", { name: "怎样取得服务地址和 Assistant ID" })).toHaveAttribute("href", "/help/connections#cn-langchain");
+  await expect(form.getByRole("link", { name: "怎样取得服务地址和 Assistant ID" })).toHaveAttribute("href", "/help/langchain-tools#lc-connect");
   await form.getByLabel("服务地址", { exact: true }).fill(endpoint);
   await form.getByLabel("Assistant ID", { exact: true }).fill(assistantId);
   await expect(form.getByRole("alert")).toHaveCount(0);

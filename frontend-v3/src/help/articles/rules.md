@@ -30,9 +30,9 @@
 | 谁来操作 | 到哪里取值 | 在 LangSet 做什么 |
 | --- | --- | --- |
 | LangSet 管理员 | 向应用维护者取得服务地址和对应凭据；使用 Agent Server 时还需 Assistant ID。 | 打开**设置 → 被测应用**，选择对应协议。点**检查连接**，核对识别出的应用名称后点**确认并启用**。 |
-| LangSet 管理员或有本项目「管理 Langfuse」权限的成员 | 在目标 Langfuse 项目取得服务地址、公钥和密钥 | 在 LangSet 切到对应项目，打开**设置 → Langfuse 连接**。填写后点**检查连接**，核对识别出的项目，再点**确认并启用**。 |
+| LangSet 管理员或有本项目「管理 Langfuse」权限的成员 | 按[连接 Langfuse 项目](./langfuse-connection.md#lf-connect)取得服务地址、公钥和密钥 | 在 LangSet 切到对应项目，打开**设置 → Langfuse 连接**。填写后点**检查连接**，核对识别出的项目，再点**确认并启用**。 |
 
-已启用的连接可直接沿用。如果还缺一个连接，可按[服务连接指南](./connections.md#cn-add)补上。
+应用尚未接入时，按应用类型打开教程。[接入 Dify](./dify.md#dify-connect) · [接入 LangChain](./langchain-tools.md#lc-connect)
 
 ## 生成规则要用的两个值 {#rule-values}
 

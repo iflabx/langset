@@ -23,6 +23,12 @@ const protocolNames: Record<ApplicationProtocol, string> = {
   langgraph: "LangChain / LangGraph（Agent Server）",
   "session-http": "学院会话式 HTTP",
 };
+const connectionHelp = {
+  dify: { article: "dify", section: "dify-connect", label: "怎样取得 Dify 服务地址和密钥" },
+  langgraph: { article: "langchain-tools", section: "lc-connect", label: "怎样取得服务地址和 Assistant ID" },
+  "session-http": { article: "connections", section: "cn-app-options", label: "了解会话式 HTTP 应用的运行设置" },
+  langfuse: { article: "langfuse-connection", section: "lf-connect", label: "怎样取得 Langfuse 项目地址和密钥" },
+} as const;
 type Profile = {
   id: string;
   kind: EvaluationKind;
@@ -316,6 +322,7 @@ function ProfileForm({
   const langfuse = kind === "langfuse";
   const manual = !langfuse && form.protocol === "session-http";
   const agentServer = !langfuse && form.protocol === "langgraph";
+  const help = connectionHelp[langfuse ? "langfuse" : form.protocol];
   const endpointChanged = Boolean(
     base && comparableEndpoint(form.endpoint) !== comparableEndpoint(base.endpoint),
   );
@@ -473,9 +480,7 @@ function ProfileForm({
         if (e.target instanceof HTMLElement) e.target.closest("details")?.setAttribute("open", "");
       }}
     >
-      <HelpLink article="connections" section={agentServer ? "cn-langchain" : "cn-add"}>
-        {agentServer ? "怎样取得服务地址和 Assistant ID" : "服务地址和密钥怎么填"}
-      </HelpLink>
+      <HelpLink article={help.article} section={help.section}>{help.label}</HelpLink>
       {!encryptionReady && (!agentServer || !!secret || base?.hasCredential) && (
         <p role="alert" className="text-sm text-destructive">
           {feedback["evaluation_encryption_unavailable"]}

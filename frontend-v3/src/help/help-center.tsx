@@ -47,9 +47,15 @@ const startPoints = [
     icon: ClipboardList,
   },
   {
-    slug: "connections",
-    title: "为团队接入服务",
-    detail: "接入 Dify 或 LangChain 应用，由 Langfuse 记录评测和评分。",
+    slug: "dify",
+    title: "接入 Dify",
+    detail: "用应用的 API 地址和密钥连接 Chatbot 或 Chatflow。",
+    icon: Cable,
+  },
+  {
+    slug: "langchain-tools",
+    title: "接入 LangChain",
+    detail: "用 Assistant ID 连接 Agent Server，核对模型和工具节点。",
     icon: Cable,
   },
 ];
@@ -106,7 +112,7 @@ function searchGuides(value: string): SearchHit[] {
         title: entry.title,
         context: "文章",
         preview: entry.subtitle,
-        rank: entry.title.toLocaleLowerCase() === term ? 6 : 3,
+        rank: [entry.title, ...entry.aliases].some((name) => name.toLocaleLowerCase() === term) ? 6 : 3,
       });
     }
     for (const section of guide.sections) {

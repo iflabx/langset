@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { HelpLink } from "@/components/help-link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "./ui/sheet";
@@ -327,6 +328,7 @@ function ConnectionEditor({
               ? "请核对助手预填的连接。保存后，团队项目可以使用启用的模型。"
               : "使用兼容模型服务的地址和 API Key。"}
           </SheetDescription>
+          <HelpLink article="model-connections" section="model-service">怎样配置团队模型</HelpLink>
         </SheetHeader>
         <form className="mt-5 grid gap-4" onSubmit={(e) => void submit(e)}>
           <fieldset disabled={busy} className="grid min-w-0 gap-4">

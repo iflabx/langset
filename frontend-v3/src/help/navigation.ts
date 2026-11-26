@@ -54,6 +54,26 @@ export const guideGroups = [
     ],
   },
   {
+    title: "被测应用接入",
+    entries: [
+      {
+        slug: "dify",
+        subtitle: "连接 Chatbot 或 Chatflow，试跑并查看节点",
+        aliases: ["Dify", "Dify 接入", "Dify Chatbot", "Dify Chatflow", "Dify API Key", "连接 Dify 应用"],
+      },
+      {
+        slug: "langchain-tools",
+        subtitle: "连接 Agent Server，试跑并查看工具调用",
+        aliases: ["LangChain", "LangGraph", "LangChain 接入", "LangGraph Agent Server", "LangChain 工具调用", "Assistant ID", "model tools model", "档案工具演示"],
+      },
+      {
+        slug: "connections",
+        subtitle: "设置多轮、超时和并发，排查连接故障",
+        aliases: ["服务连接", "运行参数", "被测应用高级设置", "学院会话式 HTTP"],
+      },
+    ],
+  },
+  {
     title: "评分与报告",
     entries: [
       {
@@ -94,17 +114,12 @@ export const guideGroups = [
     ],
   },
   {
-    title: "外部服务",
+    title: "Langfuse 与模型服务",
     entries: [
       {
-        slug: "connections",
-        subtitle: "设置被测应用、评分平台和模型服务",
-        aliases: ["连接 Dify、Langfuse 与模型", "为项目接入 Dify 和 Langfuse", "Dify 接入", "Dify Chatbot", "Dify Chatflow"],
-      },
-      {
-        slug: "langchain-tools",
-        subtitle: "接入自己的智能体，逐节点核对工具调用",
-        aliases: ["LangGraph Agent Server", "LangChain 工具接入", "工具调用过程", "model tools model", "档案工具演示"],
+        slug: "langfuse-connection",
+        subtitle: "连接评分项目，检查和更换项目密钥",
+        aliases: ["Langfuse", "Langfuse 连接", "Langfuse 接入", "Public Key", "Secret Key"],
       },
       {
         slug: "external-data",
@@ -115,6 +130,11 @@ export const guideGroups = [
         slug: "remote-trigger",
         subtitle: "从 Langfuse 实验发起评测",
         aliases: ["从外部触发评测", "让 Langfuse 启动一次已绑定数据集的评测"],
+      },
+      {
+        slug: "model-connections",
+        subtitle: "添加供应商，为助手和数据处理选默认模型",
+        aliases: ["模型连接", "配置团队共用模型", "多把 Key", "默认模型"],
       },
     ],
   },
@@ -190,7 +210,7 @@ export const commonQuestions: {
   },
   {
     label: "有多个供应商或多把 Key，怎么设置？",
-    slug: "connections",
+    slug: "model-connections",
     section: "model-service",
     keywords: ["多供应商", "多个供应商", "多个key", "多个 key", "多把密钥", "多模型", "默认模型"],
   },

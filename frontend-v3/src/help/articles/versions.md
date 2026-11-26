@@ -63,11 +63,11 @@
 
 少数题目的导出文件里会出现 `_langset_csv`，例如参考答案以公式符号开头，或需要保留旧题中与执行字段同名的普通 Metadata。它用于在回读时还原原值。直接交给 LangSet 再导入时，请保留这部分内容。
 
-要让 Dify 回答多轮问题，在版本页点**发起评测**并选支持多轮的应用。若你自行向 Langfuse 导入 CSV，在映射界面把 `input`、`expected_output`、`metadata` 分别放到 **Input**、**Expected Output**、**Metadata**。在 v4.83.0 默认映射界面保持 **Force Objects** 关闭，以免单列的值再包一层列名。导入后打开一条多轮用例，核对 Input 最外层有 `messages`，每一项对应一轮提问，并检查 Metadata 中的题号或分类。[Langfuse 官方导入示例](https://langfuse.com/docs/evaluation/get-started/offline)
+要让被测应用回答多轮问题，在版本页点**发起评测**并选支持多轮的应用。若你自行向 Langfuse 导入 CSV，在映射界面把 `input`、`expected_output`、`metadata` 分别放到 **Input**、**Expected Output**、**Metadata**。在 v4.83.0 默认映射界面保持 **Force Objects** 关闭，以免单列的值再包一层列名。导入后打开一条多轮用例，核对 Input 最外层有 `messages`，每一项对应一轮提问，并检查 Metadata 中的题号或分类。[Langfuse 官方导入示例](https://langfuse.com/docs/evaluation/get-started/offline)
 
 以前发布的版本保留原有导出格式。旧文件如果使用 `question` 列，请选择这列作为 **Input**，然后预览一条记录，核对轮数和发送顺序。
 
-如果要使用这份 Langfuse 数据集测试 Dify，可在 LangSet [绑定数据集并预览每轮提问](./external-data.md#xd-choose)，再发起评测。LangSet 会等待上一轮的真实回答，在同一会话中发送下一轮。
+如果要用这份 Langfuse 数据集测试已接入的应用，可在 LangSet [绑定数据集并预览每轮提问](./external-data.md#xd-choose)，再发起评测。LangSet 会等待上一轮的真实回答，在同一会话中发送下一轮。
 
 ## 两个人同时改了一句话 {#version-conflict}
 

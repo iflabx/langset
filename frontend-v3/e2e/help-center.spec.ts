@@ -220,3 +220,26 @@ test("a new member can find a task by its starting point or by its symptom", asy
   await search.getByRole("link").first().click();
   await expect(page.locator("h2#cn-app-options")).toBeInViewport();
 });
+
+test("provider guides are peers in the directory and old bookmarks open the moved section", async ({ page }) => {
+  await page.goto("/help");
+  const providers = page.locator(".help-sidebar section").filter({
+    has: page.getByRole("heading", { name: "被测应用接入", exact: true }),
+  });
+  await expect(providers.getByRole("link").nth(0)).toHaveAccessibleName("接入 Dify");
+  await expect(providers.getByRole("link").nth(1)).toHaveAccessibleName("接入 LangChain");
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog", { name: "搜索帮助文档" });
+  for (const [name, slug] of [["Dify", "dify"], ["LangChain", "langchain-tools"], ["Langfuse", "langfuse-connection"]] as const) {
+    await search.getByRole("searchbox").fill(name);
+    await expect(search.getByRole("link").first()).toHaveAttribute("href", "/help/" + slug);
+  }
+  for (const [old, destination] of [
+    ["cn-add", "dify#dify-connect"], ["cn-langchain", "langchain-tools#lc-connect"],
+    ["model-service", "model-connections#model-service"], ["model-maintain", "model-connections#model-maintain"],
+  ] as const) {
+    await page.goto("/help/connections#" + old);
+    await expect(page).toHaveURL((url) => url.pathname + url.hash === "/help/" + destination);
+    await expect(page.locator("article " + destination.slice(destination.indexOf("#")))).toBeInViewport();
+  }
+});
