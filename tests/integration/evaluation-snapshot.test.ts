@@ -140,14 +140,27 @@ function fakeLangfuse() {
         graphThreads.set(id, []);
         return send({ thread_id: id }, 201);
       }
-      const match = /^\/graph\/threads\/([^/]+)\/runs\/wait$/u.exec(path);
+      const match = /^\/graph\/threads\/([^/]+)\/runs\/stream$/u.exec(path);
       const history = match && graphThreads.get(match[1]);
       if (!history || request.method !== "POST" || body.assistant_id !== graphAssistant) return send({}, 404);
       const [question] = body.input.messages;
       if (body.input.messages.length !== 1 || !question.id) return send({}, 422);
       history.push({ type: "human", id: question.id, content: question.content });
       history.push({ type: "ai", id: randomUUID(), content: "首问：" + history[0].content + "；本轮：" + question.content });
-      return send({ messages: history });
+      const sse = (event: string, data: unknown) =>
+        response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      sse("metadata", { run_id: randomUUID(), attempt: 1 });
+      for (const name of ["lookup_archive", "compose_reply"]) {
+        const task = { id: randomUUID(), name };
+        sse("debug", { type: "task", step: 1, timestamp: stamp,
+          payload: { ...task, input: { messages: history.slice(-2, -1), api_key: "test-graph-access" } } });
+        sse("debug", { type: "task_result", step: 1, timestamp: stamp,
+          payload: { ...task, result: { messages: [history.at(-1)] }, error: null, interrupts: [] } });
+      }
+      sse("values", { messages: history });
+      sse("end", {});
+      return response.end();
     }
     if (path.startsWith("/college/")) {
       if (path === "/college/api/sessions" && request.method === "POST") {
@@ -2574,6 +2587,12 @@ it("evaluates independent single- and multi-turn cases through an Agent Server a
   expect(histories).toContainEqual(["借阅期限"]);
   expect(histories).toContainEqual(["图书馆开放时间", "周末呢"]);
   expect(second.turns.every((t: { provider?: unknown }) => t.provider === undefined)).toBe(true);
+  for (const [ordinal, turn] of [[1, 1], [2, 1], [2, 2]]) {
+    const process = await runRead(getRun(run) + "/items/" + ordinal + "/process?turn=" + turn, viewer);
+    expect(process.nodes.map((n: { name: string }) => n.name)).toEqual(["lookup_archive", "compose_reply"]);
+    expect(process.nodes.every((n: { status: string }) => n.status === "completed")).toBe(true);
+    expect(JSON.stringify(process)).not.toContain("test-graph-access");
+  }
   expect(JSON.stringify([first, second])).not.toContain("test-graph-access");
   const sdk = new LangfuseClient({ baseUrl: endpoint, publicKey, secretKey });
   const receipts = links.filter(link => link.runName === finished.runName);

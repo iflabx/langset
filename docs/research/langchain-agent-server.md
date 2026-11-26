@@ -8,7 +8,8 @@
 | --- | --- | --- |
 | 识别应用 | 管理员提供部署 API 根地址、Assistant ID（UUID），以及部署要求的 API Key。读取指定 Assistant 并核对身份。运行可以使用图名或 UUID；选择 UUID 能在启动前核对具体配置。 | [管理 Assistants](https://docs.langchain.com/langsmith/configuration-cloud) · [Get Assistant](https://docs.langchain.com/langsmith/agent-server-api/assistants/get-assistant) |
 | 区分题目 | 每道题生成独立 thread UUID，以 `POST /threads` 创建线程并核对回执。追问沿用同一线程。 | [Create Thread](https://docs.langchain.com/langsmith/agent-server-api/threads/create-thread) · [使用线程](https://docs.langchain.com/langsmith/use-threads) |
-| 执行一轮 | 请求 `POST /threads/{thread_id}/runs/wait`，输入当前用户消息和独立消息 ID。服务端保留上下文。等待返回状态，核对最新用户消息 ID，再提取末尾 AI 消息中的文本。 | [等待运行结果](https://docs.langchain.com/langsmith/agent-server-api/thread-runs/create-run-wait-for-output) · [LangChain 消息](https://docs.langchain.com/oss/python/langchain/messages) |
+| 执行一轮 | 在同一个 `runs/stream` 请求中读取根图的最终状态、图和子图的任务事件。用本轮用户消息 ID 核对最终回答，用任务 ID 和子图命名空间关联节点。服务明确以 HTTP 405 拒绝流式操作时，可通过 `runs/wait` 取得回答。 | [Agent Server 流式 API](https://docs.langchain.com/langsmith/streaming) · [等待运行结果](https://docs.langchain.com/langsmith/agent-server-api/thread-runs/create-run-wait-for-output) |
+| 阅读既有运行 | 优先使用该轮已保存的节点。旧报告缺少事件时，读取对应线程的历史检查点，核对应用修订、线程、各轮问题和实际回答，只展示能对应到该轮的任务。缺失的耗时和嵌套过程留空。 | [LangGraph 持久化与检查点](https://docs.langchain.com/oss/python/langgraph/persistence) |
 | 异常和人工审批 | 对于需要人工批准的中断，记录中断并停止该题。对于发出后超时、断线或返回内容无法归属本轮，记录结果未知。沿用 LangSet 的运行状态，保留实际收到的作答与缺分状态。 | [LangGraph Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts) · [SDK 等待语义](https://reference.langchain.com/python/langgraph-sdk/_sync/runs/SyncRunsClient/wait) |
 
 ## 实施与验收

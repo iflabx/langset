@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { isPlainObject } from "../server/support.js";
 import { DifyRunError, evaluationAnswerBytes } from "./dify.js";
-import { EvaluationHttpError, requestEvaluationJson } from "./profile-check.js";
+import { EvaluationHttpError, requestEvaluationJson, requestEvaluationResponse } from "./profile-check.js";
+import { readGraphStream } from "./langgraph-stream.js";
 
 type LangGraphTarget = { endpoint: string; assistantId: string; secret: string };
 
@@ -60,14 +61,40 @@ export async function openLangGraphThread(target: LangGraphTarget, signal: Abort
     async chat(question: string, requestSignal: AbortSignal) {
       const inputId = randomUUID();
       try {
-        const state = await post("/threads/" + threadId + "/runs/wait", {
+        const body = {
           assistant_id: target.assistantId,
           input: { messages: [{ role: "user", content: question, id: inputId }] },
           on_disconnect: "cancel",
           multitask_strategy: "reject",
-        }, requestSignal, evaluationAnswerBytes * 24);
-        const answer = readAnswer(state, inputId);
-        return { answer, conversationId: threadId };
+        };
+        const root = target.endpoint + "/threads/" + threadId + "/runs";
+        const response = await requestEvaluationResponse(new URL(root + "/stream"), undefined, requestSignal, {
+          accept: "text/event-stream", apiKey: target.secret,
+          body: JSON.stringify({ ...body, stream_mode: ["debug","values"], stream_subgraphs: true }),
+        });
+        const status = response.statusCode ?? 0;
+        if (status < 200 || status >= 300) {
+          response.destroy();
+          // HTTP 405 explicitly rejects this method before a run is created. Never retry
+          // a timeout, disconnect or malformed response: the agent may already have acted.
+          if (status === 405) {
+            const state = await post("/threads/" + threadId + "/runs/wait", body, requestSignal, evaluationAnswerBytes * 24);
+            return { answer: readAnswer(state,inputId), conversationId: threadId };
+          }
+          throw new EvaluationHttpError("evaluation_check_unavailable",status);
+        }
+        if (!/^text\/event-stream(?:\s*;|$)/iu.test(response.headers["content-type"] ?? "")) {
+          response.destroy();
+          throw new DifyRunError("evaluation_langgraph_unknown",true);
+        }
+        const {state,process} = await readGraphStream(response,[target.secret],requestSignal);
+        try {
+          return { answer: readAnswer(state,inputId), conversationId: threadId, process };
+        } catch (error) {
+          if (error instanceof DifyRunError)
+            throw new DifyRunError(error.code,error.unknown,undefined,undefined,process);
+          throw error;
+        }
       } catch (error) {
         if (error instanceof DifyRunError) throw error;
         if (error instanceof EvaluationHttpError && error.status &&

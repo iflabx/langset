@@ -4,6 +4,7 @@ import type { Database } from "../db/pool.js";
 import { getRun, runVersion } from "./runs.js";
 import { evaluationVersionSource } from "./snapshot-source.js";
 import {
+  openEvaluationApplication,
   openEvaluationLangfuse,
   evaluationRunRedactionSecrets,
 } from "./profiles.js";
@@ -12,6 +13,7 @@ import { langfuseAuth, type RunLangfuseConnection } from "./run-langfuse.js";
 import { isPlainObject } from "../server/support.js";
 import type { EvaluationTurn } from "./run-script.js";
 import { EvaluationProfileError } from "./profile-types.js";
+import { readLangGraphHistory } from "./langgraph-history.js";
 
 export type ProcessNode = {
   id: string;
@@ -228,9 +230,12 @@ export async function evaluationRunProcess(
   } = await db.query<{
     turns: EvaluationTurn[] | null;
     conversation_id: string | null;
+    protocol: string | null;
   }>(
-    "SELECT turns,conversation_id FROM evaluation_run_item WHERE run_id=$1 AND ordinal=$2",
-    [runId, ordinal],
+    `SELECT i.turns,i.conversation_id,r.settings->>'protocol' AS protocol
+     FROM evaluation_run_item i LEFT JOIN evaluation_profile_revision r ON (r.profile_id,r.revision)=($3,$4)
+     WHERE i.run_id=$1 AND i.ordinal=$2`,
+    [runId, ordinal, run.application_id, run.application_revision],
   );
   if (!item) throw new EvaluationProfileError(404, "evaluation_item_not_found");
   const turns = item.turns ?? [];
@@ -243,9 +248,21 @@ export async function evaluationRunProcess(
   };
   if (selected?.process?.nodes.length) {
     const secrets = await evaluationRunRedactionSecrets(db, config, projectId, run.application_id, run.application_revision);
-    return {...result, ...sanitizeDifyProcess(selected.process, secrets)};
+    return {...result, ...sanitizeDifyProcess(selected.process, secrets),
+      ...(item.protocol === "langgraph" && {source:"langgraph-stream"})};
   }
   if (selected?.status === "sending") return {...result,status:"pending"};
+  if (item.protocol === "langgraph" && selected?.status === "succeeded" && item.conversation_id) {
+    try {
+      const app = await openEvaluationApplication(db, config, projectId, run.application_id);
+      if (app.revision === run.application_revision && app.protocol === "langgraph" && app.assistantId) {
+        const evidence = await readLangGraphHistory({ ...app, assistantId: app.assistantId }, item.conversation_id, turns, turnNumber);
+        return { ...result, ...evidence, source:"langgraph-checkpoints" };
+      }
+    } catch (error) {
+      if (!(error instanceof EvaluationProfileError)) throw error;
+    }
+  }
   if (!selected?.provider) return {...result,status:'not_captured'};
   const connection = await openEvaluationLangfuse(db, config, projectId);
   if (

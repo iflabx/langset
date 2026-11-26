@@ -25,20 +25,27 @@ type Process = {
   turn: number;
   status: string;
   nodes: Node[];
+  source?: string;
   traceUrl?: string;
 };
 const states: Record<string, string> = {
-  unlinked:
-    "此次运行暂无可关联的过程记录。历史运行可能未保存关联信息，或应用未向当前 Langfuse 项目上报节点。",
+  unlinked: "尚未找到与本题本轮匹配的过程记录。",
   pending: "过程记录采集中或尚未同步，可稍后刷新。",
-  not_captured: "本轮暂无可展示的节点记录。若当时未采集节点事件，已完成的历史运行无法补录。",
+  not_captured: "本轮暂无可展示的节点记录。可返回「结果」核对这一轮的提问和回答。",
   partial: "仅保留部分节点记录，可能发生中断或达到采集上限。",
   error: "暂时无法读取过程记录，请稍后重试。",
 };
+const nodeStates: Record<string, string> = {
+  completed: "已完成",
+  failed: "失败",
+  interrupted: "已中断",
+  running: "运行中",
+};
 const text = (v: unknown) =>
-  v === null || v === undefined ? "无" : typeof v === "string" ? v : JSON.stringify(v);
+  typeof v === "string" ? v : JSON.stringify(v);
 const duration = (n: Node) =>
-  n.durationMs === null ? "耗时未知" : (n.durationMs / 1000).toFixed(2) + " 秒";
+  n.durationMs == null ? "耗时未知" : n.durationMs < 1000
+    ? Math.round(n.durationMs) + " 毫秒" : (n.durationMs / 1000).toFixed(2) + " 秒";
 export function EvaluationProcess({
   path,
   ordinal,
@@ -72,6 +79,7 @@ export function EvaluationProcess({
   const node =
     value.nodes.find((n) => n.id === selected) ??
     value.nodes.find((n) => n.status === "failed") ??
+    value.nodes.find((n) => n.status === "interrupted") ??
     value.nodes[0];
   // Flatten actual parent relationships once; orphaned/cyclic nodes remain visible.
   const visited = new Set<string>();
@@ -91,13 +99,13 @@ export function EvaluationProcess({
   function content(label: string, v: unknown): ReactNode {
     return (
       <section className="min-w-0 border-t pt-3">
-        <RecordSection label={label} text={text(v)} />
-        <RawRecordValue value={v} />
+        <RecordSection label={label} text={v == null ? "未记录" : text(v)} />
+        {v != null && <RawRecordValue value={v} />}
       </section>
     );
   }
   return (
-    <div className="space-y-3 text-sm">
+    <div className="@container space-y-3 text-sm">
       <QueryFeedback busy={data.isFetching} error={data.error} onRetry={() => void data.refetch()} />
       <div className="flex flex-wrap items-center gap-2">
         {value.turns.map((t) => (
@@ -105,7 +113,7 @@ export function EvaluationProcess({
             size="sm"
             key={t.turn}
             aria-pressed={turn === t.turn}
-            variant={turn === t.turn ? "secondary" : "ghost"}
+            variant={turn === t.turn ? "secondary" : "outline"}
             onClick={() => {
               setTurn(t.turn);
               setSelected(undefined);
@@ -134,15 +142,17 @@ export function EvaluationProcess({
           </a>
         )}
       </div>
-      {value.status !== "available" && (
+      {(value.source === "langgraph-checkpoints" || value.status !== "available") && (
         <p role="status" className="text-muted-foreground">
-          {states[value.status] ?? states["unlinked"]}
+          {value.source === "langgraph-checkpoints" && value.nodes.length > 0
+            ? "本轮节点来自 Agent Server 保存的线程历史。部分输入、输出和耗时可能未记录。"
+            : states[value.status] ?? states["unlinked"]}
         </p>
       )}
       {!!value.nodes.length && (
-        <div className="grid min-w-0 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-3 @min-[38rem]:grid-cols-[minmax(10rem,1fr)_minmax(0,2fr)]">
           <aside
-            className={(showDetail ? "hidden lg:block " : "") + "min-w-0 rounded-md border p-2"}
+            className={(showDetail ? "hidden @min-[38rem]:block " : "") + "min-w-0 rounded-md border p-2"}
           >
             <p className="px-2 pb-2 text-xs text-muted-foreground">{value.nodes.length} 个节点</p>
             <ul aria-label="运行节点">
@@ -160,7 +170,7 @@ export function EvaluationProcess({
                       setShowDetail(true);
                     }}
                   >
-                    <span className="min-w-0 flex-1 break-words">
+                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                       {n.name}
                       <span className="block text-xs text-muted-foreground">
                         {n.type} · {duration(n)}
@@ -171,11 +181,7 @@ export function EvaluationProcess({
                         n.status === "failed" ? "text-destructive" : "text-muted-foreground"
                       }
                     >
-                      {n.status === "failed"
-                        ? "失败"
-                        : n.status === "completed"
-                          ? "完成"
-                          : "待核对"}
+                      {nodeStates[n.status] ?? "待核对"}
                     </span>
                   </Button>
                 </li>
@@ -185,11 +191,11 @@ export function EvaluationProcess({
           <section
             aria-label="节点详情"
             className={
-              (showDetail ? "" : "hidden lg:block ") + "min-w-0 space-y-4 rounded-md border p-4"
+              (showDetail ? "" : "hidden @min-[38rem]:block ") + "min-w-0 space-y-4 rounded-md border p-4"
             }
           >
             <Button
-              className="lg:hidden"
+              className="@min-[38rem]:hidden"
               variant="outline"
               size="sm"
               onClick={() => setShowDetail(false)}
@@ -199,7 +205,7 @@ export function EvaluationProcess({
             {node && (
               <>
                 <div className="space-y-2">
-                  <h3 className="break-words font-semibold">{node.name}</h3>
+                  <h3 className="font-semibold [overflow-wrap:anywhere]">{node.name}</h3>
                   <Badge
                     variant="outline"
                     className={
@@ -210,11 +216,7 @@ export function EvaluationProcess({
                           : ""
                     }
                   >
-                    {node.status === "completed"
-                      ? "已完成"
-                      : node.status === "failed"
-                        ? "失败"
-                        : "待核对"}
+                    {nodeStates[node.status] ?? "待核对"}
                   </Badge>
                   <span className="ml-2 text-muted-foreground">{duration(node)}</span>
                 </div>
@@ -227,10 +229,10 @@ export function EvaluationProcess({
                   <RecordSection
                     label="节点信息"
                     text={text({
-                      id: node.id,
-                      type: node.type,
-                      model: node.model,
-                      usage: node.usage,
+                      执行编号: node.id,
+                      节点类型: node.type,
+                      ...(node.model != null && { 模型: node.model }),
+                      ...(node.usage != null && { 用量: node.usage }),
                     })}
                   />
                 </details>
