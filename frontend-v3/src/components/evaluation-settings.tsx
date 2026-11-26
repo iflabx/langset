@@ -17,6 +17,12 @@ import { Switch } from "@/components/ui/switch";
 import { request } from "@/services/workspace";
 
 export type EvaluationKind = "application" | "langfuse";
+type ApplicationProtocol = "dify" | "session-http" | "langgraph";
+const protocolNames: Record<ApplicationProtocol, string> = {
+  dify: "Dify Chat / Chatflow",
+  langgraph: "LangChain / LangGraph（Agent Server）",
+  "session-http": "学院会话式 HTTP",
+};
 type Profile = {
   id: string;
   kind: EvaluationKind;
@@ -27,15 +33,16 @@ type Profile = {
   hasCredential: boolean;
   check: { at: string; code: string } | null;
   remoteProjectId?: string;
-  protocol?: "dify" | "session-http";
+  protocol?: ApplicationProtocol;
+  assistantId?: string;
   multiTurn?: boolean;
   identityConfirmed?: boolean;
   timeoutSeconds?: number;
   concurrency?: number;
 };
 type Settings = { profiles: Profile[]; encryptionReady: boolean };
-type Target = { name: string; remoteProjectId?: string };
-const successfulChecks = new Set(["dify_identity_verified", "langfuse_read_verified", "manual_identity_confirmed"]);
+type Target = { name: string; remoteProjectId?: string; assistantId?: string };
+const successfulChecks = new Set(["dify_identity_verified", "langgraph_identity_verified", "langfuse_read_verified", "manual_identity_confirmed"]);
 const feedback: Record<string, string> = {
   evaluation_profile_invalid: "请检查表单中的地址和运行限制。",
   evaluation_reload_failed: "重新载入失败，当前输入仍保留。请重试。",
@@ -55,6 +62,7 @@ const feedback: Record<string, string> = {
   evaluation_check_timeout: "检查超时，请确认服务可达后重试。",
   evaluation_check_unavailable: "暂时无法读取服务，请检查地址和服务状态。",
   dify_identity_verified: "已核实 Dify 应用名称和协议。",
+  langgraph_identity_verified: "已核实 Agent Server 上的 Assistant。",
   langfuse_read_verified: "已核实 Langfuse 项目身份和数据集读取权限。",
   manual_identity_required: "请由管理员核对应用身份。",
   manual_identity_confirmed: "身份已由管理员核对。",
@@ -160,6 +168,11 @@ export function EvaluationSettings({
                   <span className="role-chip">{item.enabled ? "已启用" : "已停用"}</span>
                 </div>
                 <p className="break-all text-sm text-muted-foreground">{item.endpoint}</p>
+                {item.protocol && (
+                  <p className="break-all text-xs text-muted-foreground">
+                    {protocolNames[item.protocol]}{item.assistantId && ` · ${item.assistantId}`}
+                  </p>
+                )}
                 <p
                   className="text-xs text-muted-foreground"
                   title={item.check ? feedback[item.check.code] : undefined}
@@ -207,10 +220,9 @@ export function EvaluationSettings({
             <DialogHeader>
               <DialogTitle>{(selected === null ? "新建" : "编辑") + actionTitle}</DialogTitle>
               <DialogDescription>
-                {profile ? profile.name : "填写地址和密钥，检查并核对目标。"}
+                {profile ? profile.name : kind === "application" ? "选择应用协议，填写连接信息并核对应用身份。" : "填写地址和密钥，检查并核对目标。"}
               </DialogDescription>
             </DialogHeader>
-            <HelpLink article="connections" section="cn-add">服务地址和密钥怎么填</HelpLink>
             <ProfileForm
               key={(selected ?? "new") + "-" + reload}
               kind={kind}
@@ -243,6 +255,7 @@ function initialForm(profile?: Profile) {
     enabled: profile?.enabled ?? true,
     identityConfirmed: profile?.identityConfirmed ?? false,
     protocol: profile?.protocol ?? "dify" as const,
+    assistantId: profile?.assistantId ?? "",
     multiTurn: profile?.multiTurn ?? false,
     timeoutSeconds: String(profile?.timeoutSeconds ?? 120),
     concurrency: String(profile?.concurrency ?? 1),
@@ -302,6 +315,7 @@ function ProfileForm({
   const [error, setError] = useState("");
   const langfuse = kind === "langfuse";
   const manual = !langfuse && form.protocol === "session-http";
+  const agentServer = !langfuse && form.protocol === "langgraph";
   const endpointChanged = Boolean(
     base && comparableEndpoint(form.endpoint) !== comparableEndpoint(base.endpoint),
   );
@@ -310,10 +324,14 @@ function ProfileForm({
     credentialAction !== "preserve" ||
     JSON.stringify(form) !== JSON.stringify(initialForm(base));
   const checkDetails = !dirty && profile?.revision === base?.revision ? profile?.check : null;
+  const changedApplication = !!base && !langfuse && (
+    base.protocol !== form.protocol ||
+    (agentServer && base.assistantId !== form.assistantId.trim().toLowerCase())
+  );
   const needsTarget =
     !manual &&
     credentialAction !== "clear" &&
-    (!base || endpointChanged || credentialAction === "replace" || (form.enabled && !base.enabled));
+    (!base || endpointChanged || changedApplication || credentialAction === "replace" || (form.enabled && !base.enabled));
   const targetChanged = Boolean(
     target &&
     base &&
@@ -321,7 +339,7 @@ function ProfileForm({
   );
   const needsReplacement =
     credentialAction === "preserve" &&
-    ((endpointChanged && base?.hasCredential) || (langfuse && targetChanged));
+    (((endpointChanged || changedApplication) && base?.hasCredential) || (langfuse && targetChanged));
   const profilePath = base ? path + "/" + encodeURIComponent(base.id) : path;
 
   function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
@@ -330,7 +348,8 @@ function ProfileForm({
       [key]: value,
       ...((key === "endpoint" || key === "protocol") && { identityConfirmed: false }),
     }));
-    if (key === "endpoint" || key === "protocol") setTarget(undefined);
+    if (key === "endpoint" || key === "protocol" || key === "assistantId") setTarget(undefined);
+    if (key === "protocol") setSecret("");
     setError("");
   }
   function credentials(action: typeof credentialAction) {
@@ -342,7 +361,7 @@ function ProfileForm({
     if (action === "clear") update("enabled", false);
   }
   const credential =
-    manual && credentialAction === "replace" && !secret ? { action: "preserve" as const } :
+    (manual || (agentServer && !base?.hasCredential)) && credentialAction === "replace" && !secret ? { action: "preserve" as const } :
     credentialAction === "replace"
       ? { action: credentialAction, secret, ...(langfuse && { publicKey }) }
       : { action: credentialAction };
@@ -372,6 +391,7 @@ function ProfileForm({
           ...common,
           kind,
           protocol: form.protocol,
+          ...(agentServer && { assistantId: form.assistantId.trim().toLowerCase() }),
           multiTurn: form.multiTurn,
           identityConfirmed: manual && form.identityConfirmed,
           timeoutSeconds: Number(form.timeoutSeconds),
@@ -398,6 +418,8 @@ function ProfileForm({
             endpoint: form.endpoint,
             credential,
             expectedRevision,
+            ...(!langfuse && { protocol: form.protocol }),
+            ...(agentServer && { assistantId: form.assistantId.trim().toLowerCase() }),
             ...(base && { profileId: base.id }),
           }),
         });
@@ -451,7 +473,10 @@ function ProfileForm({
         if (e.target instanceof HTMLElement) e.target.closest("details")?.setAttribute("open", "");
       }}
     >
-      {!encryptionReady && (
+      <HelpLink article="connections" section={agentServer ? "cn-langchain" : "cn-add"}>
+        {agentServer ? "怎样取得服务地址和 Assistant ID" : "服务地址和密钥怎么填"}
+      </HelpLink>
+      {!encryptionReady && (!agentServer || !!secret || base?.hasCredential) && (
         <p role="alert" className="text-sm text-destructive">
           {feedback["evaluation_encryption_unavailable"]}
         </p>
@@ -475,11 +500,12 @@ function ProfileForm({
       <fieldset className="space-y-4" disabled={!!pending}>
         {!langfuse && (
           <Field label="应用协议">
-            <Select value={form.protocol} onValueChange={(value: "dify" | "session-http") => update("protocol", value)}>
+            <Select value={form.protocol} onValueChange={(value: ApplicationProtocol) => update("protocol", value)}>
               <SelectTrigger aria-label="应用协议"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="dify">Dify Chat / Chatflow</SelectItem>
-                {base && <SelectItem value="session-http">学院会话式 HTTP</SelectItem>}
+                <SelectItem value="dify">{protocolNames.dify}</SelectItem>
+                <SelectItem value="langgraph">{protocolNames.langgraph}</SelectItem>
+                {base && <SelectItem value="session-http">{protocolNames["session-http"]}</SelectItem>}
               </SelectContent>
             </Select>
           </Field>
@@ -501,10 +527,26 @@ function ProfileForm({
             value={form.endpoint}
             required
             maxLength={2048}
-            placeholder={langfuse ? "https://langfuse.example.com" : "https://dify.example.com/v1"}
+            placeholder={langfuse ? "https://langfuse.example.com" : agentServer ? "https://agent.example.org" : "https://dify.example.com/v1"}
             onChange={(e) => update("endpoint", e.target.value)}
           />
         </Field>
+        {agentServer && (
+          <Field label="Assistant ID">
+            <Input
+              required
+              aria-label="Assistant ID"
+              aria-describedby="evaluation-assistant-id-hint"
+              pattern="[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+              value={form.assistantId}
+              onChange={(event) => update("assistantId", event.target.value.trim())}
+            />
+            <span className="text-xs font-normal text-muted-foreground" id="evaluation-assistant-id-hint">
+              填写目标部署中 Assistant 的 UUID。
+            </span>
+          </Field>
+        )}
         {base && credentialAction !== "replace" && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="mr-auto text-muted-foreground">
@@ -555,11 +597,11 @@ function ProfileForm({
                 />
               </Field>
             )}
-            <Field label={langfuse ? "Secret Key" : "应用 API Key"}>
+            <Field label={langfuse ? "Secret Key" : agentServer && !base?.hasCredential ? "API Key（可选）" : "应用 API Key"}>
               <Input
                 type="password"
                 autoComplete="new-password"
-                required={!manual}
+                required={!(manual || (agentServer && !base?.hasCredential))}
                 maxLength={8192}
                 value={secret}
                 onChange={(e) => {
@@ -595,6 +637,9 @@ function ProfileForm({
               <>
                 <p className="font-medium">{langfuse ? "识别到的项目" : "识别到的应用"}</p>
                 <p className="break-all">{target.name}</p>
+                {agentServer && target.assistantId && (
+                  <p className="break-all text-xs text-muted-foreground">Assistant ID {target.assistantId}</p>
+                )}
                 {target.remoteProjectId && (
                   <p className="break-all text-xs text-muted-foreground">
                     项目 ID {target.remoteProjectId}
@@ -699,7 +744,7 @@ function ProfileForm({
         <Button type="button" variant="outline" disabled={!!pending} onClick={onCancel}>
           取消
         </Button>
-        {base && !needsTarget && !target && !dirty && !manual && base.hasCredential && (
+        {base && !needsTarget && !target && !dirty && !manual && (base.hasCredential || agentServer) && (
           <Button
             type="button"
             variant="outline"

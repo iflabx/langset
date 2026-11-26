@@ -98,7 +98,7 @@ export const guideGroups = [
     entries: [
       {
         slug: "connections",
-        subtitle: "接入 Dify、Langfuse 和模型服务",
+        subtitle: "设置被测应用、评分平台和模型服务",
         aliases: ["连接 Dify、Langfuse 与模型", "为项目接入 Dify 和 Langfuse"],
       },
       {

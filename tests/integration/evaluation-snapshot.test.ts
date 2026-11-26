@@ -113,6 +113,8 @@ let setPath: string;
 
 const sessionPosts: Array<{ sessionId: string; message: string }> = [];
 const fakeSessions = new Map<string, { token: string; messages: { role: string; content: string }[] }>();
+const graphAssistant = "23dc0157-4879-4626-8467-0da3112f942f";
+const graphThreads = new Map<string, Array<{ type: string; content: string; id: string }>>();
 function fakeLangfuse() {
   return createServer(async (request, response) => {
     requests++;
@@ -128,6 +130,25 @@ function fakeLangfuse() {
     if (request.headers["content-encoding"] === "gzip")
       bytes = gunzipSync(bytes);
     const body = bytes.length ? JSON.parse(bytes.toString("utf8")) : {};
+    if (path.startsWith("/graph/")) {
+      if (request.headers["x-api-key"] !== "test-graph-access") return send({}, 401);
+      if (path === "/graph/assistants/" + graphAssistant && request.method === "GET")
+        return send({ assistant_id: graphAssistant, graph_id: "chat", name: "合成 LangChain" });
+      if (path === "/graph/threads" && request.method === "POST") {
+        const id = body.thread_id;
+        if (!id || graphThreads.has(id)) return send({}, 409);
+        graphThreads.set(id, []);
+        return send({ thread_id: id }, 201);
+      }
+      const match = /^\/graph\/threads\/([^/]+)\/runs\/wait$/u.exec(path);
+      const history = match && graphThreads.get(match[1]);
+      if (!history || request.method !== "POST" || body.assistant_id !== graphAssistant) return send({}, 404);
+      const [question] = body.input.messages;
+      if (body.input.messages.length !== 1 || !question.id) return send({}, 422);
+      history.push({ type: "human", id: question.id, content: question.content });
+      history.push({ type: "ai", id: randomUUID(), content: "首问：" + history[0].content + "；本轮：" + question.content });
+      return send({ messages: history });
+    }
     if (path.startsWith("/college/")) {
       if (path === "/college/api/sessions" && request.method === "POST") {
         const sessionId = randomUUID();
@@ -514,7 +535,7 @@ beforeAll(async () => {
       soloOwnerMode: false,
       allowTestIdentity: false,
       modelEncryptionKey: key,
-      evaluationAllowedEndpoints: [endpoint, endpoint + "/dify", endpoint + "/college"],
+      evaluationAllowedEndpoints: [endpoint, endpoint + "/dify", endpoint + "/college", endpoint + "/graph"],
       evaluationWebhook: { url: webhookOrigin + webhookPath, peers: ["127.0.0.1"] },
     },
     { disableLegacyTestBootstrap: true },
@@ -606,7 +627,7 @@ function startWorker() {
       WORKER_TASK_GROUP: "ordinary",
       WORKER_HEALTH_PORT: "0",
       MODEL_ENCRYPTION_KEY: key,
-      EVALUATION_ALLOWED_ENDPOINTS: [endpoint, endpoint + "/dify", endpoint + "/college"].join(","),
+      EVALUATION_ALLOWED_ENDPOINTS: [endpoint, endpoint + "/dify", endpoint + "/college", endpoint + "/graph"].join(","),
       JOB_LEASE_DURATION_MS: "2400",
       JOB_HEARTBEAT_INTERVAL_MS: "500",
       JOB_INITIAL_BACKOFF_MS: "50",
@@ -2524,6 +2545,47 @@ async function chatRun(path: string, target: { id: string; revision: number }, c
   expect(replay.id).toBe(run.id);
   return run.id as string;
 }
+
+it("evaluates independent single- and multi-turn cases through an Agent Server assistant and links each final answer", async () => {
+  const settings = "/api/settings/evaluation/" + projectId + "/profiles";
+  const { profile } = await post(settings, {
+    kind: "application", protocol: "langgraph", assistantId: graphAssistant,
+    name: "合成 LangChain", endpoint: endpoint + "/graph", multiTurn: true,
+    enabled: true, expectedRevision: 0, timeoutSeconds: 15, concurrency: 2,
+    credential: { action: "replace", secret: "test-graph-access" }, confirmTarget: true,
+  }, headers, 201);
+  const draft = await createChatDraft("LangChain 消息与会话");
+  for (const questions of [["借阅期限"], ["图书馆开放时间", "周末呢"]]) {
+    const { expectedOutput, ...chat } = chatRecord(questions);
+    await post(draft + "/records", { chat, expectedOutput }, headers, 201);
+  }
+  const path = await publishChatDraft(draft);
+  const { id: run } = await post(path + "/evaluation-runs", {
+    ...await intent(path, 2), applicationId: profile.id, applicationRevision: profile.revision, scoreMode: "langfuse",
+  });
+  const finished = await done(run);
+  expect(finished).toMatchObject({ status: "completed", reported: 2, counts: { succeeded: 2 }, chatRequests: 3, controlRequests: 2 });
+  const first = await runRead(getRun(run) + "/items/1");
+  const second = await runRead(getRun(run) + "/items/2");
+  expect(first.answer).toBe("首问：借阅期限；本轮：借阅期限");
+  expect(second.answer).toBe("首问：图书馆开放时间；本轮：周末呢");
+  expect(second.turns).toHaveLength(2);
+  const histories = [...graphThreads.values()].map(messages => messages.filter(m => m.type === "human").map(m => m.content));
+  expect(histories).toContainEqual(["借阅期限"]);
+  expect(histories).toContainEqual(["图书馆开放时间", "周末呢"]);
+  expect(second.turns.every((t: { provider?: unknown }) => t.provider === undefined)).toBe(true);
+  expect(JSON.stringify([first, second])).not.toContain("test-graph-access");
+  const sdk = new LangfuseClient({ baseUrl: endpoint, publicKey, secretKey });
+  const receipts = links.filter(link => link.runName === finished.runName);
+  expect(receipts).toHaveLength(2);
+  for (const receipt of receipts) {
+    sdk.score.create({ id: randomUUID(), traceId: String(receipt.traceId), observationId: String(receipt.observationId),
+      name: "会话验证", value: 1, dataType: "NUMERIC" });
+  }
+  await sdk.score.flush();
+  await post(getRun(run) + "/scores/refresh", {}, headers, 200);
+  expect(await runRead(getRun(run))).toMatchObject({ scoringCoverage: { scored: 2, eligible: 2 } });
+});
 
 it("EVAL-05 imports, edits and publishes the frozen chat format, then runs both real SDK protocol chains", async () => {
   const data = [

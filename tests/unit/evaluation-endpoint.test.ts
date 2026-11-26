@@ -22,6 +22,39 @@ const credential = {
   secret: "fixture-secret-key",
 };
 
+describe("LangGraph assistant identity", () => {
+  const assistantId = "37e15f0f-d746-4d2a-9851-92b01f5bcd95";
+  const profile = { kind: "application", protocol: "langgraph", endpoint: publicEndpoint, assistantId } as const;
+  const allowed = { ...config, evaluationAllowedEndpoints: [publicEndpoint] };
+
+  it.each([
+    { name: "Demo", id: assistantId, code: "langgraph_identity_verified" },
+    { name: "Demo", id: "wrong", code: "evaluation_identity_mismatch" },
+    { name: credential.secret, id: assistantId, code: "evaluation_protocol_mismatch" },
+  ])("checks assistant identity and rejects reflected credentials ($code)", async ({ name, id, code }) => {
+    httpsRequest.mockImplementationOnce((url, options, receive) => {
+      expect(url.pathname).toBe("/assistants/" + assistantId);
+      expect(options.method).toBe("GET");
+      expect(options.headers["x-api-key"]).toBe(credential.secret);
+      expect(options.headers.authorization).toBeUndefined();
+      return Object.assign(new EventEmitter(), {
+        end() {
+          receive(Object.assign(Readable.from([Buffer.from(JSON.stringify({ assistant_id: id, graph_id: "agent", name }))]), {
+            statusCode: 200, headers: { "content-type": "application/json" },
+          }));
+        },
+      });
+    });
+    const result = await probeEvaluationTarget(profile, credential, allowed);
+    expect(result.code).toBe(code);
+    expect(JSON.stringify(result)).not.toContain(credential.secret);
+  });
+
+  it("keeps the application endpoint allowlist in force for a keyless server", async () => {
+    await expect(probeEvaluationTarget(profile, null, config)).resolves.toEqual({ code: "evaluation_endpoint_not_allowed" });
+  });
+});
+
 describe("unlisted Langfuse endpoints", () => {
   it("accepts a public HTTPS base URL for Langfuse only", () => {
     expect(

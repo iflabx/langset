@@ -49,7 +49,7 @@ const startPoints = [
   {
     slug: "connections",
     title: "为团队接入服务",
-    detail: "连接 Dify 和 Langfuse，核对哪套服务负责哪一步。",
+    detail: "接入 Dify 或 LangChain 应用，由 Langfuse 记录评测和评分。",
     icon: Cable,
   },
 ];

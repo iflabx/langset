@@ -24,6 +24,7 @@ import {
 } from "./profile-check.js";
 import { EvaluationProfileError } from "./profile-types.js";
 import { openEvaluationSession } from "./session-http.js";
+import { openLangGraphThread } from "./langgraph.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { isChatInput } from "./chat-case.js";
 import { openEvaluationApplication, openEvaluationLangfuse } from "./profiles.js";
@@ -131,7 +132,7 @@ function guards(db: Database, run: EvaluationRun, job: Job, source: Snapshot): G
         ON (r.profile_id,r.revision)=(p.id,p.current_revision)
        WHERE p.project_id=$1 AND p.enabled AND (
           (p.id=$2 AND p.current_revision=$3 AND r.check_code='langfuse_read_verified')
-          OR (p.id=$4 AND p.current_revision=$5 AND r.check_code IN ('dify_identity_verified','manual_identity_confirmed'))
+          OR (p.id=$4 AND p.current_revision=$5 AND r.check_code IN ('dify_identity_verified','manual_identity_confirmed','langgraph_identity_verified'))
        )`,
       [
         run.project_id,
@@ -625,6 +626,16 @@ export async function runEvaluationWorker(
     if (app.revision !== run.application_revision)
       throw new RunBlocked("evaluation_preview_changed");
     let mode: "chat" | "chatflow" | undefined;
+    let graphTarget: Parameters<typeof openLangGraphThread>[0] | undefined;
+    if (app.protocol === "langgraph") {
+      if (!app.assistantId) throw new RunBlocked("evaluation_profile_invalid");
+      const { code } = await probeEvaluationTarget(
+        { kind: "application", protocol: "langgraph", endpoint: app.endpoint, assistantId: app.assistantId },
+        app.secret ? { secret: app.secret } : null, config, { name: app.name },
+      );
+      if (code !== "langgraph_identity_verified") throw new RunBlocked(code);
+      graphTarget = { endpoint: app.endpoint, assistantId: app.assistantId, secret: app.secret };
+    }
     if (app.protocol === "dify") {
       const identity = await probeEvaluationTarget(
         { kind: "application", endpoint: app.endpoint }, { secret: app.secret }, config, { name: app.name },
@@ -664,6 +675,7 @@ export async function runEvaluationWorker(
     );
     let last = 0,
       stopReason: string | undefined;
+    const controlRequestsPerItem = { dify: 0, "session-http": 2, langgraph: 1 }[app.protocol];
     try {
       for (;;) {
         await guard("send");
@@ -773,7 +785,7 @@ export async function runEvaluationWorker(
                     guard,
                     entry.ordinal,
                     entry.questions[0],
-                    Math.min(600, run.timeout_seconds * (entry.questions.length + (app.protocol === "session-http" ? 2 : 0))),
+                    Math.min(600, run.timeout_seconds * (entry.questions.length + controlRequestsPerItem)),
                     ids,
                   );
                 } catch (error) {
@@ -808,7 +820,13 @@ export async function runEvaluationWorker(
                         return openEvaluationSession(app, signal());
                       })() : undefined;
                   if (session) itemSecrets.push(session.token);
-                  let conversation: string | undefined = session?.sessionId, totalTokens = 0, hasUsage = false;
+                  let graphThread: Awaited<ReturnType<typeof openLangGraphThread>> | undefined;
+                  if (graphTarget) {
+                    await control();
+                    graphThread = await openLangGraphThread(graphTarget, signal());
+                  }
+                  const chat = graphThread?.chat ?? session?.chat;
+                  let conversation: string | undefined = graphThread?.threadId ?? session?.sessionId, totalTokens = 0, hasUsage = false;
                   let historyStatus: EvaluationTurn["historyStatus"];
                   async function readHistory() {
                     if (!session) return undefined;
@@ -852,8 +870,8 @@ export async function runEvaluationWorker(
                     turns.push(turn);
                     await persistTurns(true);
                     try {
-                      const result = session
-                        ? await session.chat(turn.question, requestSignal)
+                      const result = chat
+                        ? await chat(turn.question, requestSignal)
                         : await callDify({ ...app, mode }, turn.question, user, requestSignal, conversation);
                       const answer = redactEvaluationText(result.answer, itemSecrets);
                       if (Buffer.byteLength(answer) > evaluationAnswerBytes * 2)

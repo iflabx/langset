@@ -14,6 +14,7 @@ import {
   checkEvaluationProfile,
   langfusePublicOnly,
   probeEvaluationTarget,
+  type ProbeProfile,
 } from "./profile-check.js";
 import {
   checkInput,
@@ -34,6 +35,15 @@ type ProfileRow = {
   checked_at: Date | null;
   check_code: string | null;
 };
+
+type VerifiedTarget = "dify_identity_verified" | "langgraph_identity_verified" | "langfuse_read_verified";
+
+function changedApplicationTarget(before: ProfileSettings, next: ProbeProfile) {
+  return before.kind === "application" && (
+    before.protocol !== (next.protocol ?? "dify") ||
+    (before.protocol === "langgraph" && before.assistantId !== next.assistantId)
+  );
+}
 
 function encryptionKey(config: Config) {
   try {
@@ -146,9 +156,7 @@ function credentialsFor(
       (before.kind === "langfuse" &&
         settings.kind === "langfuse" &&
         before.remoteProjectId !== settings.remoteProjectId) ||
-      (before.kind === "application" &&
-        settings.kind === "application" &&
-        before.protocol !== settings.protocol)
+      changedApplicationTarget(before, settings)
     )
       throw new EvaluationProfileError(
         422,
@@ -165,7 +173,7 @@ async function addRevision(
     "id" | "project_id" | "revision" | "settings" | "credential"
   >,
   actorId: string,
-  checkCode: "dify_identity_verified" | "langfuse_read_verified" | null = null,
+  checkCode: VerifiedTarget | null = null,
 ) {
   const {
     rows: [saved],
@@ -237,7 +245,7 @@ async function editableProfile(
 }
 
 function probeCredential(
-  settings: { kind: ProfileSettings["kind"]; endpoint: string },
+  settings: ProbeProfile,
   instruction: ProfileInput["credential"],
   previous: ProfileRow | undefined,
   config: Config,
@@ -246,12 +254,13 @@ function probeCredential(
     encryptionKey(config);
     return replacementSecret(settings.kind, instruction);
   }
+  if (settings.protocol === "langgraph" && instruction.action === "preserve" && !previous?.credential)
+    return null;
   if (instruction.action !== "preserve" || !previous?.credential)
     throw new EvaluationProfileError(422, "evaluation_credentials_required");
   if (
     settings.endpoint !== previous.settings.endpoint ||
-    (previous.settings.kind === "application" &&
-      previous.settings.protocol !== "dify")
+    changedApplicationTarget(previous.settings, settings)
   )
     throw new EvaluationProfileError(
       422,
@@ -289,7 +298,8 @@ export async function inspectEvaluationProfile(
   );
   if (
     previous?.settings.kind === "application" &&
-    previous.settings.protocol !== "dify"
+    previous.settings.protocol === "session-http" &&
+    !(settings.kind === "application" && settings.protocol)
   )
     throw new EvaluationProfileError(422, "evaluation_profile_invalid");
   settings.endpoint = allowedEvaluationEndpoint(settings.endpoint, config, settings.kind);
@@ -303,6 +313,7 @@ export async function inspectEvaluationProfile(
   return {
     target: {
       name: target.name,
+      ...(target.assistantId && { assistantId: target.assistantId }),
       ...(target.remoteProjectId && {
         remoteProjectId: target.remoteProjectId,
       }),
@@ -328,10 +339,9 @@ export async function saveEvaluationProfile(
     confirmTarget,
     ...settings
   } = parsed.data;
-  let checkCode: "dify_identity_verified" | "langfuse_read_verified" | null =
-    null;
+  let checkCode: VerifiedTarget | null = null;
   const automaticTarget =
-    settings.kind === "langfuse" || settings.protocol === "dify";
+    settings.kind === "langfuse" || settings.protocol !== "session-http";
   if (credentialInput.action === "clear" && settings.enabled)
     throw new EvaluationProfileError(422, "evaluation_profile_invalid");
   if (settings.enabled && automaticTarget)
@@ -357,9 +367,9 @@ export async function saveEvaluationProfile(
         ? before.kind !== "langfuse" ||
           before.remoteProjectId !== settings.remoteProjectId
         : before.kind !== "application" ||
-          before.protocol !== settings.protocol ||
+          changedApplicationTarget(before, settings) ||
           before.name !== settings.name));
-  if (confirmTarget || activationChanged) {
+  if (confirmTarget || activationChanged || (settings.kind === "application" && settings.protocol === "langgraph" && settings.enabled)) {
     const previous =
       settings.enabled && automaticTarget
         ? observed
@@ -370,7 +380,7 @@ export async function saveEvaluationProfile(
             expectedRevision,
             profileId,
           );
-    if (settings.kind === "application" && settings.protocol !== "dify")
+    if (settings.kind === "application" && settings.protocol === "session-http")
       throw new EvaluationProfileError(422, "evaluation_profile_invalid");
     settings.endpoint = allowedEvaluationEndpoint(settings.endpoint, config, settings.kind);
     if (
@@ -385,7 +395,7 @@ export async function saveEvaluationProfile(
       );
     const secret = probeCredential(settings, credentialInput, previous, config);
     const code = await checkEvaluationProfile(settings, secret, config);
-    if (code !== "dify_identity_verified" && code !== "langfuse_read_verified")
+    if (code !== "dify_identity_verified" && code !== "langgraph_identity_verified" && code !== "langfuse_read_verified")
       throw new EvaluationProfileError(
         code === "evaluation_identity_mismatch" ? 409 : 422,
         code,
@@ -527,9 +537,9 @@ function applicationSettings(profile: ProfileRow | undefined, config: Config) {
     !profile ||
     profile.settings.kind !== "application" ||
     !profile.settings.enabled ||
-    (profile.settings.protocol === "dify"
-      ? !profile.credential || profile.check_code !== "dify_identity_verified"
-      : profile.check_code !== "manual_identity_confirmed")
+    (profile.settings.protocol === "dify" && (!profile.credential || profile.check_code !== "dify_identity_verified")) ||
+    (profile.settings.protocol === "langgraph" && profile.check_code !== "langgraph_identity_verified") ||
+    (profile.settings.protocol === "session-http" && profile.check_code !== "manual_identity_confirmed")
   )
     throw new EvaluationProfileError(409, "evaluation_application_unavailable");
   try {
@@ -552,6 +562,7 @@ function applicationSettings(profile: ProfileRow | undefined, config: Config) {
       timeoutSeconds: profile.settings.timeoutSeconds,
       concurrency: profile.settings.concurrency,
       protocol: profile.settings.protocol,
+      ...(profile.settings.protocol === "langgraph" && { assistantId: profile.settings.assistantId }),
       multiTurn: profile.settings.multiTurn,
       endpoint,
       secret,
@@ -577,7 +588,7 @@ export async function evaluationRunRedactionSecrets(
      WHERE p.project_id=$1 AND p.kind='application' AND p.id=$2 AND r.revision=$3`,
     [projectId, applicationId, revision],
   );
-  if (frozen?.settings.kind === "application" && frozen.settings.protocol === "session-http" && !frozen.credential) return [];
+  if (frozen?.settings.kind === "application" && frozen.settings.protocol !== "dify" && !frozen.credential) return [];
   if (!frozen?.credential)
     throw new EvaluationProfileError(409, "evaluation_scores_unavailable");
   try {
@@ -639,10 +650,10 @@ export async function evaluationOptions(
   const applications = (await currentProfiles(db, projectId)).flatMap(
     (candidate) => {
       try {
-        const { id, revision, name, timeoutSeconds, concurrency, protocol, multiTurn } =
+        const { id, revision, name, timeoutSeconds, concurrency, protocol, multiTurn, assistantId } =
           applicationSettings(candidate, config);
         return [
-          { id, revision, name, timeoutSeconds, concurrency, protocol, multiTurn },
+          { id, revision, name, timeoutSeconds, concurrency, protocol, multiTurn, ...(assistantId && { assistantId }) },
         ];
       } catch {
         return [];

@@ -69,7 +69,7 @@ type Options = {
     timeoutSeconds: number;
     concurrency: number;
     multiTurn?: boolean;
-    protocol?: "dify" | "session-http";
+    protocol?: "dify" | "session-http" | "langgraph";
   }[];
   connection: { id: string; revision: number; readChecked: boolean } | null;
   scoringRevision?: number;
@@ -210,6 +210,13 @@ const errors: Record<string, string> = {
   evaluation_deadline: "评测已达到运行时限。",
   evaluation_permission_changed: "项目权限已变更，已停止发送。",
   evaluation_dify_rejected: "被测应用拒绝了请求。",
+  evaluation_langgraph_thread_failed: "Agent Server 未能建立本题的会话。",
+  evaluation_langgraph_rejected: "Agent Server 拒绝了请求，请核对 Assistant 和访问权限。",
+  evaluation_langgraph_run_failed: "Agent Server 报告本轮运行失败。",
+  evaluation_langgraph_interrupted: "Agent Server 暂停了本轮运行，正在等待外部输入。",
+  evaluation_langgraph_answer_invalid: "无法从返回的消息中确认本轮的最终回答。",
+  evaluation_langgraph_timeout: "等待 Agent Server 响应超时，结果待核对。",
+  evaluation_langgraph_unknown: "与 Agent Server 的连接中断，结果待核对。",
   evaluation_worker_interrupted: "后台执行中断，已记录每条发送状态。",
   evaluation_stopped: "评测已停止。",
   evaluation_requires_multiturn_or_text: "当前仅支持无需历史的文本输入。",

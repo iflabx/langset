@@ -1,12 +1,12 @@
 # 服务连接
 
-要发题并收分，需要把 Dify 应用和 Langfuse 项目接入 LangSet。若要让数据处理或项目助手调用团队模型，另配模型连接。
+要让智能体接题，先在「被测应用」连接 Dify 应用或部署在 Agent Server 上的 LangChain / LangGraph 应用。要收分，再接入负责记录评测的 Langfuse 项目。数据处理和项目助手使用下方的团队模型连接。
 
 ## 先确定要连哪个服务 {#cn-roles}
 
 | 你要做什么 | 在 LangSet 的「设置」里找 | 谁来配置 |
 | --- | --- | --- |
-| 让 Dify 应用接题作答 | 「管理设置」下的「被测应用」 | 管理员 |
+| 让 Dify 或 LangChain 应用接题作答 | 「管理设置」下的「被测应用」 | 管理员 |
 | 把运行和评分记入指定 Langfuse 项目 | 项目名称下的「Langfuse 连接」 | 管理员或有该项目「管理 Langfuse」权限的成员 |
 | 让数据处理或项目助手使用团队模型 | 「管理设置」下的「模型连接」 | 管理员 |
 
@@ -14,7 +14,7 @@
 
 ## 连接 Dify 应用和 Langfuse 项目 {#cn-add}
 
-先在 LangSet 打开要发起评测的项目，再点左侧栏底部的**设置**。管理员管理多个项目时，可在配置页顶部的「当前项目」切换。记下要接入的 Dify 应用名和 Langfuse 项目名，稍后核对。
+先在 LangSet 打开要发起评测的项目，再点左侧栏底部的**设置**。管理员管理多个项目时，可在配置页顶部的「当前项目」切换。记下应用名和 Langfuse 项目名，稍后核对。若你的应用用 LangChain 构建，可跳到[连接 LangChain 智能体](./connections.md#cn-langchain)。
 
 ### 接入回答问题的 Dify 应用
 
@@ -36,6 +36,24 @@
 
 3. 确认项目无误后，点**确认并启用**。回到列表，检查目标连接的启用状态和连接检查结果。
 
+## 连接 LangChain 或 LangGraph 智能体 {#cn-langchain}
+
+这个入口适用于已经通过 **LangSmith Agent Server** 提供 HTTP 服务、使用 `messages` 接收用户问题并返回最终助手文本的应用。手头只有 Python 或 JavaScript 代码时，请应用维护者先部署图，再交给你下面的连接信息。[Agent Server 部署说明](https://docs.langchain.com/langsmith/agent-server)
+
+| 在 LangSet 填什么 | 从哪里取得 |
+| --- | --- |
+| 服务地址 | 从应用维护者取得目标 **Agent Server 部署的基础 URL**，例如 `https://agent.example.org`。若地址指向 Studio 页面、`/docs` 或具体 API 操作，改用部署基础地址。 |
+| Assistant ID | 在该部署中查找目标 Assistant，复制形如 `123e4567-e89b-42d3-a456-426614174000` 的 UUID。维护者也可以通过该部署的 `POST /assistants/search` 查找它，核对名称后提供结果中的 `assistant_id`。同一个图可配置多个 Assistant，请选本次要测的配置。[官方 Assistant 说明](https://docs.langchain.com/langsmith/assistants) |
+| API Key（可选） | 如果部署要求 `x-api-key`，填写有权读取该 Assistant、创建线程并运行的服务密钥。允许免密访问的部署可留空。 |
+
+1. 在 LangSet 切到目标项目，打开**设置 → 被测应用 → 新建被测应用**，将「应用协议」选为 **LangChain / LangGraph（Agent Server）**，填入上表中的值。
+2. 若要评测追问，打开**支持多轮**。点**检查连接**，核对「识别到的应用」，点**确认并启用**。检查会读取 Assistant 身份；是否有运行权限、图能否生成文本，可以用下一步验证。
+
+![LangChain 应用设置显示借阅助手的服务地址、Assistant ID、身份核对结果和多轮开关](../../../public/help-assets/langgraph-assistant.png "示例部署允许免密访问。请核对识别出的 Assistant 后，再点「确认并启用」。")
+
+3. 打开已发布的测试集版本，点**发起评测**，选刚启用的应用。先挑一道已知答案的题试跑，例如两轮分别问“请记住借书编号 17”和“刚才的编号是多少”。在报告里查看第二轮是否答出 17。同一道题的追问使用同一条 Agent Server 线程，另一道题从新线程开始。
+4. 要核对评分，在本次评测中选择相应评分配置，等报告分别显示实际回答和对应评分。若作答失败，先展开该题的执行详情。部署等待人工输入时，可换用能自动完成的流程再测。若提示「无法从返回的消息中确认本轮的最终回答」，请应用维护者核对返回状态的 `messages` 是否保留本轮用户消息及其原始 ID，最后一条消息应为助手的最终文本。已答完但未收到评分时，可按[缺分排查](./report-guide.md#rp-action)核对运行记录。
+
 ## 让应用回答追问，调整等待时间和并发数 {#cn-app-options}
 
 在**设置 → 被测应用**核对当前项目，找到要接题的应用，点**编辑**。新接 Dify 时也能在「新建被测应用」表单完成下列设置。
@@ -52,7 +70,7 @@
 
 ## 更换应用密钥或切换 Langfuse 项目 {#cn-rotate}
 
-1. 在对应配置列表点**编辑**。只想重新测试已保存的连接时，保持字段原样，点**检查连接**。Dify 检查应用名称和协议，Langfuse 检查项目身份及数据集读取权限。要验证实际作答和写入评分，再[跑一道题](./connections.md#cn-smoke)。
+1. 在对应配置列表点**编辑**。只想重新测试已保存的连接时，保持字段原样，点**检查连接**。Dify 检查应用名称和协议，Agent Server 检查指定的 Assistant，Langfuse 检查项目身份及数据集读取权限。要验证实际作答和写入评分，再[跑一道题](./connections.md#cn-smoke)。
 2. 要轮换密钥，点**更换密钥**。Dify 填该应用的新 Key，Langfuse 填同一项目的一对 Public Key 和 Secret Key。目标地址改变时，填写新目标的密钥，再检查识别到的名称和项目 ID。填错可点**取消更换**。
 3. 启用另一条 Langfuse 连接时，表单会写明原来哪条将被停用。核对无误再确认。本项目今后需要从新连接读取的数据集，也要在该连接下[核对外部绑定和映射](./external-data.md)。仅获「管理 Langfuse」授权的成员能维护连接；外部绑定由全局管理员维护。
 4. 暂时停止使用时，关闭**启用配置**并保存。如需移除服务器里保存的凭据，展开**高级设置 → 清除密钥并停用**，核对提示后保存。还没保存时可点**撤销清除**；保存清除后，重新启用前要再填写密钥。
@@ -86,7 +104,7 @@
 
 ![两条连接共用模型 ID，项目助手和数据处理各有默认模型](../../../public/help-assets/team-models.png "示例中两个账号都能调用 chat-standard。上半部分可逐模型测试，下半部分决定成员使用默认选项时调用哪个账号。")
 
-接下来可以在项目里[让助手用指定模型回复](./assistant-trial.md#ast-model)，或[用一条题目核对处理模型](./processing.md#pr-start)。若是给被测应用选作答模型，到 Dify 配置对应应用。若是给评分器选裁判模型，到 Langfuse 配置对应评估器。
+接下来可以在项目里[让助手用指定模型回复](./assistant-trial.md#ast-model)，或[用一条题目核对处理模型](./processing.md#pr-start)。被测应用的作答模型由应用维护者在 Dify 应用或 LangChain 部署中配置。评分器的裁判模型在 Langfuse 的评估器中配置。
 
 ## 更换 Key、停用连接与处理测试失败 {#model-maintain}
 
