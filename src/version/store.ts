@@ -1,5 +1,5 @@
-import { chatMetadataEntries, chatReference, readChatCase, storedChatInput } from "../evaluation/chat-case.js";
-import type { ChatCase } from "../evaluation/chat-format.js";
+import { chatMetadataEntries, chatReference, readChatCase } from "../evaluation/chat-case.js";
+import { chatFormat, type ChatCase } from "../evaluation/chat-format.js";
 import { DraftOperationError, type DraftScope } from "../drafts/errors.js";
 import type { Database } from "../db/pool.js";
 import type { ArtifactRepository } from "../storage/artifacts.js";
@@ -18,6 +18,8 @@ import { hasProjectCapability } from "../security/project-access.js";
 import { encodeDeltaManifest } from "../version/publish-sparse.js";
 import {
   draftSnapshotRecord,
+  publishedQuestionInput,
+  sameDraftField,
   snapshotPayloadHash,
   storedRecord,
 } from "../version/snapshot-record.js";
@@ -169,7 +171,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
   ) {
     const version = await queryClient.query(
       `SELECT ts.id AS test_set_id, ts.name, v.id, v.version_label, v.item_count,
-              v.parent_version_id, v.published_at, v.evidence_hash
+              v.parent_version_id, v.published_at, v.evidence_hash, v.question_format
          FROM test_set ts
          JOIN test_set_version v ON v.test_set_id = ts.id
         WHERE ts.project_id = $1 AND ts.id = $2 AND v.id = $3
@@ -262,14 +264,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       const changedFields: string[] =
         currentRecord && previousRecord
           ? (["question", "expectedOutput", "metadata"] as const).filter(
-              (field) =>
-                field === "question"
-                  ? canonicalJson(currentRecord.chat?.input ?? currentRecord.question) !==
-                    canonicalJson(previousRecord.chat?.input ?? previousRecord.question)
-                  : field === "metadata"
-                    ? canonicalJson(currentRecord.chat?.metadata ?? currentRecord.metadata) !==
-                      canonicalJson(previousRecord.chat?.metadata ?? previousRecord.metadata)
-                    : currentRecord[field] !== previousRecord[field],
+              (field) => !sameDraftField(currentRecord, previousRecord, field),
             )
           : [];
       if (
@@ -489,8 +484,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
     client: PoolClient,
   ) {
     const state = await client.query(
-      `SELECT v.version_label, v.parent_version_id, to_jsonb(v) AS version_evidence,
-              to_jsonb(p) AS parent_evidence, p.status AS parent_status,
+      `SELECT ts.name AS test_set_name, COALESCE(v.version_label,'v'||v.sequence::text) AS version_label, v.parent_version_id,
+              CASE WHEN v.question_format IS NULL THEN to_jsonb(v)-'question_format' ELSE to_jsonb(v) END AS version_evidence,
+              CASE WHEN p.question_format IS NULL THEN to_jsonb(p)-'question_format' ELSE to_jsonb(p) END AS parent_evidence, p.status AS parent_status,
               p.cleanup_pending AS parent_cleanup_pending, p.manifest_object_ref AS parent_manifest,
               EXISTS(SELECT 1 FROM version_provenance_cut_state c
                      WHERE c.version_id=v.id AND c.parent_version_id=p.id) AS parent_cut
@@ -545,6 +541,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       [versionId, parentId, Boolean(parentPending), projectId],
     );
     return {
+      name: String(version.test_set_name),
       label: String(version.version_label),
       fingerprint: sha256(
         canonicalJson({
@@ -670,7 +667,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       if (record.chat !== undefined) {
         if (!isPlainObject(record.chat) || typeof input.collaborativeDraftId !== "string") return undefined;
         try {
-          chat = readChatCase(record.chat.input, record.chat.metadata);
+          chat = readChatCase(record.chat.input, record.chat.metadata, record.chat.metadataMode);
           chatReference(record.expectedOutput);
           if (record.question !== chat.input.messages[0].content || metadata.length) return undefined;
         } catch {
@@ -888,7 +885,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
                  SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(asset_id text, ordinal integer)
                )
                SELECT selected.asset_id, selected.ordinal, da.size_bytes, pv.id AS parsed_view_id,
-                      sr.locator, sr.record_hash, pv.display_mapping
+                      sr.locator, sr.record_hash, pv.display_mapping, sr.value->'plainQuestion' AS plain_question
                  FROM selected
                  JOIN data_asset da ON da.id = selected.asset_id AND da.project_id = $1
                  JOIN parsed_view pv ON pv.asset_id = da.id AND pv.is_current AND pv.status = 'ready' AND pv.mapping_ready
@@ -933,6 +930,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       const draftId = opaqueId("draft");
       const schemaId = opaqueId("schema");
       if (testRecords.some((record) => record.source && !record.chat &&
+        sourceByKey.get(`${record.source.assetId}:${record.source.ordinal}`)?.plain_question !== true &&
         normalizeDisplayMapping(sourceByKey.get(`${record.source.assetId}:${record.source.ordinal}`)?.display_mapping)?.chatFormat))
         throw new DraftOperationError(422, { error: { code: "chat_edit_required" } });
       const candidateId = opaqueId("candidate");
@@ -1004,7 +1002,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
             revision_id: item.revisionId,
             case_id: item.caseId,
             parent_revision_id: null,
-            input: item.record.chat ? storedChatInput(item.record.chat.input) : { question: item.record.question },
+            input: publishedQuestionInput(item.record),
             expected_output: { text: item.record.expectedOutput },
             metadata: item.record.chat?.metadata ?? item.record.metadata,
             source_record_ordinal: item.record.source?.ordinal ?? 0,
@@ -1067,9 +1065,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
              (id, test_set_id, sequence, candidate_id, schema_revision_id, payload_hash,
               evidence_hash, manifest_hash, manifest_object_ref, item_count, published_by,
               published_at, publication_order, generation, branch_number, version_label,
-              storage_format)
+              storage_format, question_format)
            VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, 1, NULL, 'v1',
-                   'delta_v1')`,
+                   'delta_v1', 'messages-v1')`,
         [
           versionId,
           testSetId,
@@ -1101,7 +1099,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
         planned.map((item) => ({
           id: item.revisionId,
           case_id: item.caseId,
-          input: item.record.chat ? storedChatInput(item.record.chat.input) : { question: item.record.question },
+          input: publishedQuestionInput(item.record),
           expected_output: { text: item.record.expectedOutput },
           metadata: item.record.chat?.metadata ?? { entries: item.record.metadata },
           ordinal: item.record.source?.ordinal ?? 0,
@@ -1358,12 +1356,28 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       values.push(value);
       return `$${values.length}`;
     };
+    const format = add(chatFormat);
+    const isChat = `cr.input->>'format' IS NOT DISTINCT FROM ${format}::text`;
+    const questionText = `COALESCE(cr.input->>'question', cr.input #>> '{messages,0,content}', '')`;
+    // The version filter and its list of field names must read the same metadata contract.
+    const metadataRows = `(
+      SELECT key, value FROM jsonb_each_text(CASE WHEN ${isChat} THEN cr.metadata ELSE '{}'::jsonb END)
+      UNION ALL
+      SELECT entry->>'key',entry->>'value' FROM jsonb_array_elements(CASE
+        WHEN ${isChat} THEN '[]'::jsonb
+        WHEN jsonb_typeof(cr.metadata->'entries')='array' THEN cr.metadata->'entries'
+        WHEN jsonb_typeof(cr.metadata)='array' THEN cr.metadata
+        ELSE jsonb_build_array(jsonb_build_object('key','Metadata','value',
+          coalesce(cr.metadata->>'text',cr.metadata #>> '{}'))) END) entry
+    ) fields`;
     const search = query.search?.trim();
     if (search) {
       const parameter = add(search);
       conditions.push(
-        `LOWER(CONCAT_WS(' ', cr.input ->> 'question', cr.expected_output ->> 'text',
-             da.file_name, cr.metadata::text)) LIKE '%' || LOWER(${parameter}) || '%'`,
+        `(LOWER(CONCAT_WS(' ', ${questionText}, cr.expected_output ->> 'text',
+             da.file_name, cr.metadata::text)) LIKE '%' || LOWER(${parameter}) || '%'
+          OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN ${isChat} THEN cr.input->'messages' ELSE '[]'::jsonb END) turn
+            WHERE LOWER(turn->>'content') LIKE '%' || LOWER(${parameter}) || '%'))`,
       );
     }
     if (sourceAssetIds.length)
@@ -1371,9 +1385,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
         `(cr.origin_ref ->> 'assetId') = ANY(${add(sourceAssetIds)}::text[])`,
       );
     if (question === "present")
-      conditions.push("COALESCE(cr.input ->> 'question', '') <> ''");
+      conditions.push(`${questionText} <> ''`);
     if (question === "missing")
-      conditions.push("COALESCE(cr.input ->> 'question', '') = ''");
+      conditions.push(`${questionText} = ''`);
     if (origin === "source")
       conditions.push("cr.origin_kind = 'source_record'");
     if (origin === "manual")
@@ -1383,20 +1397,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
     if (metadata) {
       const fieldParameter = add(metadataField || null);
       const valueParameter = add(metadata);
-      conditions.push(`(
-          (jsonb_typeof(cr.metadata -> 'entries') = 'array' AND EXISTS (
-            SELECT 1 FROM jsonb_array_elements(cr.metadata -> 'entries') AS entry
-             WHERE (${fieldParameter}::text IS NULL OR LOWER(entry ->> 'key') = LOWER(${fieldParameter}))
-               AND LOWER(entry ->> 'value') LIKE '%' || LOWER(${valueParameter}) || '%'
-          ))
-          OR
-          (jsonb_typeof(cr.metadata -> 'entries') IS DISTINCT FROM 'array'
-            AND (${fieldParameter}::text IS NULL OR LOWER(${fieldParameter}) = 'metadata')
-            AND LOWER(COALESCE(
-              cr.metadata ->> 'text',
-              CASE WHEN jsonb_typeof(cr.metadata) = 'string' THEN cr.metadata #>> '{}' ELSE '' END
-            )) LIKE '%' || LOWER(${valueParameter}) || '%')
-        )`);
+      conditions.push(`EXISTS (SELECT 1 FROM ${metadataRows}
+        WHERE (${fieldParameter}::text IS NULL OR LOWER(fields.key) = LOWER(${fieldParameter}))
+          AND LOWER(fields.value) LIKE '%' || LOWER(${valueParameter}) || '%')`);
     }
     const where = conditions.slice(5).join(" AND ") || "true";
     const pageLimit = add(limit),
@@ -1427,10 +1430,9 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
              JOIN data_asset da ON da.id=cr.origin_ref->>'assetId' AND da.project_id=$1
              WHERE cr.origin_kind='source_record' AND da.file_name IS NOT NULL) f),'[]'::jsonb) AS source_files,
           coalesce((SELECT jsonb_agg(key ORDER BY key) FROM (
-            SELECT DISTINCT entry->>'key' AS key FROM members vm
+            SELECT DISTINCT fields.key FROM members vm
             JOIN case_revision cr ON cr.id=vm.case_revision_id
-            CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(cr.metadata->'entries')='array'
-              THEN cr.metadata->'entries' ELSE '[{"key":"Metadata"}]'::jsonb END) entry
+            CROSS JOIN LATERAL ${metadataRows}
           ) fields WHERE key IS NOT NULL AND key<>''),'[]'::jsonb) AS metadata_fields`,
       values,
     );
@@ -1685,6 +1687,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
              ON da.id = cr.origin_ref ->> 'assetId' AND da.project_id = ts.project_id
           WHERE ts.project_id = $1
             AND ts.status = 'available'
+            AND NOT EXISTS (SELECT 1 FROM regression_version rv WHERE rv.version_id=v.id)
             AND ($2::text IS NULL OR ts.name ILIKE '%' || $2 || '%')
           GROUP BY ts.id, ts.name, v.id, v.version_label, v.item_count, v.published_at
           ORDER BY v.published_at DESC, ts.id DESC
@@ -1693,9 +1696,11 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
     );
     const total = await db.query(
       `SELECT count(*)::integer AS total
-           FROM test_set
-          WHERE project_id = $1 AND status = 'available'
-            AND ($2::text IS NULL OR name ILIKE '%' || $2 || '%')`,
+           FROM test_set ts JOIN LATERAL (SELECT id FROM test_set_version v
+             WHERE v.test_set_id=ts.id AND v.status='published' ORDER BY v.publication_order DESC,v.id DESC LIMIT 1) v ON true
+          WHERE ts.project_id = $1 AND ts.status = 'available'
+            AND NOT EXISTS (SELECT 1 FROM regression_version rv WHERE rv.version_id=v.id)
+            AND ($2::text IS NULL OR ts.name ILIKE '%' || $2 || '%')`,
       [scope.projectId, name ?? null],
     );
     return {
@@ -1726,7 +1731,8 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
     const version = await db.query(
       `SELECT ts.id AS test_set_id, ts.name, ts.purpose, v.id AS version_id,
                 v.version_label, v.item_count, v.parent_version_id, v.published_at,
-                v.publication_order, v.generation, v.branch_number
+                v.publication_order, v.generation, v.branch_number,
+                EXISTS(SELECT 1 FROM regression_version rv WHERE rv.version_id=v.id) AS regression
            FROM test_set ts
            JOIN test_set_version v ON v.test_set_id = ts.id
           WHERE ts.project_id = $1 AND ts.id = $2 AND v.id = $3
@@ -1770,6 +1776,7 @@ export function versionOperations(db: Database, artifacts: ArtifactRepository) {
       version: {
         id: current.version_id,
         label: current.version_label,
+        regression: current.regression === true,
         recordCount: Number(current.item_count),
         parentVersionId: current.parent_version_id,
         createdAt: new Date(current.published_at).toISOString(),

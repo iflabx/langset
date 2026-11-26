@@ -1,13 +1,22 @@
 import { test, expect } from "@playwright/test";
 import { mockAccountRoute } from "./mock-account";
 
+const catalog = {
+  choices: [
+    { revision: 19, connectionId: "a", name: "供应商甲", model: "问答" },
+    { revision: 28, connectionId: "b", name: "供应商乙", model: "问答" },
+  ],
+  defaults: { assistant: 19, processing: 19 },
+};
+
 test("operation settings protect defaults and retain separate configurations", async ({
   page,
 }, info) => {
-  const submissions: { options: unknown }[] = [];
+  const submissions: { options: unknown; modelRevision?: number }[] = [];
   await page.route("**/api/**", async (route) => {
     if (await mockAccountRoute(route)) return;
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/model-connection")) return route.fulfill({ json: catalog });
     if (path.endsWith("/processing-inputs"))
       return route.fulfill({
         json: {
@@ -28,10 +37,13 @@ test("operation settings protect defaults and retain separate configurations", a
       submissions.push(route.request().postDataJSON());
       return route.fulfill({ status: 201, json: { run: { id: "created" } } });
     }
+    if (path.endsWith("/processing-tasks/created"))
+      return route.fulfill({ status: 404, json: { error: { code: "processing_run_not_found" } } });
     return route.fulfill({ json: { projects: [], pagination: { total: 0 } } });
   });
   await page.goto("/projects/p/processing?source=assets&sourceId=asset");
   await page.getByRole("checkbox", { name: "选择记录 asset:1", exact: true }).click();
+  await expect(page.getByLabel("本次处理模型")).toHaveCount(0);
   await expect(page.getByText("允许修改的字段", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: "期望输出", exact: true })).not.toBeVisible();
   await page.getByText("高级设置", { exact: true }).click();
@@ -82,9 +94,11 @@ test("operation settings protect defaults and retain separate configurations", a
       throw new DOMException("disabled", "SecurityError");
     };
   });
+  await page.getByLabel("本次处理模型").selectOption({ label: "供应商乙 · 问答" });
   await page.getByRole("button", { name: "开始扩充 · 1 条输入", exact: true }).click();
   await expect(page).toHaveURL(/run=created/);
   await expect.poll(() => submissions.length).toBe(1);
+  expect(submissions[0]!.modelRevision).toBe(28);
   expect(submissions[0]!.options).toEqual({
     operation: "augment",
     instructions: "增加新场景",
@@ -100,6 +114,7 @@ test("partial rewrite offers only missing-input continuation and safe diagnostic
   await page.route("**/api/**", async (route) => {
     if (await mockAccountRoute(route)) return;
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/model-connection")) return route.fulfill({ json: catalog });
     if (path.endsWith("/rounds")) {
       submitted = route.request().postDataJSON();
       return route.fulfill({ status: 409, json: { error: { code: "processing_task_changed" } } });
@@ -175,6 +190,9 @@ test("partial rewrite offers only missing-input continuation and safe diagnostic
   await page.setViewportSize({ width: 480, height: 1000 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("partial-recovery-narrow.png"), fullPage: true });
+  await page.getByLabel("续跑模型").selectOption({ label: "供应商乙 · 问答" });
   await page.getByRole("button", { name: "继续处理未完成部分", exact: true }).click();
-  await expect.poll(() => submitted).toEqual({ mode: "complete", expectedRevision: 2 });
+  await expect
+    .poll(() => submitted)
+    .toEqual({ mode: "complete", expectedRevision: 2, modelRevision: 28 });
 });

@@ -4,6 +4,8 @@ export type Source =
   | { kind: "assets"; assetIds: string[]; recordIds?: string[] }
   | { kind: "draft" | "version"; id: string; recordIds?: string[] };
 export type Envelope = {
+  modelRevision?: number;
+  processingModelRevision?: number;
   submissionId: string;
   expectedRevision: number;
   text: string;
@@ -135,11 +137,15 @@ export function submission(
   attachments: string[],
   context?: Source,
   contextRevision?: string,
+  modelRevision?: number,
+  processingModelRevision?: number,
 ): Envelope {
   return {
     submissionId: createRequestId(),
     expectedRevision: revision,
     text,
+    ...(modelRevision !== undefined && { modelRevision }),
+    ...(processingModelRevision !== undefined && { processingModelRevision }),
     attachments,
     ...(context ? { context } : {}),
     ...(contextRevision ? { contextRevision } : {}),
@@ -186,6 +192,9 @@ export function errorText(error: unknown) {
   return (
     (
       {
+        model_connection_unavailable:
+          "当前模型连接不可用。请重新选择可用模型，或请管理员检查连接和默认模型。",
+        model_connection_invalid: "模型选择无效，请重新选择。",
         assistant_runtime_disabled: "项目助手暂时停用，已有成果和人工页面仍可查看使用。",
         assistant_runtime_retired: "旧助手已停止执行，请在项目助手中查看历史或新建会话。",
         source_revision_conflict: "来源数据或字段映射已变化。输入已保留，请返回来源重新选择。",

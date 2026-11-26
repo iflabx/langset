@@ -44,16 +44,16 @@ export function QueryFeedback({
   const visible = useDelayedBusy(busy);
   return (
     <div
-      className="query-feedback flex min-h-6 items-center gap-2 text-xs text-muted-foreground"
+      className="query-feedback flex min-h-6 flex-wrap items-center gap-2 text-xs text-muted-foreground"
       aria-busy={busy}
     >
       {error ? (
         <>
           <span role="alert">读取失败，已保留上次结果。</span>
           {onRetry && (
-            <button className="text-primary hover:underline" onClick={onRetry}>
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
               重试
-            </button>
+            </Button>
           )}
         </>
       ) : visible ? (

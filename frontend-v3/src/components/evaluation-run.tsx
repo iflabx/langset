@@ -1,3 +1,8 @@
+import { HelpLink } from "@/components/help-link";
+import {
+  EvaluationScoreFields, scoreCriterionText, type ScoreCriterion, type ScoringCatalog, type ScoringCheck, type ScoringRow,
+} from "@/components/evaluation-checklist-settings";
+export { scoreCriterionText, type ScoreCriterion };
 import type { EvaluationRunSearch } from "@/lib/evaluation-navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -31,9 +36,14 @@ export type EvaluationRunScope = {
   testSetId: string;
   versionId: string;
   versionLabel: string;
+  regression?: {ordinals:number[]; label:string; checks?:ScoringCheck[]|undefined; requirements:{ordinal:number;key:string}[]};
 };
 export type ExternalEvaluationScope = { projectId: string; bindingId: string; versionLabel: string };
 type Mapping = { questionMode: "text" | "json-object"; historyMetadataKey?: string };
+export function evaluationVersionPath(scope: EvaluationRunScope) {
+  return "/api/projects/" + encodeURIComponent(scope.projectId) +
+    "/solo-test-sets/" + encodeURIComponent(scope.testSetId) + "/versions/" + encodeURIComponent(scope.versionId);
+}
 type Preset = {
   id: string;
   target: { id: string };
@@ -42,12 +52,14 @@ type Preset = {
   name: string;
   mapping: Mapping;
   scoreMode: "none" | "langfuse";
+  checklist?: { title: string; version: string; checks?: ScoreCriterion[] };
 };
 type Options = {
   source: { name: string; count: number; evidence: string };
   shape?: {
     single: number; multi: number; totalTurns: number; runnableSingle: number;
-    hasChat: boolean; prefix: { turns: number; fixture: boolean; tooLong: boolean }[];
+    hasChat: boolean;
+    prefix: { turns: number; fixture: boolean; tooLong: boolean }[];
   };
   turnsPerItem?: number;
   applications: {
@@ -57,9 +69,13 @@ type Options = {
     timeoutSeconds: number;
     concurrency: number;
     multiTurn?: boolean;
-    protocol?: "dify" | "session-http";
+    protocol?: "dify" | "session-http" | "langgraph";
   }[];
   connection: { id: string; revision: number; readChecked: boolean } | null;
+  scoringRevision?: number;
+  scoreDefaultsOnDemand?: boolean;
+  scoreDefaults?: ScoringCheck[];
+  scoreDefaultsStale?: boolean;
   bindingRevision?: number;
   maxItems: number;
   limitMinutes: number;
@@ -68,6 +84,8 @@ type LocalSubmission = {
   name: string;
   count: number;
   selection?: "sequential" | "random" | "all" | "original";
+  regressionOrdinals?:number[];
+  regressionChecks?:{ordinal:number;key:string}[];
   requestKey: string;
   sourceHash: string;
   applicationId: string;
@@ -80,6 +98,10 @@ type LocalSubmission = {
   parentRunId?: string;
   unsentOnly?: true;
   scoreMode?: "langfuse";
+  checklist?: { version: "external-scores-v1"; revision: number };
+  scoringRevision?: number;
+  scoreChecks?: ScoringCheck[];
+  onDemandScoring?: true;
 };
 type ExternalSubmission = {
   bindingId: string; bindingRevision: number; sourceHash: string; targetProfileId: string; targetRevision: number;
@@ -114,7 +136,7 @@ export const evaluationExecutionLabels: Record<string, string> = {
   queued: "等待执行",
   running: "执行中",
   stopping: "正在停止",
-  completed: "已完成",
+  completed: "作答完成",
   partial: "部分完成",
   failed: "未完成",
   cancelled: "已取消",
@@ -127,8 +149,8 @@ export const evaluationExecutionLabels: Record<string, string> = {
   not_sent: "未发送",
 };
 export const evaluationScoringLabels: Record<string, string> = {
-  "not-configured": "未读取评分",
-  pending: "待评分",
+  "not-configured": "本次只看回答",
+  pending: "尚未收到评分",
   partial: "部分条目有分数",
   complete: "已收到评分",
   error: "评分读取异常",
@@ -154,6 +176,10 @@ const errors: Record<string, string> = {
     "所选记录中存在空问题或无法评测的内容，请核对问题、期望输出和 Metadata。尚未开始评测。",
   evaluation_input_unsupported:
     "所选记录或原运行配置需要结构化输入或历史对话，当前应用仅支持单轮文本，尚未开始评测。",
+  evaluation_on_demand_rules_changed: "按需评分规则已变化，无法保证只运行所选评分器。",
+  evaluation_checklist_invalid: "请核对所选评估器及及格线。",
+  evaluation_checklist_changed: "评分设置或连接已变更。请核对本次评分摘要后再开始。",
+  evaluation_pilot_retired: "草稿试点已结束。请用当前表单重新发起外部评测。",
   evaluation_preview_changed: "运行配置已变更，请刷新并核对后重试。",
   evaluation_request_conflict: "这次提交与之前的配置不同，请重新打开表单。",
   evaluation_run_limit: "条目数超出本次运行范围。",
@@ -184,6 +210,13 @@ const errors: Record<string, string> = {
   evaluation_deadline: "评测已达到运行时限。",
   evaluation_permission_changed: "项目权限已变更，已停止发送。",
   evaluation_dify_rejected: "被测应用拒绝了请求。",
+  evaluation_langgraph_thread_failed: "Agent Server 未能建立本题的会话。",
+  evaluation_langgraph_rejected: "Agent Server 拒绝了请求，请核对 Assistant 和访问权限。",
+  evaluation_langgraph_run_failed: "Agent Server 报告本轮运行失败。",
+  evaluation_langgraph_interrupted: "Agent Server 暂停了本轮运行，正在等待外部输入。",
+  evaluation_langgraph_answer_invalid: "无法从返回的消息中确认本轮的最终回答。",
+  evaluation_langgraph_timeout: "等待 Agent Server 响应超时，结果待核对。",
+  evaluation_langgraph_unknown: "与 Agent Server 的连接中断，结果待核对。",
   evaluation_worker_interrupted: "后台执行中断，已记录每条发送状态。",
   evaluation_stopped: "评测已停止。",
   evaluation_requires_multiturn_or_text: "当前仅支持无需历史的文本输入。",
@@ -195,6 +228,7 @@ const errors: Record<string, string> = {
   evaluation_scores_limit: "已达到本次评分读取上限，已保留读到的分数。",
   evaluation_scores_fetch_failed: "暂时无法读取 Langfuse 评分，请检查连接后重试。",
   evaluation_score_connection_changed: "Langfuse 连接已变更，无法继续读取原运行的评分。",
+  evaluation_catalog_unauthorized: "当前 Langfuse 连接无权读取评估器列表。请到项目设置检查连接权限。",
   evaluation_scores_protocol: "Langfuse 返回了无法识别的评分数据。",
   evaluation_scores_unavailable: "此评测当前不可读取评分。",
 };
@@ -215,7 +249,7 @@ export function EvaluationRunButton({ scope }: { scope: EvaluationRunScope }) {
         if (!sending) setOpen(value);
       }}
     >
-      <Button onClick={() => setOpen(true)}>发起评测</Button>
+      <Button onClick={() => setOpen(true)}>{scope.regression?"运行回归":"发起评测"}</Button>
       {open && (
         <EvaluationRunDialog
           scope={scope}
@@ -250,7 +284,7 @@ export function EvaluationRunDialog({
   return (
     <DialogContent className="flex max-h-[88dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-lg p-0 sm:max-w-lg">
       <DialogHeader className="shrink-0 p-6 pb-4">
-        <DialogTitle>{unsentOnly ? "补测未发送条目" : "发起评测"}</DialogTitle>
+        <DialogTitle>{unsentOnly ? "补测未发送的题目" : scope && "regression" in scope && scope.regression ? "运行回归" : "发起评测"}</DialogTitle>
         <DialogDescription>
           {scope && "bindingId" in scope ? "从 Langfuse 外部数据集读取用例"
             : scope ? "使用已发布测试集版本" : "选择评测来源"}
@@ -294,17 +328,12 @@ function RunForm({
   onSendingChange: (sending: boolean) => void;
 }) {
   const { projectId } = scope;
+  const batch = "versionId" in scope ? scope.regression : undefined;
   const binding = "bindingId" in scope ? scope : undefined;
   const versionId = "versionId" in scope ? scope.versionId : undefined;
   const path = "bindingId" in scope
     ? "/api/projects/" + encodeURIComponent(projectId) + "/evaluation-bindings/" + encodeURIComponent(scope.bindingId)
-    :
-    "/api/projects/" +
-    encodeURIComponent(projectId) +
-    "/solo-test-sets/" +
-    encodeURIComponent(scope.testSetId) +
-    "/versions/" +
-    encodeURIComponent(scope.versionId);
+    : evaluationVersionPath(scope);
   const navigate = useNavigate();
   const returnIndex = useRouterState({
     select: ({ location }) =>
@@ -313,14 +342,19 @@ function RunForm({
         : undefined,
   });
   const session = useQuery({ queryKey: ["session"], queryFn: currentSession });
+  const parentQuery = !binding && preset && !unsentOnly ? "?parentRunId=" + encodeURIComponent(preset.id) : "";
   const config = useQuery({
-    queryKey: ["evaluation-run-options", path],
-    queryFn: () => request<Options>(path + "/evaluation-runs"),
+    queryKey: ["evaluation-run-options", path, parentQuery],
+    queryFn: () => request<Options>(path + "/evaluation-runs" + parentQuery),
     retry: false,
     staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const [name, setName] = useState(preset?.name ?? "");
-  const [readScores, setReadScores] = useState(preset?.scoreMode === "langfuse");
+  const [readLinkedScores, setReadLinkedScores] = useState(preset?.scoreMode === "langfuse");
+  const [answersOnly, setAnswersOnly] = useState(batch ? !batch.checks?.length : preset?.scoreMode === "none");
+  const [scoreDraft, setScoreDraft] = useState<{ connectionKey: string; onDemand: boolean; rows: ScoringRow[] }>();
   const [target, setTarget] = useState(preset?.target.id ?? "");
   const [selection, setSelection] = useState<"sequential" | "random" | "all" | "original">(
     preset ? "original" : "sequential",
@@ -333,7 +367,7 @@ function RunForm({
   const [error, setError] = useState("");
   const pending = useRef(false);
   const storageKey =
-    "langset:pending-evaluation:" + path + ":" + (preset?.id ?? "") + ":" + Boolean(unsentOnly);
+    "langset:pending-evaluation:" + path + ":" + (preset?.id ?? "") + ":" + Boolean(unsentOnly) + (batch ? ":" + JSON.stringify(batch) : "");
   const [frozen, setFrozen] = useState(() => readSubmission(storageKey));
   const data = config.data;
   const selectedTarget =
@@ -341,7 +375,7 @@ function RunForm({
   const application = data?.applications.find((item) => item.id === selectedTarget);
   const connection = data?.connection;
   const max = Math.min(data?.maxItems ?? 0, data?.source.count ?? 0);
-  const countText =
+  const countText = batch ? String(batch.ordinals.length) :
     selection === "all"
       ? String(data?.source.count ?? 0)
       : selection === "original"
@@ -349,7 +383,7 @@ function RunForm({
         : (quantity ?? String(Math.min(max, 10)));
   const count = Number(countText);
   const shape = data?.shape;
-  const exactTurnEstimate = Boolean(!unsentOnly && (selection === "sequential" || selection === "all") && count <= (shape?.prefix.length ?? 0));
+  const exactTurnEstimate = Boolean(!batch && !unsentOnly && (selection === "sequential" || selection === "all") && count <= (shape?.prefix.length ?? 0));
   const estimatedTurns = exactTurnEstimate
     ? (shape?.prefix.slice(0, count).reduce((total, item) => total + (
         item.fixture || (item.turns > 1 && application?.multiTurn === false) ||
@@ -368,6 +402,40 @@ function RunForm({
       .filter(Boolean)
       .join(" · ")
       .slice(0, 100);
+  const readScores = binding ? readLinkedScores
+    : unsentOnly ? preset?.scoreMode === "langfuse" : !answersOnly && Boolean(connection?.readChecked);
+  const editScores = !binding && !unsentOnly && readScores;
+  const connectionKey = connection ? connection.id + ":" + connection.revision : "";
+  const scoringCatalog = useQuery({
+    queryKey: ["evaluation-checklist-candidates", path, parentQuery, connectionKey, data?.scoringRevision],
+    queryFn: () => request<ScoringCatalog>(path + "/evaluation-runs/checklist/candidates" + parentQuery),
+    enabled: Boolean(editScores && !frozen),
+    staleTime: 0, retry: false, refetchOnWindowFocus: false,
+  });
+  const directory = scoringCatalog.data;
+  const directoryChanged = directory && (directory.connection.id !== connection?.id ||
+    directory.connection.revision !== connection.revision || directory.settingsRevision !== data?.scoringRevision);
+  const currentDirectory = !directoryChanged && !scoringCatalog.isError ? directory : undefined;
+  const candidates = currentDirectory?.candidates ?? [];
+  const onDemand = currentDirectory?.onDemandScoring === true;
+  const defaultChecks = batch?.checks ?? data?.scoreDefaults ?? [];
+  const defaultOnDemand = batch ? onDemand : data?.scoreDefaultsOnDemand;
+  const draftMatches = scoreDraft?.connectionKey === connectionKey && scoreDraft.onDemand === onDemand;
+  const inheritedOnDemand = defaultOnDemand ? defaultChecks : [];
+  const requestedOnDemand = scoreDraft?.onDemand ? scoreDraft.rows
+    : !scoreDraft ? inheritedOnDemand : [];
+  const missingRegressionScorer = Boolean(batch?.checks?.length && !scoreDraft && !scoringCatalog.isPending && batch.checks.some(c=>!candidates.some(x=>x.id===c.configId)));
+  const selectionUnavailable = editScores && (missingRegressionScorer || (!scoringCatalog.isPending && requestedOnDemand.length > 0 &&
+    (!onDemand || (scoreDraft?.onDemand && !draftMatches) ||
+      requestedOnDemand.some(check => !candidates.some(candidate => candidate.id === check.configId)))));
+  const scoreRows: ScoringRow[] = draftMatches ? scoreDraft.rows
+    : (scoreDraft?.connectionKey !== connectionKey && Boolean(defaultOnDemand) === onDemand ? defaultChecks : [])
+      .map(({ minimum, ...check }) => ({
+        ...check, ...(minimum !== undefined && { minimum: String(minimum) }),
+      }));
+  const invalidMinimum = editScores && scoreRows.some(row =>
+    row.rule === "minimum" && (!row.minimum?.trim() || !Number.isFinite(Number(row.minimum))));
+  const retiredChecklist = unsentOnly && preset?.checklist && preset.checklist.version !== "external-scores-v1";
   const valid = Boolean(
     data &&
     application &&
@@ -376,7 +444,8 @@ function RunForm({
     Number.isInteger(count) &&
     count > 0 &&
     count <= max &&
-    !incompatible &&
+    !incompatible && !invalidMinimum && !selectionUnavailable && !config.isFetching &&
+    !(editScores && (directoryChanged || scoringCatalog.isPending || (onDemand && scoreRows.length && scoringCatalog.isFetching))) &&
     (!binding || (data.bindingRevision && (!exactTurnEstimate || estimatedTurns > 0))),
   );
 
@@ -407,8 +476,15 @@ function RunForm({
         count,
         mapping: unsentOnly ? preset!.mapping : newMapping,
         selection,
+        ...(batch && {regressionOrdinals:batch.ordinals,regressionChecks:batch.requirements}),
         ...(readScores && { scoreMode: "langfuse" }),
         ...(unsentOnly ? { snapshotId: preset!.snapshotId } : { synchronize: true }),
+        ...(editScores && {
+          ...(onDemand && scoreRows.length > 0 && { onDemandScoring: true as const }),
+          scoreChecks: scoreRows.map(({ minimum, ...check }) => ({
+            ...check, ...(check.rule === "minimum" && { minimum: Number(minimum) }),
+          })),
+        }),
         ...(preset && { parentRunId: preset.id }),
         ...(unsentOnly && { unsentOnly: true }),
         requestKey: createRequestId(),
@@ -426,7 +502,7 @@ function RunForm({
         body: JSON.stringify(submission),
       });
       await navigate({
-        to: "/projects/$projectId/evaluations/$runId",
+        to: batch ? "/projects/$projectId/regressions/runs/$runId" : "/projects/$projectId/evaluations/$runId",
         params: { projectId, runId: run.id },
         search: returnSearch,
         state: { evaluationReturnIndex: returnIndex },
@@ -440,6 +516,10 @@ function RunForm({
         setFrozen(undefined);
       }
       setError(evaluationRunError(cause));
+      if (status === 409 || status === 410) {
+        void config.refetch();
+        if (editScores) void scoringCatalog.refetch();
+      }
     } finally {
       pending.current = false;
       onSendingChange(false);
@@ -452,24 +532,24 @@ function RunForm({
         {sourcePicker && <fieldset disabled={sending || Boolean(frozen)}>{sourcePicker}</fieldset>}
         {data && !sourcePicker && (
           <p className="text-sm text-muted-foreground">
-            {data.source.name} · 共 {data.source.count} 条
+            {data.source.name} · 共 {data.source.count} 题
           </p>
         )}
         {unsentOnly && (
           <p className="rounded-md border bg-muted/40 p-3 text-sm">
-            仅评测原运行中确认未发送的条目。补测会创建一条关联的新运行，原结果保留。
+            只发送上次确认未发送的题目，沿用上次的评分设置。补测结果将单独保存。
           </p>
         )}
         {frozen && (
           <div className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
             <p>
-              {"runName" in frozen ? frozen.runName : frozen.name} · {frozen.count} 条
+              {"runName" in frozen ? frozen.runName : frozen.name} · {frozen.count} 题
             </p>
             <p className="text-muted-foreground">提交回执待确认。重试会沿用原评测配置。</p>
             {!sending && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() => {
                   saveSubmission(storageKey);
@@ -503,7 +583,8 @@ function RunForm({
                 </SelectContent>
               </Select>
             </div>
-            {!unsentOnly && (
+            {batch && <div className="rounded-md bg-muted p-3 text-sm">{batch.label} · 已固定 {batch.ordinals.length} 题</div>}
+            {!unsentOnly && !batch && (
               <div className="space-y-2 text-sm">
                 <span id="evaluation-selection">选取方式</span>
                 <Select
@@ -514,7 +595,7 @@ function RunForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {preset && <SelectItem value="original">沿用上次记录</SelectItem>}
+                    {preset && <SelectItem value="original">使用上次的题目</SelectItem>}
                     <SelectItem value="sequential">顺序选取</SelectItem>
                     <SelectItem value="random">{preset ? "重新随机抽样" : "随机抽样"}</SelectItem>
                     <SelectItem value="all">全部记录</SelectItem>
@@ -523,31 +604,71 @@ function RunForm({
               </div>
             )}
             <label className="block space-y-2 text-sm">
-              <span>{unsentOnly ? "补测条目数" : "评测数量"}</span>
+              <span>{unsentOnly ? "补测题数" : "评测题数"}</span>
               <Input
                 type="number"
                 required
                 min={1}
                 max={max}
                 value={countText}
-                readOnly={unsentOnly || selection === "all" || selection === "original"}
+                readOnly={!!batch || unsentOnly || selection === "all" || selection === "original"}
                 onChange={(event) => setQuantity(event.target.value)}
               />
             </label>
             <p className="text-xs text-muted-foreground">
-              {selection === "random"
+              {batch ? "使用回归清单中选定的原题。" : selection === "random"
                 ? "随机选取不同记录；重试和恢复会沿用本次记录。"
                 : selection === "original"
-                  ? "使用上次评测的固定记录。"
+                  ? "使用上次评测的题目和顺序。"
                   : selection === "all"
                     ? "使用来源中的全部记录。"
-                    : "按来源顺序选取前 N 条。"}
+                    : "按来源顺序选取前 N 题。"}
             </p>
             {count > max && (
               <p role="alert" className="text-sm text-destructive">
-                本次最多可评测 {max} 条，请调整选取方式或数量。
+                本次最多可评测 {max} 题，请调整选取方式或数量。
               </p>
             )}
+            {!binding && data && <section aria-label="本次评分" className="space-y-2 rounded-md border p-3 text-sm">
+              <h3 className="font-medium">{unsentOnly ? "沿用原评测设置" : "本次评分"}</h3>
+              {!connection?.readChecked ? <p className="text-muted-foreground">请先检查 Langfuse 连接。</p>
+                : !readScores ? <p className="text-muted-foreground">本次只看回答。Langfuse 仍按自己的规则运行。</p>
+                : unsentOnly ? (preset?.checklist?.checks?.length ? <ul className="list-disc break-words pl-5">
+                  {preset.checklist.checks.map((check, index) => <li key={index}>{check.label} · {scoreCriterionText(check)}</li>)}
+                </ul> : <p className="text-muted-foreground">收取 Langfuse 返回的评分</p>)
+                : <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p>{onDemand ? "选择要运行的评分器" : "Langfuse 自动评分"}</p>
+                    <Button type="button" variant="outline" size="sm" disabled={scoringCatalog.isFetching}
+                      onClick={() => {
+                        if (directoryChanged) void config.refetch();
+                        void scoringCatalog.refetch();
+                      }}>刷新列表</Button>
+                  </div>
+                  {directoryChanged ? <p role="alert" className="text-destructive">评分设置或连接已更新，请刷新列表。</p>
+                    : <>
+                      {scoringCatalog.isPending && <p role="status">正在读取评估器…</p>}
+                      {!scoringCatalog.isPending && !onDemand && <>
+                        <p className="text-xs text-muted-foreground">Langfuse 按已有规则评分。当前无法指定只运行某个评分器。</p>
+<HelpLink article="scoring-setup" section="r-prepare">如何配置按需评分</HelpLink>
+                      </>}
+                      {data.scoreDefaultsStale && <p className="text-muted-foreground">Langfuse 连接已更新，请按需重新选择评分器。</p>}
+                      {selectionUnavailable ? <>
+                        <p role="alert">原选评分器暂时不可用。请刷新列表，或改用 Langfuse 自动评分。</p>
+                        <Button type="button" variant="outline" size="sm"
+                          onClick={() => setScoreDraft({ connectionKey, onDemand, rows: [] })}>改用自动评分</Button>
+                      </> : <>
+                        {!onDemand && (candidates.length > 0 || scoreRows.length > 0) &&
+                          <p className="text-xs text-muted-foreground">可选择报告要核对哪些评分。</p>}
+                        <EvaluationScoreFields rows={scoreRows} candidates={candidates}
+                          onChange={rows => setScoreDraft({ connectionKey, onDemand, rows })} />
+                      </>}
+                    </>}
+                  {onDemand && !selectionUnavailable && <p className="text-xs text-muted-foreground">{scoreRows.length
+                    ? "本次只运行所选评分器。" : "未勾选时，Langfuse 按已有规则评分。"}</p>}
+                </>}
+              {retiredChecklist && <p>原草稿试点已结束，本次补测按普通外部评测运行。</p>}
+            </section>}
             <details className="space-y-4 text-sm">
               <summary className="cursor-pointer text-muted-foreground">更多设置</summary>
               <label className="block space-y-2 text-sm">
@@ -560,18 +681,14 @@ function RunForm({
                 />
               </label>
 
-              <div className="space-y-1">
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={readScores}
-                    onCheckedChange={(checked) => setReadScores(checked === true)}
-                  />
-                  获取已有评分（Langfuse）
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  仅获取已有分数和理由，不控制 Langfuse 自动评分是否执行。
-                </p>
-              </div>
+              {binding && <label className="flex items-center gap-2">
+                <Checkbox checked={readLinkedScores} onCheckedChange={checked => setReadLinkedScores(checked === true)} />
+                获取已有评分（Langfuse）
+              </label>}
+              {!binding && !unsentOnly && <label className="flex items-center gap-2">
+                <Checkbox checked={answersOnly} onCheckedChange={checked => setAnswersOnly(checked === true)} />
+                本次只看回答
+              </label>}
             </details>
           </fieldset>
         )}
@@ -617,7 +734,7 @@ function RunForm({
           ))}
         {shape?.hasChat && Number.isInteger(count) && count > 0 && (
           <p className="text-xs text-muted-foreground">
-            来源包含 {shape.single} 条单轮、{shape.multi} 条多轮用例。
+            来源包含 {shape.single} 题单轮、{shape.multi} 题多轮用例。
             本次{exactTurnEstimate ? "预计" : "最多"}发送 {estimatedTurns} 轮提问。
             {application && !application.multiTurn && shape.multi > 0 && "当前应用未启用多轮，多轮用例将跳过。"}
             {binding && exactTurnEstimate && estimatedTurns === 0 && "当前选取范围没有可运行用例。"}
@@ -647,7 +764,7 @@ function RunForm({
           </Button>
         </DialogClose>
         <Button type="submit" disabled={(!valid && !frozen) || sending}>
-          {sending ? "正在提交…" : frozen ? "重试提交" : "开始评测 · " + count + "条"}
+          {sending ? "正在提交…" : frozen ? "重试提交" : (batch ? "开始运行 · " : "开始评测 · ") + count + " 题"}
         </Button>
       </DialogFooter>
     </form>

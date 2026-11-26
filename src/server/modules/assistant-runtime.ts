@@ -9,6 +9,7 @@ import { fixedMaterialInput } from "../../assistant-rebuild/input-scope.js";
 import { sessionHash } from "../support.js";
 import { WorkspaceStore } from "../../assistant-rebuild/workspace-store.js";
 import { BusinessError } from "../../operations/errors.js";
+import { ModelConnectionError } from "../../model/connection.js";
 import { ProcessingError } from "../../processing/store.js";
 import { z } from "zod";
 import type { ServerContext } from "../context.js";
@@ -92,6 +93,7 @@ export function registerAssistantRuntime({
       if (
         error instanceof BusinessError ||
         error instanceof SessionError ||
+        error instanceof ModelConnectionError ||
         error instanceof ProcessingError
       )
         return reply.code(error.status).send({ error: { code: error.code } });

@@ -18,9 +18,11 @@ import {
   createCheckpoint,
   replayCost,
 } from "./checkpoint.js";
-import { chatReference, readChatCase, storedChatInput } from "../evaluation/chat-case.js";
+import { chatReference, readChatCase } from "../evaluation/chat-case.js";
 import {
   draftSnapshotRecord,
+  publishedQuestionInput,
+  sameDraftField,
   snapshotPayloadHash,
   storedRecord,
   type SparseRecord,
@@ -142,7 +144,7 @@ function normalizeRecord(value: unknown): SparseRecord {
   let chat: SparseRecord["chat"];
   if (record.chat) {
     try {
-      chat = readChatCase(record.chat.input, record.chat.metadata);
+      chat = readChatCase(record.chat.input, record.chat.metadata, record.chat.metadataMode);
       chatReference(record.expectedOutput);
       if (metadata.length) invalid("test_record_invalid");
     } catch {
@@ -465,7 +467,8 @@ export async function publishSparseVersion(
         continue;
       }
       const after = normalizeRecord(operation.after);
-      if (Boolean(after.chat) !== Boolean(current.record.chat)) invalid("test_record_invalid");
+      if (!collaborativeDraft && (Boolean(after.chat) !== Boolean(current.record.chat) ||
+          after.chat?.metadataMode !== current.record.chat?.metadataMode)) invalid("test_record_invalid");
       if (canonicalJson(after) === canonicalJson(current.record)) continue;
       const revisionId = id("revision");
       const hash = sha256(canonicalJson(after));
@@ -562,7 +565,7 @@ export async function publishSparseVersion(
           revision_id: change.afterRevisionId!,
           case_id: change.caseId,
           parent_revision_id: change.beforeRevisionId,
-          input: after.chat ? storedChatInput(after.chat.input) : { question: after.question },
+          input: publishedQuestionInput(after),
           expected_output: { text: after.expectedOutput },
           metadata: after.chat?.metadata ?? after.metadata,
           source_record_ordinal: after.source?.ordinal ?? 0,
@@ -652,8 +655,8 @@ export async function publishSparseVersion(
          (id,test_set_id,sequence,candidate_id,schema_revision_id,payload_hash,
           evidence_hash,manifest_hash,manifest_object_ref,item_count,published_by,
           published_at,parent_version_id,publication_order,generation,branch_number,
-          version_label,storage_format)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'delta_v1')`,
+          version_label,storage_format,question_format)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'delta_v1','messages-v1')`,
       [
         versionId,
         request.testSetId,
@@ -798,18 +801,13 @@ export async function publishSparseVersion(
         const original = originalByCase.get(caseId);
         if (original) {
           const inherited = attributionByCase.get(caseId) ?? {};
+          const current = draftSnapshotRecord(row);
           for (const field of [
             "question",
             "expectedOutput",
             "metadata",
           ] as const) {
-            const current =
-              field === "question"
-                ? (row.chat_case ?? String(row.question))
-                : field === "expectedOutput"
-                  ? String(row.expected_output)
-                  : row.metadata;
-            if (canonicalJson(current) === canonicalJson(field === "question" ? original.chat ?? original.question : original[field])) {
+            if (sameDraftField(current, original, field)) {
               if (inherited[field] === undefined) delete attribution[field];
               else attribution[field] = inherited[field];
             }

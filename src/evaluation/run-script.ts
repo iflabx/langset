@@ -4,7 +4,7 @@ import { isChatInput } from "./chat-case.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import type { EvaluationItem } from "./snapshot-mapping.js";
 
-type Target = { multiTurn: boolean; protocol: "dify" | "session-http" };
+type Target = { multiTurn: boolean; protocol: "dify" | "session-http" | "langgraph" };
 
 export function evaluationScript(item: Pick<EvaluationItem, "input" | "metadata">, target: Target):
   { questions: string[]; skip?: never } | { questions?: never; skip: string } {

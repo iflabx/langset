@@ -126,6 +126,7 @@ export function allowedEvaluationEndpoint(
 
 type CheckCode =
   | "dify_identity_verified"
+  | "langgraph_identity_verified"
   | "langfuse_read_verified"
   | "manual_identity_required"
   | "manual_identity_confirmed"
@@ -186,6 +187,7 @@ export function requestEvaluationResponse(
     contentType?: string;
     contentEncoding?: string;
     sessionToken?: string;
+    apiKey?: string;
     publicOnly?: boolean;
   },
 ): Promise<IncomingMessage> {
@@ -210,6 +212,7 @@ export function requestEvaluationResponse(
         signal,
         headers: {
           ...(authorization && { authorization }),
+          ...(options.apiKey && { "x-api-key": options.apiKey }),
           ...(options.sessionToken && {
             "x-session-token": options.sessionToken,
           }),
@@ -241,12 +244,14 @@ export async function requestEvaluationJson(
     body?: Record<string, unknown>;
     maxResponseBytes?: number;
     sessionToken?: string;
+    apiKey?: string;
     publicOnly?: boolean;
   } = {},
 ): Promise<unknown> {
   const response = await requestEvaluationResponse(url, authorization, signal, {
     accept: "application/json",
     sessionToken: options.sessionToken,
+    apiKey: options.apiKey,
     publicOnly: options.publicOnly,
     ...(options.body === undefined
       ? {}
@@ -297,6 +302,7 @@ export async function requestEvaluationJson(
 
 type Target = {
   name: string;
+  assistantId?: string;
   remoteProjectId?: string;
   mode?: "chat" | "chatflow";
 };
@@ -317,8 +323,15 @@ function reflectsCredential(
   );
 }
 
+export type ProbeProfile = {
+  kind: ProfileSettings["kind"];
+  endpoint: string;
+  protocol?: "langgraph" | "dify" | "session-http";
+  assistantId?: string;
+};
+
 export async function probeEvaluationTarget(
-  profile: { kind: ProfileSettings["kind"]; endpoint: string },
+  profile: ProbeProfile,
   credential: ProfileSecret | null,
   config: Config,
   expected: { name?: string; remoteProjectId?: string } = {},
@@ -330,6 +343,27 @@ export async function probeEvaluationTarget(
       config,
       profile.kind,
     );
+    if (profile.kind === "application" && profile.protocol === "langgraph") {
+      const id = profile.assistantId;
+      if (!id) return { code: "evaluation_identity_mismatch" };
+      if (credential && reflectsCredential(id, credential, credential.secret))
+        return { code: "evaluation_protocol_mismatch" };
+      const info = await requestEvaluationJson(
+        new URL(base + "/assistants/" + encodeURIComponent(id)),
+        undefined,
+        signal,
+        { apiKey: credential?.secret },
+      );
+      if (!isPlainObject(info) || typeof info.graph_id !== "string" || !info.graph_id.trim())
+        return { code: "evaluation_protocol_mismatch" };
+      if (info.assistant_id !== id) return { code: "evaluation_identity_mismatch" };
+      const name = (typeof info.name === "string" && info.name.trim()) || info.graph_id.trim();
+      if (name.length > 80 || (credential && reflectsCredential(name, credential, credential.secret)))
+        return { code: "evaluation_protocol_mismatch" };
+      if (expected.name !== undefined && expected.name !== name)
+        return { code: "evaluation_identity_mismatch" };
+      return { code: "langgraph_identity_verified", target: { name, assistantId: id } };
+    }
     if (!credential) return { code: "evaluation_credentials_required" };
     if (profile.kind === "application") {
       const authorization = "Bearer " + credential.secret;

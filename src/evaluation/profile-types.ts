@@ -32,15 +32,24 @@ const fields = {
   credential,
   confirmTarget: z.literal(true).optional(),
 };
-export const profileInput = z.discriminatedUnion("kind", [
+const applicationFields = {
+  ...fields,
+  kind: z.literal("application"),
+  multiTurn: z.boolean(),
+  identityConfirmed: z.boolean().default(false),
+  timeoutSeconds: z.number().int().min(1).max(120),
+  concurrency: z.number().int().min(1).max(2),
+};
+const assistantId = z.uuid().transform((id) => id.toLowerCase());
+export const profileInput = z.union([
   z.strictObject({
-    ...fields,
-    kind: z.literal("application"),
+    ...applicationFields,
     protocol: z.enum(["dify", "session-http"]),
-    multiTurn: z.boolean(),
-    identityConfirmed: z.boolean().default(false),
-    timeoutSeconds: z.number().int().min(1).max(120),
-    concurrency: z.number().int().min(1).max(2),
+  }),
+  z.strictObject({
+    ...applicationFields,
+    protocol: z.literal("langgraph"),
+    assistantId,
   }),
   z.strictObject({
     ...fields,
@@ -59,13 +68,17 @@ type Stored<T> = T extends ProfileInput
   : never;
 export type ProfileSettings = Stored<ProfileInput>;
 export type ProfileSecret = { publicKey?: string; secret: string };
-export const inspectInput = z.strictObject({
-  kind: z.enum(["application", "langfuse"]),
+const inspectFields = {
   endpoint: fields.endpoint,
   credential,
   expectedRevision: fields.expectedRevision,
   profileId: z.string().min(1).max(100).optional(),
-});
+};
+export const inspectInput = z.union([
+  z.strictObject({ ...inspectFields, kind: z.literal("langfuse") }),
+  z.strictObject({ ...inspectFields, kind: z.literal("application"), protocol: z.literal("dify").optional() }),
+  z.strictObject({ ...inspectFields, kind: z.literal("application"), protocol: z.literal("langgraph"), assistantId }),
+]);
 export const checkInput = z.strictObject({
   expectedRevision: fields.expectedRevision.min(1),
 });

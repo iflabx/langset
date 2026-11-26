@@ -2,8 +2,10 @@ import { useProjectAccess } from "@/hooks/use-project-access";
 import { useState } from "react";
 import {
   Activity,
+  BookOpen,
   ChevronDown,
   ClipboardCheck,
+  ListChecks,
   Database,
   MessageSquare,
   Settings,
@@ -47,6 +49,7 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
   const location = useRouterState({ select: (router) => router.location });
   const pathname = location.pathname;
   const projectEvaluation = /^\/projects\/[^/]+\/evaluations(?:\/|$)/.test(pathname);
+  const regressionPage = pathname.includes("/regressions");
   const requestedProjectId =
     projectIdAt(pathname) ??
     (pathname === "/settings" && typeof location.search.project === "string"
@@ -201,6 +204,16 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   )}
+                  {access.canRead && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton asChild isActive={regressionPage}>
+                        <Link to="/projects/$projectId/regressions" params={{ projectId }} aria-label="回归测试">
+                          <ListChecks className="size-4" />
+                          {!collapsed && <span>回归测试</span>}
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild isActive={pathname.includes("/assistant")}>
                       <Link
@@ -239,6 +252,14 @@ export function AppSidebar({ onOpenAssistant }: { onOpenAssistant: (() => Promis
         </SidebarContent>
         <SidebarFooter className="border-t border-sidebar-border p-2">
           <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild tooltip="帮助文档">
+                <Link to="/help" aria-label="帮助文档" state={{ helpReturnTo: location.href }}>
+                  <BookOpen className="size-4" aria-hidden="true" />
+                  {!collapsed && <span>帮助文档</span>}
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton asChild isActive={pathname === "/settings"}>
                 <Link

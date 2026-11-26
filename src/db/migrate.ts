@@ -1,15 +1,18 @@
+import { modelCatalogSchema } from "./model-catalog.js";
 import {
   evaluationExternalAnswerMappingSchema,
   evaluationExternalInputMappingSchema,
   evaluationProfileSchema,
 } from "../evaluation/profile-schema.js";
-import { evaluationRunSchema } from "../evaluation/run-schema.js";
+import { evaluationDraftEvidenceSchema, evaluationRunSchema } from "../evaluation/run-schema.js";
 import { evaluationSnapshotSchema } from "../evaluation/snapshot-schema.js";
 import { assistantModeSchema } from "../operations/assistant-mode.js";
 import { lifecycleSchema } from "../assistant-rebuild/lifecycle-schema.js";
 import { workspaceSchema } from "../assistant-rebuild/workspace-schema.js";
 import { executionSchema } from "../assistant-rebuild/execution-schema.js";
 import { assistantSessionSchema } from "../assistant-rebuild/session-schema.js";
+import { regressionSchema } from "./regression.js";
+import { questionMessagesSchema } from "./question-messages.js";
 import { loadConfig } from "../config.js";
 import { createPool } from "./pool.js";
 import { canonicalJson, sha256 } from "../package/contract.js";
@@ -1646,6 +1649,8 @@ export async function migrate(
     await client.query(evaluationSnapshotSchema);
     await client.query(evaluationRunSchema);
     await client.query("ALTER TABLE collaborative_draft_record ADD COLUMN IF NOT EXISTS chat_case jsonb");
+    await client.query(questionMessagesSchema);
+    await client.query(regressionSchema);
     await client.query("ALTER TABLE evaluation_run_item ADD COLUMN IF NOT EXISTS turns jsonb, ADD COLUMN IF NOT EXISTS control_requests integer NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS chat_requests integer NOT NULL DEFAULT 0");
     await client.query(assistantSessionSchema);
     await client.query(assistantModeSchema);
@@ -1658,6 +1663,7 @@ export async function migrate(
       updated_by text NOT NULL REFERENCES app_user(id), created_at timestamptz NOT NULL DEFAULT now(),
       tested_at timestamptz, test_ok boolean, test_code text
     )`);
+    await client.query(modelCatalogSchema);
     await client.query(`
       CREATE TABLE IF NOT EXISTS selection_preview (
         id text PRIMARY KEY,
@@ -1680,6 +1686,8 @@ export async function migrate(
       CREATE INDEX IF NOT EXISTS selection_preview_draft_idx
         ON selection_preview(draft_id, created_at DESC, id);
       ALTER TABLE selection_preview ADD COLUMN IF NOT EXISTS applied_by text REFERENCES app_user(id);
+      ALTER TABLE selection_preview ADD COLUMN IF NOT EXISTS applied_origin text,
+        ADD COLUMN IF NOT EXISTS applied_operation_id text, ADD COLUMN IF NOT EXISTS applied_confirmation_id text;
       CREATE OR REPLACE FUNCTION purge_draft_selection_previews() RETURNS trigger AS $$
       BEGIN
         IF NEW.status IN ('discarded','terminated') OR EXISTS
@@ -2012,6 +2020,7 @@ export async function migrate(
       "INSERT INTO schema_migration(id) VALUES('assistant-task-boundaries-v2') ON CONFLICT DO NOTHING",
     );
     await client.query(executionSchema);
+    await client.query(evaluationDraftEvidenceSchema);
     await client.query(workspaceSchema);
     await client.query(lifecycleSchema);
     await client.query(

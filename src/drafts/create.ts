@@ -26,6 +26,7 @@ export class DraftCreateError extends BusinessError {
 }
 export const draftSummary = (row: Record<string, unknown>) => ({
   id: String(row.id),
+  regression: row.regression === true,
   projectId: String(row.project_id),
   testSetId: row.test_set_id ? String(row.test_set_id) : null,
   parentVersionId: row.parent_version_id ? String(row.parent_version_id) : null,
@@ -93,8 +94,9 @@ export async function createSharedDraft(
   if (
     !isPlainObject(body) ||
     Object.keys(body).some(
-      (k) => !["testSetId", "parentVersionId", "name", "purpose"].includes(k),
+      (k) => !["testSetId", "parentVersionId", "name", "purpose", "regression"].includes(k),
     ) ||
+    (body.regression !== undefined && (body.regression !== true || body.parentVersionId !== undefined)) ||
     (body.name !== undefined &&
       (typeof body.name !== "string" || body.name.length > 200)) ||
     (body.purpose !== undefined &&
@@ -197,8 +199,8 @@ export async function createSharedDraft(
     const draftId = stableId ?? opaqueId("collabdraft");
     const inserted = await client.query(
       `INSERT INTO collaborative_draft
-          (id,project_id,test_set_id,parent_version_id,name,purpose,updated_by,created_by,created_at)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$7,now()) ON CONFLICT DO NOTHING RETURNING id`,
+          (id,project_id,test_set_id,parent_version_id,name,purpose,updated_by,created_by,created_at,regression)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$7,now(),$8 OR EXISTS(SELECT 1 FROM regression_version WHERE version_id=$4)) ON CONFLICT DO NOTHING RETURNING id`,
       [
         draftId,
         scope.projectId,
@@ -207,6 +209,7 @@ export async function createSharedDraft(
         name,
         purpose,
         scope.actorId,
+        body.regression === true,
       ],
     );
     const actualId = inserted.rowCount
@@ -267,6 +270,10 @@ export async function createSharedDraft(
           };
         }),
       );
+    }
+    if (inserted.rowCount && body.parentVersionId) {
+      await client.query(`UPDATE collaborative_draft_record dr SET regression=rc.review
+        FROM regression_version_case rc WHERE dr.draft_id=$1 AND rc.version_id=$2 AND dr.case_id=rc.case_id`, [actualId,body.parentVersionId]);
     }
     if (stableId)
       await client.query(

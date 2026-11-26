@@ -55,6 +55,7 @@ export function processingTools(
     processing: () => Promise<unknown>;
     confirmation: () => Promise<unknown>;
   },
+  processingModelRevision?: number,
 ) {
   const mutable = async () => {
     await store.access(proof, true);
@@ -196,13 +197,17 @@ export function processingTools(
             })
             .strict(),
           run: async ({ taskId, ...body }) => {
+            const submission =
+              processingModelRevision === undefined
+                ? body
+                : { ...body, modelRevision: processingModelRevision };
             const key =
               "round:" +
               taskId +
               ":" +
               proof.turnId +
               ":" +
-              sha256(canonicalJson(body));
+              sha256(canonicalJson(submission));
             const submitted = (
               await store.db.query(
                 "SELECT run_id FROM assistant_runtime_operation WHERE session_id=$1 AND operation_key=$2",
@@ -213,7 +218,7 @@ export function processingTools(
               await execution.beginProcessingRound(proof, taskId);
             const op = await execution.operation(proof, key, "processing", {
               taskId,
-              ...body,
+              ...submission,
             });
             const result = await createProcessingTaskRound(
               store.db,
@@ -221,7 +226,7 @@ export function processingTools(
               execution.operationScope(proof, op),
               taskId,
               op.id,
-              body,
+              submission,
             );
             await waits.processing();
             return result;

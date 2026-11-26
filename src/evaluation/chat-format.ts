@@ -9,7 +9,15 @@ export type ChatInput = {
 export type ChatCase = {
   input: ChatInput;
   metadata: Record<string, unknown>;
+  /** Reserved names can be ordinary data on a question selected from a text file. */
+  metadataMode?: "literal";
 };
+
+export const messagesVersionFormat = "messages-v1";
+
+export function singleTurnInput(question: string): ChatInput {
+  return { messages: [{ role: "user", content: question }] };
+}
 
 export function chatCsv(records: (ChatCase & { expectedOutput: string })[]) {
   const row = (values: string[]) =>

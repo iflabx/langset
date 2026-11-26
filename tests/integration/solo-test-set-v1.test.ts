@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { parse as parseCsv } from "csv-parse/sync";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -812,10 +813,14 @@ describe("Ticket 23 solo test set v1", () => {
     });
     expect(dataCsv.statusCode, dataCsv.body).toBe(200);
     expect(dataCsv.headers["content-type"]).toContain("text/csv");
-    expect(dataCsv.body).toContain("manual added,,\r\n");
-    expect(dataCsv.body).toContain("'=SUM(1,1)");
-    expect(dataCsv.body).toContain('"changed\nwith ""quotes"""');
-    expect(dataCsv.body).toContain("Metadata：中文,更新");
+    const rows = parseCsv<Record<string, string>>(dataCsv.body, { columns: true });
+    expect(rows.map(row => ({
+      input: JSON.parse(row.input), answer: row.expected_output, metadata: JSON.parse(row.metadata),
+    }))).toEqual(expect.arrayContaining([
+      { input: { messages: [{ role: "user", content: "manual added" }] }, answer: "", metadata: {} },
+      { input: { messages: [{ role: "user", content: "=SUM(1,1)" }] },
+        answer: 'changed\nwith "quotes"', metadata: { Metadata: "中文,更新" } },
+    ]));
     const provenanceCsv = await app.inject({
       method: "GET",
       url: `/api/projects/${projectId}/solo-test-sets/${created.json().testSet.id}/versions/${versionId}/provenance.csv`,

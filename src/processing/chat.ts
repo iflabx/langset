@@ -56,6 +56,7 @@ export function cleanChat(
         })),
       },
       metadata,
+      input.chat.metadataMode,
     ),
   );
 }
@@ -66,7 +67,8 @@ export function validateChatOutput(
 ): ProcessingOutput {
   const original = input.chat!;
   const proposal = isPlainObject(candidate.chat) ? candidate.chat : {};
-  if (Object.keys(proposal).some((k) => !["input", "metadata"].includes(k)))
+  if (Object.keys(proposal).some((k) => !["input", "metadata", "metadataMode"].includes(k)) ||
+      (proposal.metadataMode !== undefined && proposal.metadataMode !== original.metadataMode))
     throw new Error("invalid_chat_output");
   const inputValue = options.allowedFields.includes("question")
     ? proposal.input
@@ -95,7 +97,7 @@ export function validateChatOutput(
         }
       : proposal.metadata;
   }
-  const chat = readChatCase(inputValue, metadata);
+  const chat = readChatCase(inputValue, metadata, original.metadataMode);
   if (chat.input.messages.length !== original.input.messages.length)
     throw new Error("invalid_chat_output");
   const expectedOutput = options.allowedFields.includes("expectedOutput")

@@ -1,6 +1,8 @@
 import { BusinessError } from "../operations/errors.js";
 import {
   guardOperationCommit,
+  operationOrigin,
+  operationSelectionApproval,
   writeOperationReceipt,
   type AssistantGuard,
 } from "../operations/commit.js";
@@ -465,9 +467,12 @@ export async function applySelectionPreview(
         skipped: selected.length - added,
         revision: revision + 1,
       };
+      const approval = operationSelectionApproval(scope);
       await client.query(
-        "UPDATE selection_preview SET applied_at=now(),applied_ids=$2,apply_digest=$3,receipt=$4,applied_by=$5 WHERE id=$1",
-        [id, JSON.stringify(selectedIds), digest, receipt, scope.actorId],
+        `UPDATE selection_preview SET applied_at=clock_timestamp(),applied_ids=$2,apply_digest=$3,receipt=$4,
+           applied_by=$5,applied_origin=$6,applied_operation_id=$7,applied_confirmation_id=$8 WHERE id=$1`,
+        [id, JSON.stringify(selectedIds), digest, receipt, scope.actorId, operationOrigin(scope),
+          approval?.operationId ?? null, approval?.confirmationId ?? null],
       );
       await writeOperationReceipt(client, scope, {
         ...receipt,

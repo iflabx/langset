@@ -37,6 +37,7 @@ BEGIN
   error_code=CASE WHEN status IN('pending','running','paused','waiting','confirmation') THEN why ELSE error_code END
  WHERE session_id=sid;
  DELETE FROM assistant_runtime_message WHERE session_id=sid;
+ DELETE FROM evaluation_draft_trial WHERE session_id=sid;
  UPDATE assistant_runtime_event SET detail=jsonb_build_object('code',why) WHERE session_id=sid;
  UPDATE assistant_runtime_operation SET payload='{}',receipt=CASE WHEN kind='draft_mutation' THEN jsonb_build_object('completed',receipt->'completed','draftId',receipt->'draftId','recordId',receipt->'recordId') ELSE receipt END WHERE session_id=sid;
  UPDATE assistant_runtime_confirmation SET payload='{}',

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Activity } from "lucide-react";
+import { HelpLink } from "@/components/help-link";
 import { useQueryClient } from "@tanstack/react-query";
 import { createAdministrator, login, registerAccount } from "@/services/account";
 import { resetWorkspaceSession } from "@/services/workspace";
@@ -200,6 +201,9 @@ export function AccountGate({ setup }: { setup: boolean }) {
                     : "登录"}
             </button>
           </form>
+          {activeMode === "login" && <div className="mt-3">
+            <HelpLink article="permissions" section="login">登录遇到问题</HelpLink>
+          </div>}
           {error && (
             <p className="auth-error" role="alert">
               {error}

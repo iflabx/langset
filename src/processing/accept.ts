@@ -606,6 +606,7 @@ export async function acceptProcessingResults(
       value: unknown;
       runId: string;
       chat?: ChatCase;
+      chatFields?: ("question" | "metadata")[];
     }[] = [];
     if (replacingRows.length) {
       const current = await client.query(
@@ -621,29 +622,27 @@ export async function acceptProcessingResults(
         if (row.chat || before.chat) {
           if (!row.chat || !before.chat || !now.chat_case)
             throw new ProcessingError(409, "draft_field_conflict");
-          // A conversation (input + typed metadata) uses the existing whole-chat question revision.
-          const next = readChatCase(
-            row.adoptionFields.includes("question")
-              ? row.chat.input
-              : now.chat_case.input,
-            row.adoptionFields.includes("metadata")
-              ? row.chat.metadata
-              : now.chat_case.metadata,
-          );
-          const changed =
-            (row.adoptionFields.includes("question") &&
-              canonicalJson(before.chat.input) !== canonicalJson(next.input)) ||
-            (row.adoptionFields.includes("metadata") &&
-              canonicalJson(before.chat.metadata) !==
-                canonicalJson(next.metadata));
-          if (changed) {
-            if (Number(now.question_revision) !== before.revisions?.question)
+          const changes: ("question" | "metadata")[] = [];
+          for (const field of ["question", "metadata"] as const) {
+            const key = field === "question" ? "input" : field;
+            if (!row.adoptionFields.includes(field) || canonicalJson(before.chat[key]) === canonicalJson(row.chat[key])) continue;
+            if (Number(now[field + "_revision"]) !== before.revisions?.[field])
               throw new ProcessingError(409, "draft_field_conflict");
+            changes.push(field);
+          }
+          if (changes.length) {
+            if (changes.includes("metadata") && now.chat_case.metadataMode !== "literal" &&
+                canonicalJson(row.chat.metadata.turn_checks ?? null) !== canonicalJson(before.chat.metadata.turn_checks ?? null) &&
+                Number(now.question_revision) !== before.revisions?.question)
+              throw new ProcessingError(409, "draft_field_conflict");
+            const next = readChatCase(changes.includes("question") ? row.chat.input : now.chat_case.input,
+              changes.includes("metadata") ? row.chat.metadata : now.chat_case.metadata, now.chat_case.metadataMode);
             updates.push({
               id: row.originalId,
               field: "question",
               value: next.input.messages[0].content,
               chat: next,
+              chatFields: changes,
               runId: row.runId,
             });
           }
@@ -652,6 +651,8 @@ export async function acceptProcessingResults(
           if (row.chat && field !== "expectedOutput") continue;
           if (canonicalJson(before[field]) === canonicalJson(row[field]))
             continue;
+          if (now.chat_case && !before.chat && field !== "expectedOutput")
+            throw new ProcessingError(409, "draft_field_conflict");
           const column = field === "expectedOutput" ? "expected_output" : field;
           if (Number(now[`${column}_revision`]) !== before.revisions?.[field])
             throw new ProcessingError(409, "draft_field_conflict");
@@ -821,8 +822,9 @@ export async function acceptProcessingResults(
           if (update.chat) {
             await client.query(
               `UPDATE collaborative_draft_record SET question=$3,chat_case=$4,metadata=$5,
-               question_revision=question_revision+1,row_revision=row_revision+1,
-               field_attribution=jsonb_set(field_attribution,'{question}',jsonb_build_object('userId',$6::text,'at',now(),'processingRunId',$7::text),true),
+               question_revision=question_revision+('question'=ANY($8::text[]))::int,
+               metadata_revision=metadata_revision+('metadata'=ANY($8::text[]))::int,row_revision=row_revision+1,
+               field_attribution=field_attribution || (SELECT jsonb_object_agg(f,jsonb_build_object('userId',$6::text,'at',now(),'processingRunId',$7::text)) FROM unnest($8::text[]) f),
                updated_by=$6,updated_at=now() WHERE draft_id=$1 AND id=$2`,
               [
                 draftId,
@@ -832,6 +834,7 @@ export async function acceptProcessingResults(
                 JSON.stringify([]),
                 scope.actorId,
                 update.runId,
+                update.chatFields,
               ],
             );
             continue;

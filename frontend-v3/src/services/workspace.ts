@@ -171,6 +171,7 @@ export type TestSetTrashEntry = {
 export type SoloTestSetVersionDetail = {
   testSet: { id: string; name: string; purpose: string };
   version: {
+    regression?: boolean;
     id: string;
     label: string;
     recordCount: number;

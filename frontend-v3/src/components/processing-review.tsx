@@ -1,6 +1,6 @@
 import type { ChatCase } from "../../../src/evaluation/chat-format";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -160,8 +160,7 @@ export function SourceInfo({ value }: { value?: SourcePresentation | undefined }
           <DialogTrigger asChild>
             <Button
               size="sm"
-              variant="link"
-              className="h-auto px-0 py-1 text-xs"
+              variant="outline"
               onClick={(event) => event.stopPropagation()}
               onKeyDown={(event) => event.stopPropagation()}
             >
@@ -201,7 +200,7 @@ export function SourceInfo({ value }: { value?: SourcePresentation | undefined }
                           {stepList(group.positions, true)}
                         </div>
                         <a
-                          className="mt-2 inline-block text-primary hover:underline"
+                          className={buttonVariants({ variant: "outline", size: "sm", className: "mt-2" })}
                           href={group.href}
                         >
                           打开参考文件

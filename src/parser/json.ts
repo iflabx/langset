@@ -36,8 +36,9 @@ export function parseJson(source: string): unknown {
       while (offset < source.length) {
         if (source[offset] !== '"')
           throw new SyntaxError("Expected JSON object key");
+        const keyOffset = offset;
         const key = readString();
-        if (keys.has(key)) throw parserError("duplicate_field_name");
+        if (keys.has(key)) throw Object.assign(parserError("duplicate_field_name"), { offset: keyOffset, key });
         keys.add(key);
         skipWhitespace();
         if (source[offset] !== ":") throw new SyntaxError("Expected colon");
@@ -92,8 +93,13 @@ export function parseJson(source: string): unknown {
     offset += token.length;
   };
 
-  readValue(0);
-  skipWhitespace();
-  if (offset !== source.length) throw new SyntaxError("Trailing JSON content");
-  return JSON.parse(source);
+  try {
+    readValue(0);
+    skipWhitespace();
+    if (offset !== source.length) throw new SyntaxError("Trailing JSON content");
+    return JSON.parse(source);
+  } catch (error) {
+    if (error instanceof Error && !("offset" in error)) Object.assign(error, { offset });
+    throw error;
+  }
 }

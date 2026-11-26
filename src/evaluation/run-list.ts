@@ -52,6 +52,7 @@ export async function listEvaluationRuns(
   db: Database,
   actor: string,
   filter: {
+    scope: "ordinary" | "all";
     projectId?: string;
     versionId?: string;
     search: string;
@@ -68,6 +69,7 @@ export async function listEvaluationRuns(
        WHERE (actor.role='admin' OR pm.role=ANY($2::text[]))
          AND ($3::text IS NULL OR r.project_id=$3)
          AND ($8::text IS NULL OR r.version_id=$8)
+         AND ($9::boolean OR NOT EXISTS (SELECT 1 FROM regression_version rv WHERE rv.version_id=r.version_id))
          AND ($4='' OR EXISTS (
            SELECT 1 FROM unnest(ARRAY[r.name,p.name,r.version_name,r.version_label,r.application_name]) term
            WHERE strpos(lower(term),lower($4))>0
@@ -112,6 +114,7 @@ export async function listEvaluationRuns(
       terminalRuns,
       filter.offset,
       filter.versionId ?? null,
+      filter.scope === "all",
     ],
   );
   return {

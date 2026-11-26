@@ -160,7 +160,7 @@ export function MaterialRecordSelection({
             勾选本页
           </Button>
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             disabled={busy || !selected.length}
             onClick={() => {
@@ -183,7 +183,7 @@ export function MaterialRecordSelection({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" disabled={busy}>
+              <Button variant="outline" size="sm" disabled={busy}>
                 其他范围
               </Button>
             </DropdownMenuTrigger>

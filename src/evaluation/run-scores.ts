@@ -1,3 +1,4 @@
+import { evaluatorAssignmentKey, externalChecklistVersion } from "./score-checklist.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Config } from "../config.js";
@@ -29,7 +30,13 @@ const score = z.object({
   comment: z.string().max(32768).nullish(),
   timestamp: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }).optional(),
-  metadata: z.object({ evaluatorVersion: id.optional() }).nullish().catch(null),
+  metadata: z.object({
+    evaluator_version_id: id.optional().catch(undefined),
+    evaluatorVersion: id.optional().catch(undefined),
+    job_configuration_id: id.optional().catch(undefined),
+    evaluation_rule_id: id.optional().catch(undefined),
+    evaluator_id: id.optional().catch(undefined),
+  }).nullish().catch(null),
 });
 const scorePage = z.object({
   data: z.array(z.unknown()).max(100),
@@ -54,6 +61,8 @@ type Score = {
   source: "API" | "EVAL" | "ANNOTATION";
   comment: string | null;
   configId: string | null;
+  evaluatorConfigId?: string;
+  evaluatorAssignmentId?: string;
   evaluatorVersion: string | null;
   timestamp: string;
   updatedAt: string;
@@ -72,6 +81,10 @@ export async function refreshEvaluationScores(
   const run = await getRun(db, projectId, runId);
   if (run.score_mode !== "langfuse" || !terminalRuns.includes(run.status))
     throw new EvaluationProfileError(409, "evaluation_scores_unavailable");
+
+  const checklist = run.score_checklist;
+  const selectedAssignments = checklist?.version === externalChecklistVersion && checklist.environment
+    ? new Set(checklist.checks.map((check) => check.configId)) : undefined;
 
   const signal = AbortSignal.timeout(25_000);
   const token = randomUUID();
@@ -218,6 +231,13 @@ export async function refreshEvaluationScores(
               Date.parse(previous.updatedAt) >= Date.parse(updatedAt))
           )
             continue;
+          const evaluatorConfigId = entry.source === "EVAL"
+            ? safeId(entry.metadata?.job_configuration_id) : null;
+          // Langfuse v4 includes both identifiers in EVAL score execution metadata.
+          const ruleId = safeId(entry.metadata?.evaluation_rule_id);
+          const evaluatorId = entry.source === "EVAL" ? safeId(entry.metadata?.evaluator_id) : null;
+          const assignmentId = ruleId && evaluatorId ? evaluatorAssignmentKey(ruleId, evaluatorId) : null;
+          if (selectedAssignments && (!assignmentId || !selectedAssignments.has(assignmentId))) continue;
           found.set(entry.id, {
             id: entry.id,
             ordinal: item.ordinal,
@@ -230,7 +250,9 @@ export async function refreshEvaluationScores(
                 ? null
                 : redactEvaluationText(entry.comment, secrets),
             configId: safeId(entry.configId),
-            evaluatorVersion: safeId(entry.metadata?.evaluatorVersion),
+            ...(evaluatorConfigId && { evaluatorConfigId }),
+            ...(assignmentId && { evaluatorAssignmentId: assignmentId }),
+            evaluatorVersion: (entry.source === "EVAL" ? safeId(entry.metadata?.evaluator_version_id) : null) ?? safeId(entry.metadata?.evaluatorVersion),
             timestamp: entry.timestamp,
             updatedAt,
           });

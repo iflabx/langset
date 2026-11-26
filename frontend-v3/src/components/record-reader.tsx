@@ -95,10 +95,10 @@ export function useRecordDetail<T>({
     row,
     position,
     region,
-    open(index: number, event: MouseEvent<HTMLElement> | { currentTarget: HTMLElement }) {
+    open(index: number, event?: MouseEvent<HTMLElement> | { currentTarget: HTMLElement }) {
       const selected = rows[index];
       if (pending || selected === undefined) return;
-      trigger.current = event.currentTarget;
+      trigger.current = event?.currentTarget ?? null;
       lastRecordKey.current = rowKey(selected);
       setPosition(offset + index);
     },
@@ -146,6 +146,7 @@ export function RecordDetailSheet({
   navigation,
   onRestoreFocus,
   widthPreferenceKey,
+  initialWidth = defaultSheetWidth,
   children,
 }: {
   open: boolean;
@@ -155,9 +156,10 @@ export function RecordDetailSheet({
   navigation?: Navigation | undefined;
   onRestoreFocus?: (() => void) | undefined;
   widthPreferenceKey: string;
+  initialWidth?: number;
   children: ReactNode;
 }) {
-  const [width, setWidth] = useState(defaultSheetWidth);
+  const [width, setWidth] = useState(initialWidth);
   const [viewportWidth, setViewportWidth] = useState(defaultSheetWidth + sheetEdgeGap);
   const drag = useRef<{ pointerId: number; startX: number; startWidth: number; width?: number } | null>(null);
   const maxWidth = Math.max(minSheetWidth, viewportWidth - sheetEdgeGap);
@@ -167,7 +169,7 @@ export function RecordDetailSheet({
     if (!open) return;
     try {
       const savedWidth = Number(window.localStorage.getItem(widthPreferenceKey));
-      setWidth(Number.isSafeInteger(savedWidth) && savedWidth >= minSheetWidth ? savedWidth : defaultSheetWidth);
+      setWidth(Number.isSafeInteger(savedWidth) && savedWidth >= minSheetWidth ? savedWidth : initialWidth);
     } catch {
       // Keep the current width when browser settings block storage.
     }
@@ -178,7 +180,7 @@ export function RecordDetailSheet({
       drag.current = null;
       window.removeEventListener("resize", updateViewport);
     };
-  }, [open, widthPreferenceKey]);
+  }, [initialWidth, open, widthPreferenceKey]);
 
   function resize(nextWidth: number) {
     const adjustedWidth = Math.min(maxWidth, Math.max(minSheetWidth, Math.round(nextWidth)));

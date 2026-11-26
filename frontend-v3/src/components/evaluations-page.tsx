@@ -9,7 +9,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ClipboardCheck, Plus, Search } from "lucide-react";
+import { ArrowLeftRight, ClipboardCheck, Plus, Search } from "lucide-react";
 import {
   EvaluationRunDialog,
   evaluationExecutionLabels,
@@ -239,13 +239,18 @@ export function EvaluationsPage({
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title={fixedProject ? "评测" : "全部评测"}
+        description={fixedProject
+          ? "查看本项目的普通评测记录。回归运行请到对应回归集的「运行记录」查看。"
+          : "查看各项目的普通评测记录。回归运行请到所属项目的「回归测试」查看。"}
         actions={
-          (fixedProject ? access.canWrite : writable.length > 0) && (
+          <>
+            {fixedProject && <Button asChild variant="outline"><Link to="/projects/$projectId/evaluations/compare" params={{ projectId: fixedProject }} search={{ base: undefined, candidate: undefined }}><ArrowLeftRight />Agent 对比</Link></Button>}
+            {(fixedProject ? access.canWrite : writable.length > 0) && (
             <Button onClick={() => setCreating(true)}>
               <Plus className="size-4" />
               新建评测
             </Button>
-          )
+          )}</>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -420,14 +425,14 @@ export function EvaluationsPage({
                               : (evaluationExecutionLabels[run.status] ?? "待核对")}
                           </Badge>
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            {evaluationScoringLabels[run.scoring] ?? "待核对"}
-                            {run.scored > 0 && " · " + run.scored + " 条"}
+                            {run.scoring !== "complete" && run.scoring !== "partial" && (evaluationScoringLabels[run.scoring] ?? "待核对")}
+                            {run.scored > 0 && <span className="block">{run.scored} 题已收到至少一项评分</span>}
                           </p>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="block text-xs text-muted-foreground">已结束</span>
+                          <span className="block text-xs text-muted-foreground">执行进度</span>
                           <span className="mono block break-words text-xs">
-                            {run.finished}/{run.count} 条
+                            {run.finished}/{run.count} 题
                           </span>
                         </td>
                         <td className="px-4 py-3">
@@ -582,6 +587,7 @@ function NewEvaluation({
           {projectId && !binding && (
             <VersionPicker
               key={projectId}
+              ordinaryOnly
               projectId={projectId}
               value={version}
               onChange={setVersion}
@@ -593,25 +599,28 @@ function NewEvaluation({
   );
 }
 
-function VersionPicker({
+export function VersionPicker({
   projectId,
   value,
   onChange,
+  ordinaryOnly = false,
 }: {
   projectId: string;
   value: Version | undefined;
   onChange: (version: Version | undefined) => void;
+  ordinaryOnly?: boolean;
 }) {
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
   const search = useListSearch(setPage);
   const versions = useQuery({
-    queryKey: ["evaluation-versions", projectId, search.committedSearch, page],
+    queryKey: ["evaluation-versions", projectId, search.committedSearch, page, ordinaryOnly],
     queryFn: ({ signal }) => {
       const query = new URLSearchParams({
         search: search.committedSearch,
         offset: String((page - 1) * versionPageSize),
       });
+      if (ordinaryOnly) query.set("kind", "ordinary");
       return request<{ items: Version[]; total: number }>(
         "/api/projects/" + encodeURIComponent(projectId) + "/evaluation-versions?" + query,
         { signal },
@@ -676,7 +685,7 @@ function VersionPicker({
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={page === 1}
                 onClick={() => setPage(page - 1)}
               >
@@ -685,7 +694,7 @@ function VersionPicker({
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={page * versionPageSize >= (versions.data?.total ?? 0)}
                 onClick={() => setPage(page + 1)}
               >

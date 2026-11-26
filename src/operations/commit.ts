@@ -47,6 +47,7 @@ type Adapter = {
   receipt?: (db: Query, result?: unknown) => Promise<unknown>;
   origin: "legacy" | "runtime";
   sessionId: string;
+  selectionApproval?: { operationId: string; confirmationId: string };
   guard: (db: Query, action?: CommitAction) => Promise<void>;
   link: (db: Query, runId: string) => Promise<void>;
   background: (
@@ -112,6 +113,8 @@ export function withOperationScope<T>(
 }
 export const operationOrigin = (scope: OperationScope) =>
   caller(scope)?.origin ?? "manual";
+export const operationSelectionApproval = (scope: OperationScope) =>
+  caller(scope)?.selectionApproval;
 export const operationSession = (scope: OperationScope) =>
   caller(scope)?.sessionId;
 export const legacySession = (scope: OperationScope) => {

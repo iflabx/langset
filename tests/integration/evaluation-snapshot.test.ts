@@ -101,6 +101,8 @@ let observationReads = 0;
 let waitForTarget: ((question: string) => Promise<void>) | undefined;
 let pausedSnapshotRead: (() => Promise<void>) | undefined;
 let externalBrokenPage: string | undefined;
+let evaluatorDirectoryStatus = 404;
+let testEvaluationRules: unknown[] | undefined;
 const webhookPath = "/api/evaluation/remote-trigger";
 const webhookOrigin = "https://evaluation.example.test";
 let endpoint: string;
@@ -111,6 +113,8 @@ let setPath: string;
 
 const sessionPosts: Array<{ sessionId: string; message: string }> = [];
 const fakeSessions = new Map<string, { token: string; messages: { role: string; content: string }[] }>();
+const graphAssistant = "23dc0157-4879-4626-8467-0da3112f942f";
+const graphThreads = new Map<string, Array<{ type: string; content: string; id: string }>>();
 function fakeLangfuse() {
   return createServer(async (request, response) => {
     requests++;
@@ -126,6 +130,38 @@ function fakeLangfuse() {
     if (request.headers["content-encoding"] === "gzip")
       bytes = gunzipSync(bytes);
     const body = bytes.length ? JSON.parse(bytes.toString("utf8")) : {};
+    if (path.startsWith("/graph/")) {
+      if (request.headers["x-api-key"] !== "test-graph-access") return send({}, 401);
+      if (path === "/graph/assistants/" + graphAssistant && request.method === "GET")
+        return send({ assistant_id: graphAssistant, graph_id: "chat", name: "合成 LangChain" });
+      if (path === "/graph/threads" && request.method === "POST") {
+        const id = body.thread_id;
+        if (!id || graphThreads.has(id)) return send({}, 409);
+        graphThreads.set(id, []);
+        return send({ thread_id: id }, 201);
+      }
+      const match = /^\/graph\/threads\/([^/]+)\/runs\/stream$/u.exec(path);
+      const history = match && graphThreads.get(match[1]);
+      if (!history || request.method !== "POST" || body.assistant_id !== graphAssistant) return send({}, 404);
+      const [question] = body.input.messages;
+      if (body.input.messages.length !== 1 || !question.id) return send({}, 422);
+      history.push({ type: "human", id: question.id, content: question.content });
+      history.push({ type: "ai", id: randomUUID(), content: "首问：" + history[0].content + "；本轮：" + question.content });
+      const sse = (event: string, data: unknown) =>
+        response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      sse("metadata", { run_id: randomUUID(), attempt: 1 });
+      for (const name of ["lookup_archive", "compose_reply"]) {
+        const task = { id: randomUUID(), name };
+        sse("debug", { type: "task", step: 1, timestamp: stamp,
+          payload: { ...task, input: { messages: history.slice(-2, -1), api_key: "test-graph-access" } } });
+        sse("debug", { type: "task_result", step: 1, timestamp: stamp,
+          payload: { ...task, result: { messages: [history.at(-1)] }, error: null, interrupts: [] } });
+      }
+      sse("values", { messages: history });
+      sse("end", {});
+      return response.end();
+    }
     if (path.startsWith("/college/")) {
       if (path === "/college/api/sessions" && request.method === "POST") {
         const sessionId = randomUUID();
@@ -236,6 +272,30 @@ function fakeLangfuse() {
         207,
       );
     }
+    if (path === "/api/public/v2/evaluators" || path === "/api/public/v2/evaluation-rules") {
+      if (evaluatorDirectoryStatus !== 200) return send({}, evaluatorDirectoryStatus);
+      if (path.endsWith("/evaluators")) {
+        const second = url.searchParams.get("cursor") === "page-2";
+        return send({ data: [{ id: second ? "judge-b" : "judge-a", name: "同名评估器",
+          outputDefinition: { dataType: second ? "BOOLEAN" : "NUMERIC" } }],
+          meta: second ? {} : { cursor: "page-2" } });
+      }
+      return send({ data: testEvaluationRules ?? [
+        { id: "rule-a", name: "数值规则", enabled: true, sampling: 0.5, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-a" }] },
+        { id: "rule-b", name: "布尔规则", enabled: false, sampling: 1, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-b" }] },
+        { id: "rule-ambiguous", name: "共同规则", enabled: true, sampling: 1, filter: [], evaluatorAssignments: [{ evaluatorId: "judge-a" }, { evaluatorId: "judge-b" }] },
+      ], meta: {} });
+    }
+    if (path === "/api/public/v2/evaluators/judge-a/versions") return send({ data: [{
+      id: "ver-2", type: "llm_as_judge", version: 2, prompt: [{ role: "system", content: "历史评分提示词" }],
+      outputDefinition: { dataType: "NUMERIC", minValue: 0, maxValue: 1, scoreValueInstructions: "按引用完整度给分" },
+      modelConfig: null,
+    }], meta: {} });
+    if (path === "/api/public/v2/evaluators/judge-a") return send({
+      id: "judge-a", type: "llm_as_judge", version: 3, prompt: [{ role: "system", content: "检查回答是否引用材料" }],
+      outputDefinition: { dataType: "NUMERIC", minValue: 0, maxValue: 1, scoreValueInstructions: "按引用完整度给分" },
+      modelConfig: null, variableMapping: [{ variable: "answer", source: "output" }],
+    });
     if (path === "/api/public/v2/scores" && request.method === "GET") {
       const observations = (url.searchParams.get("observationId") ?? "").split(
         ",",
@@ -394,7 +454,7 @@ function fakeLangfuse() {
     if (path === "/api/public/dataset-items" && request.method === "POST") {
       const dataset = datasets.get(body.datasetName);
       if (!dataset || dataset.projectId !== scope) return send({}, 404);
-      const question = body.input?.question;
+      const question = body.input?.messages?.[0]?.content ?? body.input?.question;
       if (rejectedItemQuestion && question === rejectedItemQuestion) return send({}, 503);
       const ordinal = /^record (\d+)$/.exec(String(question))?.[1];
       if (ordinal === "44" && !rejectedWrite) {
@@ -488,7 +548,7 @@ beforeAll(async () => {
       soloOwnerMode: false,
       allowTestIdentity: false,
       modelEncryptionKey: key,
-      evaluationAllowedEndpoints: [endpoint, endpoint + "/dify", endpoint + "/college"],
+      evaluationAllowedEndpoints: [endpoint, endpoint + "/dify", endpoint + "/college", endpoint + "/graph"],
       evaluationWebhook: { url: webhookOrigin + webhookPath, peers: ["127.0.0.1"] },
     },
     { disableLegacyTestBootstrap: true },
@@ -580,7 +640,7 @@ function startWorker() {
       WORKER_TASK_GROUP: "ordinary",
       WORKER_HEALTH_PORT: "0",
       MODEL_ENCRYPTION_KEY: key,
-      EVALUATION_ALLOWED_ENDPOINTS: [endpoint, endpoint + "/dify", endpoint + "/college"].join(","),
+      EVALUATION_ALLOWED_ENDPOINTS: [endpoint, endpoint + "/dify", endpoint + "/college", endpoint + "/graph"].join(","),
       JOB_LEASE_DURATION_MS: "2400",
       JOB_HEARTBEAT_INTERVAL_MS: "500",
       JOB_INITIAL_BACKOFF_MS: "50",
@@ -716,7 +776,7 @@ it("uses exact published versions, stable IDs and paged reconciliation even when
     ordinal: 1,
     total: 600,
     label: "v1",
-    applicationInput: { question: "same text" },
+    applicationInput: { messages: [{ role: "user", content: "same text" }] },
     scoringOnly: { expectedOutput: { answer: "score-only-canary" } },
   });
   expect(JSON.stringify(example.applicationInput)).not.toContain(
@@ -731,7 +791,7 @@ it("uses exact published versions, stable IDs and paged reconciliation even when
     ),
   ).toMatchObject({
     label: "v2",
-    applicationInput: { question: "only in v2" },
+    applicationInput: { messages: [{ role: "user", content: "only in v2" }] },
   });
   await post(path, { mapping, confirmed: true }, viewer, 404);
   await post(path, { mapping }, headers, 422);
@@ -806,11 +866,24 @@ it("uses exact published versions, stable IDs and paged reconciliation even when
   expect(dataset.items.size).toBe(600);
 });
 
-it("validates mapping before remote writes and detects content, missing rows, identity and access drift", async () => {
+it("preserves historical question/history mappings and detects content, missing rows, identity and access drift", async () => {
   const version = await publish("映射与漂移", [
     record("small case"),
     record("another case", ""),
   ]);
+  // Recreate a version published before the messages contract, including its stored revisions.
+  const historicalId = version.split("/").at(-1)!;
+  await db.query("UPDATE test_set_version SET question_format=NULL WHERE id=$1", [historicalId]);
+  await db.query(`UPDATE case_revision SET input=input-'messages'
+    WHERE id IN (SELECT case_revision_id FROM resolve_version_members($1))`, [historicalId]);
+  const previousCsv = await app.inject({ url: version + "/data.csv", headers });
+  expect(previousCsv.body.split("\r\n")[0]).toBe("question,expected_output,metadata");
+  const child = await post(version + "/derived-versions", { operations: [] }, headers, 201);
+  const childPath = version.slice(0, version.lastIndexOf("/") + 1) + child.version.id;
+  const childCsv = await app.inject({ url: childPath + "/data.csv", headers });
+  expect(childCsv.body.split("\r\n")[0]).toBe("input,expected_output,metadata");
+  expect((await summary(childPath)).versionSummary.changes).toEqual({ modified: 0, added: 0, removed: 0 });
+  expect((await app.inject({ url: version + "/data.csv", headers })).body).toBe(previousCsv.body);
   const path = version + "/evaluation-sync";
   const beforeInvalid = requests;
   const invalid = { questionMode: "json-object" };
@@ -1554,13 +1627,16 @@ it("recovers a killed Worker before send and after full response but before rece
       "SELECT ordinal FROM evaluation_run_item WHERE run_id=$1 FOR UPDATE",
       [second.id],
     );
+    const lockerPid = (await receipt.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
     returnAnswer.release();
     await expect
       .poll(
         async () =>
           (
             await db.query(
-              "SELECT count(*)::int AS total FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%UPDATE evaluation_run_item SET status=''succeeded''%'",
+              // Each completed turn is checkpointed before the final run-item receipt.
+              "SELECT count(*)::int AS total FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND $1::int=ANY(pg_blocking_pids(pid)) AND query LIKE '%UPDATE evaluation_run_item SET %'",
+              [lockerPid],
             )
           ).rows[0].total,
         { timeout: 10000 },
@@ -1631,12 +1707,14 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
   expect(runLinks).toHaveLength(2);
   const originalWrites = [linkAttempts, traceAttempts];
   const firstReconcileRead = scoreReads.length;
-  function addScore(index: number, id: string, value: number, name = "合成评分") {
+  function addScore(index: number, id: string, value: number, name = "合成评分", evaluatorId?: string, versionId?: string) {
     const link = runLinks[index];
     remoteScores.push({
       id, value, traceId: link.traceId, observationId: link.observationId,
       datasetRunId: link.datasetRunId, name,
       dataType: "NUMERIC", source: "EVAL", timestamp: stamp,
+      comment: "合成评分理由 " + id,
+      ...(evaluatorId && { metadata: { job_configuration_id: evaluatorId, evaluator_version_id: versionId } }),
     });
   }
   addScore(0, "reconcile-zero", 0);
@@ -1680,8 +1758,20 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
       })).status()).toBe(200);
       page.setDefaultTimeout(15_000);
       await page.goto("/projects/" + projectId + "/evaluations/" + runId);
-      await page.getByText("已收到 1 条", { exact: true }).waitFor();
+      await page.getByText("平均分 0 · 已评 1/2 题", { exact: true }).waitFor();
+      expect(await page.getByRole("button", { name: "读取最新评分" }).count()).toBe(0);
       await page.getByRole("cell", { name: "0", exact: true }).waitFor();
+      const scoreSummary = page.getByRole("button", { name: /合成评分，平均分.*查看评分结果/ });
+      await scoreSummary.click();
+      const scoreDetails = page.getByRole("dialog", { name: "合成评分" });
+      await scoreDetails.getByRole("button", { name: /第 1 题，得分 0/ }).click();
+      await scoreDetails.getByText("合成评分理由 reconcile-zero", { exact: true }).waitFor();
+      await scoreDetails.getByRole("tab", { name: "评分规则" }).click();
+      await scoreDetails.getByText("数值评分", { exact: true }).waitFor();
+      await scoreDetails.getByRole("tab", { name: "评分结果" }).click();
+      await scoreDetails.getByText("合成评分理由 reconcile-zero", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await expect.poll(() => scoreSummary.evaluate(element => element === document.activeElement)).toBe(true);
     } else {
       await post(url + "/scores/reconcile", {}, headers, 202);
     }
@@ -1698,19 +1788,19 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     addScore(1, "reconcile-two", 2);
     beforeScoreReads = scoreReads.length;
     if (page) {
-      await page.getByText("已收到 2 条", { exact: true }).waitFor();
-      await page.getByText("评分完整性尚未确认", { exact: true }).waitFor();
+      await page.getByText("已评分 2/2 题", { exact: true }).waitFor();
+      await page.getByText("尚未指定每题需要哪些评分，无法核对是否收齐", { exact: true }).waitFor();
       addScore(0, "late-second-evaluator", 0.8, "内容完整性");
       await page.getByRole("columnheader", { name: "内容完整性", exact: true }).waitFor({ timeout: 25_000 });
       await page.getByRole("cell", { name: "0.8", exact: true }).waitFor();
-      await page.getByText("已收到 1 条", { exact: true }).waitFor();
-      await page.getByRole("cell", { name: "暂无", exact: true }).waitFor();
-      await page.getByRole("cell", { name: "2 项结果", exact: true }).waitFor();
+      await page.getByText("平均分 0.8 · 已评 1/2 题", { exact: true }).waitFor();
+      await page.getByRole("cell", { name: "尚未收到评分", exact: true }).waitFor();
+      await page.getByRole("cell", { name: "2 条评分记录", exact: true }).waitFor();
       await page.setViewportSize({ width: 390, height: 700 });
       const results = page.getByRole("region", { name: "评测结果表" });
       expect(await results.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.getByRole("button", { name: "查看第 1 条结果" }).click();
+      await page.getByRole("button", { name: "查看第 1 题结果" }).click();
       const panel = page.getByRole("dialog");
       await panel.getByRole("heading", { name: /实际回答|实际对话/u }).waitFor();
       await panel.getByRole("heading", { name: "期望输出", exact: true }).waitFor();
@@ -1719,7 +1809,7 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
       expect(await panel.locator("summary").filter({ hasText: "附加信息（Metadata）" }).evaluate(el => el.parentElement?.hasAttribute("open"))).toBe(true);
       await panel.locator(".overflow-y-auto").evaluate(el => { el.scrollTop = el.scrollHeight; });
       await panel.getByRole("button", { name: "下一条" }).click();
-      await panel.getByRole("heading", { name: "第 2 条结果" }).waitFor();
+      await panel.getByRole("heading", { name: "第 2 题结果" }).waitFor();
       await expect.poll(() => panel.locator(".overflow-y-auto").evaluate(el => el.scrollTop)).toBe(0);
       expect(await panel.locator("details[open]").count()).toBe(0);
       await expect.poll(() => panel.getByRole("button", { name: "下一条" }).isDisabled()).toBe(true);
@@ -1738,8 +1828,8 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     await expect.poll(() => runRead(url), { timeout: 10000 }).toMatchObject({
       reported: 2, repairActive: false, scoringCoverage: { scored: 2, eligible: 2 },
       scoreGroups: expect.arrayContaining([
-        { name: "内容完整性", source: "EVAL", configId: null, evaluatorVersion: null, items: 1, scores: 1 },
-        { name: "合成评分", source: "EVAL", configId: null, evaluatorVersion: null, items: 2, scores: 3 },
+        expect.objectContaining({ name: "内容完整性", source: "EVAL", configId: null, evaluatorVersion: null, items: 1, scores: 1, average: 0.8, trueCount: null }),
+        expect.objectContaining({ name: "合成评分", source: "EVAL", configId: null, evaluatorVersion: null, items: 2, scores: 3, average: null, trueCount: null }),
       ]),
     });
     expect((await runRead(url + "/items", viewer)).items).toMatchObject([
@@ -1753,13 +1843,19 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
     ]);
     expect(await runRead(url + "/items/1")).toMatchObject({previousOrdinal:null,nextOrdinal:2,position:1,reference:"score-only-canary",metadata:[{key:"topic",value:"合成"},{key:"context",value:'["earlier user question"]'}]});
     expect(await runRead(url + "/items/2")).toMatchObject({previousOrdinal:1,nextOrdinal:null,position:2});
-
+    if (page) {
+      await db.query("UPDATE evaluation_run SET ended_at=now()-interval '11 minutes',score_checked_at=now()-interval '2 minutes' WHERE id=$1", [runId]);
+      addScore(1, "late-coverage", 0.2, "内容完整性");
+      await page.reload();
+      await page.getByText("平均分 0.5", { exact: true }).waitFor();
+    }
   } finally {
     await browser?.close();
   }
   expect(scoreReads.slice(beforeScoreReads)).toEqual([
     { page: 1, observations: runLinks.map(link => link.observationId) },
     { page: 1, observations: runLinks.map(link => link.observationId) },
+    ...(browser ? [{ page: 1, observations: runLinks.map(link => link.observationId) }] : []),
   ]);
   const cursor = await db.query(
     "SELECT score_read_offset,score_read_page FROM evaluation_run WHERE id=$1",
@@ -1776,7 +1872,46 @@ it("EVAL-06 automatically reconciles late Langfuse links and reads scores withou
   expect(scoreReads).toHaveLength(readsAtExpiry + 1);
   expect([linkAttempts, traceAttempts]).toEqual(originalWrites);
   expect(targetPosts).toHaveLength(before + 2);
-}, 60_000);
+
+  addScore(0, "duplicate-name-first", 0, "同名评分", "evaluator-first");
+  addScore(1, "duplicate-name-second", 1, "同名评分", "evaluator-second");
+  await post(url + "/scores/refresh", {}, headers, 200);
+  expect(await runRead(url, viewer)).toMatchObject({ scoreGroups: expect.arrayContaining([
+    expect.objectContaining({ name: "同名评分", evaluatorIdentity: "evaluator-first", items: 1, average: 0,
+      evaluatorUrl: endpoint + "/project/" + remoteProjectId + "/evals/evaluator-first" }),
+    expect.objectContaining({ name: "同名评分", evaluatorIdentity: "evaluator-second", items: 1, average: 1 }),
+  ]) });
+  const duplicateScores = url + "/score-items?source=EVAL&name=" + encodeURIComponent("合成评分");
+  expect(await runRead(duplicateScores + "&limit=1&offset=1", viewer))
+    .toEqual({ total: 2, items: [{ ordinal: 2, count: 2, value: null }] });
+  const scoreItems = url + "/score-items?source=EVAL&name=" + encodeURIComponent("同名评分");
+  expect(await runRead(scoreItems + "&evaluatorIdentity=evaluator-first", viewer))
+    .toEqual({ total: 1, items: [{ ordinal: 1, count: 1, value: 0 }] });
+  expect(await runRead(scoreItems + "&evaluatorIdentity=evaluator-second", viewer))
+    .toEqual({ total: 1, items: [{ ordinal: 2, count: 1, value: 1 }] });
+  addScore(0, "rule-detail", 1, "同名评分", "rule-a", "ver-2");
+  await post(url + "/scores/refresh", {}, headers, 200);
+  const configUrl = url + "/score-rules?source=EVAL&name=" + encodeURIComponent("同名评分") + "&evaluatorIdentity=rule-a&evaluatorVersion=ver-2";
+  expect(await runRead(configUrl, viewer)).toMatchObject({ status: "unsupported" });
+  try {
+    evaluatorDirectoryStatus = 200;
+    expect(await runRead(configUrl, viewer)).toMatchObject({ status: "available", exact: true, version: 2,
+      standard: { min: 0, max: 1, instructions: "按引用完整度给分" }, prompt: [{ role: "system", content: "历史评分提示词" }],
+      inputs: ["answer · 应用回答"], rule: { sampling: 0.5 }, model: "跟随 Langfuse 项目默认模型" });
+    await runRead(configUrl.replace("rule-a", "judge-b"), viewer, 404);
+    evaluatorDirectoryStatus = 403;
+    await runRead(configUrl, viewer, 502);
+  } finally { evaluatorDirectoryStatus = 404; }
+  const other = await post("/api/projects", { name: "评分详情权限隔离" }, headers, 201);
+  await runRead(configUrl.replace(projectId, other.project.id), viewer, 404);
+  await runRead(scoreItems.replace(projectId, other.project.id), headers, 404);
+  await runRead(scoreItems.replace(projectId, other.project.id), viewer, 404);
+  expect(await runRead(url + "/items/1", viewer)).toMatchObject({
+    scores: expect.arrayContaining([expect.objectContaining({
+      id: "duplicate-name-first", comment: "合成评分理由 duplicate-name-first",
+    })]),
+  });
+}, 75_000);
 
 it("EVAL-06 reads late typed scores from a verified root, preserves duplicate identities, and exports a scoped safe CSV", async () => {
   const rawQuestion = '="中文，带引号"\n下一行';
@@ -1828,7 +1963,7 @@ it("EVAL-06 reads late typed scores from a verified root, preserves duplicate id
   expect(first && second).toBeTruthy();
   const root = observations.get(String(first!.observationId))!.attributes;
   expect(JSON.parse(root["langfuse.observation.input"])).toEqual({
-    question: rawQuestion,
+    messages: [{ role: "user", content: rawQuestion }],
   });
   expect(JSON.parse(root["langfuse.observation.output"])).toEqual({
     answer: "合成答复 " + rawQuestion,
@@ -1837,10 +1972,8 @@ it("EVAL-06 reads late typed scores from a verified root, preserves duplicate id
     answer: "score-only-canary",
   });
   expect(JSON.parse(root["langfuse.experiment.item.metadata"])).toMatchObject({
-    entries: [
-      { key: "topic", value: "合成" },
-      { key: "context", value: '["earlier user question"]' },
-    ],
+    topic: "合成",
+    context: '["earlier user question"]',
   });
   expect(JSON.parse(root["langfuse.experiment.metadata"])).toMatchObject({
     langset_run_id: run.id,
@@ -1968,12 +2101,16 @@ it("EVAL-06 reads late typed scores from a verified root, preserves duplicate id
         source: "ANNOTATION",
         items: 1,
         scores: 1,
+        average: null,
+        trueCount: null,
       }),
       expect.objectContaining({
         name: "遵循要求",
         source: "EVAL",
         items: 1,
         scores: 1,
+        average: null,
+        trueCount: 1,
       }),
     ]),
   });
@@ -2261,6 +2398,39 @@ it("executes a random frozen sample through the SDK and reuses synchronized data
   expect(result.snapshotId).toBe((await runRead(getRun(first.id))).snapshotId);
 }, 60000);
 
+it("repeats a regression run with the exact item and requirement selection, retries idempotently and checks source/config",async()=>{
+  const root="/api/projects/"+projectId;
+  const created=await post(root+"/regression/drafts",{name:"按上次配置运行"},headers,200);
+  const draft=root+"/collaborative-drafts/"+created.draft.id;
+  for(const question of ["首次","固定二","固定三"]){
+    await post(draft+"/records",{chat:{input:{messages:[{role:"user",content:question}]},metadata:{}}},headers,201);
+  }
+  const frozen=await post(draft+"/publish",{revision:(await runRead(draft)).draft.revision},headers,201);
+  const path=setPath+"/"+frozen.testSet.id+"/versions/"+frozen.version.id, scope=path+"/evaluation-runs";
+  const checks=[{ordinal:2,key:"first"},{ordinal:3,key:"first"}];
+  const original=await post(scope,{...(await intent(path,2)),selection:"sequential",regressionOrdinals:[2,3],regressionChecks:checks});
+  expect((await done(original.id)).status).toBe("completed");
+  const repeat={repeatRunId:original.id,requestKey:randomUUID()};
+  const [a,b]=await Promise.all([post(scope,repeat),post(scope,repeat)]);
+  expect(a.id).toBe(b.id);
+  const state=(await db.query("SELECT regression_checks,parent_run_id,item_count FROM evaluation_run WHERE id=$1",[a.id])).rows[0];
+  expect(state).toMatchObject({regression_checks:checks,parent_run_id:original.id,item_count:2});
+  expect((await db.query("SELECT ordinal FROM evaluation_run_item WHERE run_id=$1 ORDER BY ordinal",[a.id])).rows.map(x=>x.ordinal)).toEqual([2,3]);
+  const other=await publish("不同来源版本",[record("无关题目")]);
+  expect((await post(other+"/evaluation-runs",{...repeat,requestKey:randomUUID()},headers,409)).error.code).toBe("evaluation_parent_invalid");
+  expect((await done(a.id)).status).toBe("completed");
+  // A changed application revision must disable fast repeat. Restore the profile for unrelated fixtures.
+  try{
+    await db.query(`INSERT INTO evaluation_profile_revision(profile_id,revision,settings,credential,updated_by,check_code,checked_at)
+      SELECT profile_id,revision+1,settings,credential,updated_by,check_code,checked_at FROM evaluation_profile_revision WHERE profile_id=$1 AND revision=$2`,[application.id,application.revision]);
+    await db.query("UPDATE evaluation_profile SET current_revision=$2+1 WHERE id=$1",[application.id,application.revision]);
+    expect((await post(scope,{...repeat,requestKey:randomUUID()},headers,409)).error.code).toBe("evaluation_preview_changed");
+  }finally{
+    await db.query("UPDATE evaluation_profile SET current_revision=$2 WHERE id=$1",[application.id,application.revision]);
+    await db.query("DELETE FROM evaluation_profile_revision WHERE profile_id=$1 AND revision=$2+1",[application.id,application.revision]);
+  }
+},60000);
+
 it("rejects unsupported run mapping before jobs or remote writes, retaining synchronization support", async () => {
   const path = await publish("仅单轮受理", [
     record('{"query":"仍然作为文字发送"}'),
@@ -2388,6 +2558,53 @@ async function chatRun(path: string, target: { id: string; revision: number }, c
   expect(replay.id).toBe(run.id);
   return run.id as string;
 }
+
+it("evaluates independent single- and multi-turn cases through an Agent Server assistant and links each final answer", async () => {
+  const settings = "/api/settings/evaluation/" + projectId + "/profiles";
+  const { profile } = await post(settings, {
+    kind: "application", protocol: "langgraph", assistantId: graphAssistant,
+    name: "合成 LangChain", endpoint: endpoint + "/graph", multiTurn: true,
+    enabled: true, expectedRevision: 0, timeoutSeconds: 15, concurrency: 2,
+    credential: { action: "replace", secret: "test-graph-access" }, confirmTarget: true,
+  }, headers, 201);
+  const draft = await createChatDraft("LangChain 消息与会话");
+  for (const questions of [["借阅期限"], ["图书馆开放时间", "周末呢"]]) {
+    const { expectedOutput, ...chat } = chatRecord(questions);
+    await post(draft + "/records", { chat, expectedOutput }, headers, 201);
+  }
+  const path = await publishChatDraft(draft);
+  const { id: run } = await post(path + "/evaluation-runs", {
+    ...await intent(path, 2), applicationId: profile.id, applicationRevision: profile.revision, scoreMode: "langfuse",
+  });
+  const finished = await done(run);
+  expect(finished).toMatchObject({ status: "completed", reported: 2, counts: { succeeded: 2 }, chatRequests: 3, controlRequests: 2 });
+  const first = await runRead(getRun(run) + "/items/1");
+  const second = await runRead(getRun(run) + "/items/2");
+  expect(first.answer).toBe("首问：借阅期限；本轮：借阅期限");
+  expect(second.answer).toBe("首问：图书馆开放时间；本轮：周末呢");
+  expect(second.turns).toHaveLength(2);
+  const histories = [...graphThreads.values()].map(messages => messages.filter(m => m.type === "human").map(m => m.content));
+  expect(histories).toContainEqual(["借阅期限"]);
+  expect(histories).toContainEqual(["图书馆开放时间", "周末呢"]);
+  expect(second.turns.every((t: { provider?: unknown }) => t.provider === undefined)).toBe(true);
+  for (const [ordinal, turn] of [[1, 1], [2, 1], [2, 2]]) {
+    const process = await runRead(getRun(run) + "/items/" + ordinal + "/process?turn=" + turn, viewer);
+    expect(process.nodes.map((n: { name: string }) => n.name)).toEqual(["lookup_archive", "compose_reply"]);
+    expect(process.nodes.every((n: { status: string }) => n.status === "completed")).toBe(true);
+    expect(JSON.stringify(process)).not.toContain("test-graph-access");
+  }
+  expect(JSON.stringify([first, second])).not.toContain("test-graph-access");
+  const sdk = new LangfuseClient({ baseUrl: endpoint, publicKey, secretKey });
+  const receipts = links.filter(link => link.runName === finished.runName);
+  expect(receipts).toHaveLength(2);
+  for (const receipt of receipts) {
+    sdk.score.create({ id: randomUUID(), traceId: String(receipt.traceId), observationId: String(receipt.observationId),
+      name: "会话验证", value: 1, dataType: "NUMERIC" });
+  }
+  await sdk.score.flush();
+  await post(getRun(run) + "/scores/refresh", {}, headers, 200);
+  expect(await runRead(getRun(run))).toMatchObject({ scoringCoverage: { scored: 2, eligible: 2 } });
+});
 
 it("EVAL-05 imports, edits and publishes the frozen chat format, then runs both real SDK protocol chains", async () => {
   const data = [
@@ -2632,13 +2849,11 @@ it.runIf(Boolean(browserOrigin))("EVAL-05 browser downloads, imports, edits and 
 
     const draft = await createChatDraft("EVAL-05 浏览器模板");
     await page.goto("/projects/" + projectId + "/test-sets/drafts/" + draft.split("/").at(-1));
-    await page.getByRole("tab", { name: /添加资料/u }).click();
+    await page.getByRole("button", { name: "从已有资料选题", exact: true }).click();
     await page.getByRole("checkbox", { name: "选择 chat-template_v2.csv" }).check();
-    await page.getByRole("radio", { name: "全部选取", exact: true }).check();
-    await page.getByRole("button", { name: "生成预览", exact: true }).click();
-    await page.getByRole("button", { name: "确认加入草稿（1）" }).click();
-    await page.getByRole("tab", { name: /草稿记录/u }).click();
-    await page.getByRole("tabpanel", { name: /草稿记录/u }).getByText("演示办公室什么时候开放？", { exact: true }).click();
+    await page.getByRole("button", { name: "预览题目", exact: true }).click();
+    await page.getByRole("button", { name: "加入 1 道题", exact: true }).click();
+    await page.getByRole("row").getByText("演示办公室什么时候开放？", { exact: true }).click();
     await page.getByLabel("第 2 轮提问").fill("多轮浏览器编辑");
     const [save] = await Promise.all([
       page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().includes("/records/")),
@@ -2646,10 +2861,10 @@ it.runIf(Boolean(browserOrigin))("EVAL-05 browser downloads, imports, edits and 
     ]);
     expect(save.ok(), await save.text()).toBe(true);
     await page.reload();
-    await page.getByRole("tabpanel", { name: /草稿记录/u }).getByText("演示办公室什么时候开放？", { exact: true }).click();
+    await page.getByRole("row").getByText("演示办公室什么时候开放？", { exact: true }).click();
     expect(await page.getByLabel("第 2 轮提问").inputValue()).toBe("多轮浏览器编辑");
     const published = page.waitForResponse((response) => response.url().endsWith("/publish"));
-    await page.getByRole("button", { name: "创建 v1" }).click();
+    await page.getByRole("button", { name: "发布为 v1" }).click();
     const publishResponse = await published;
     expect(publishResponse.status(), await publishResponse.text()).toBe(201);
     const receipt = await publishResponse.json();
@@ -4066,3 +4281,335 @@ it.runIf(Boolean(browserOrigin))("background refresh preserves raw, version and 
     await context.close();
   } finally { await browser.close(); }
 }, 180000);
+
+async function putChecklist(path: string, payload: object, actor = headers, status = 200) {
+  const response = await app.inject({ method: "PUT", url: path, headers: actor, payload });
+  expect(response.statusCode, response.body).toBe(status);
+  return response.json();
+}
+
+it("freezes the score checklist and reconciles required scores without resending the application request", async () => {
+  const row = record("EV-01 合成问题", "评测参考答案");
+  const path = await publish("外部评测必评项", [row]);
+  const settings = path + "/evaluation-runs/checklist";
+  const initial = await runRead(settings);
+  expect(initial).toMatchObject({ revision: 0, checks: [] });
+  expect(await runRead(settings + "/candidates", viewer, 404)).toHaveProperty("error");
+  const history = await post(path + "/evaluation-runs", { ...await intent(path, 1), scoreMode: "langfuse" });
+  const historyRun = await done(history.id);
+  const historyLink = links.find(value => value.runName === historyRun.runName)!;
+  for (const [id, name] of [["ev01-answer", "答案质量"], ["ev01-process", "回答格式"]]) {
+    remoteScores.push({ id, name, traceId: historyLink.traceId, observationId: historyLink.observationId,
+      datasetRunId: historyLink.datasetRunId, dataType: "NUMERIC", source: "EVAL", value: 0, timestamp: stamp,
+      metadata: { job_configuration_id: id } });
+  }
+  await post(getRun(history.id) + "/scores/refresh", {}, headers, 200);
+  expect(await runRead(settings + "/candidates")).toMatchObject({ source: "history", candidates: expect.arrayContaining([
+    { id: "ev01-answer", label: "答案质量", type: "NUMERIC" },
+    { id: "ev01-process", label: "回答格式", type: "NUMERIC" },
+  ]) });
+  const checks = [
+    { label: "答案质量", configId: "ev01-answer", rule: "minimum", minimum: 0.8 },
+    { label: "回答格式", configId: "ev01-process", rule: "received" },
+  ];
+  const input = { revision: 0, connection: initial.connection, checks };
+  await putChecklist(settings, input, viewer, 404);
+  await putChecklist(settings, { ...input, checks: [checks[0], checks[0]] }, headers, 422);
+  await putChecklist(settings, { ...input, connection: { ...input.connection, revision: input.connection.revision + 1 } }, headers, 409);
+  await putChecklist(settings, input);
+  expect(await runRead(path + "/evaluation-runs")).toMatchObject({
+    requiredScores: { revision: 1, labels: ["答案质量", "回答格式"] },
+  });
+  const checklist = { version: "external-scores-v1", revision: 1 };
+  await post(path + "/evaluation-runs", { ...await intent(path, 1), scoreMode: "langfuse", scoringRevision: 0 }, headers, 409);
+  const intentBody = { ...await intent(path, 1), scoreMode: "langfuse", checklist, scoringRevision: 1 };
+  const { id } = await post(path + "/evaluation-runs", intentBody);
+  const run = await done(id);
+  expect(run).toMatchObject({ status: "completed", reported: 1, checklist: { version: "external-scores-v1" } });
+  const link = links.find((value) => value.runName === run.runName)!;
+  const url = getRun(id);
+  expect(await runRead(url + "/items/1")).toMatchObject({ reference: "评测参考答案" });
+  expect((await runRead(url + "/items/1")).answer).not.toBe("评测参考答案");
+  const root = observations.get(String(link.observationId));
+  expect(JSON.parse(root!.attributes["langfuse.experiment.item.expected_output"]!)).toEqual({ answer: "评测参考答案" });
+  expect(root?.output).toBeTruthy();
+  expect(JSON.stringify(root?.output)).not.toContain("评测参考答案");
+  const score = { traceId: link.traceId, observationId: link.observationId, datasetRunId: link.datasetRunId,
+    name: "EV-01 同名评分", dataType: "NUMERIC", source: "EVAL", timestamp: stamp };
+  remoteScores.push(
+    { ...score, id: "ev01-first", configId: null, value: 0, metadata: { job_configuration_id: "ev01-answer" } },
+    { ...score, id: "ev01-other", configId: "ev01-answer", value: 1, metadata: { job_configuration_id: "other" } },
+  );
+  const before = targetPosts.length;
+  expect(await post(url + "/scores/refresh", {}, viewer, 404)).toMatchObject({ error: { code: expect.any(String) } });
+  await post(url + "/scores/refresh", {}, headers, 200);
+  expect((await runRead(url + "/items", viewer)).items[0]).toMatchObject({
+    checklist: { required: 2, received: 1, verdict: "failed",
+      checks: [{ id: "required-1", state: "failed" }, { id: "required-2", state: "waiting" }] },
+  });
+  expect(await runRead(url + "/items?scoring=failed&limit=1")).toMatchObject({ total: 1, items: [{ ordinal: 1 }] });
+  expect(await runRead(url + "/items?scoring=waiting&limit=1")).toMatchObject({ total: 1, items: [{ ordinal: 1 }] });
+  expect(await runRead(url + "/items?scoring=complete&limit=1")).toMatchObject({ total: 0, items: [] });
+  remoteScores.push({ ...score, id: "ev01-late", configId: null, value: 1,
+    metadata: { evaluatorVersion: "2", job_configuration_id: "ev01-process" } });
+  await post(url + "/scores/refresh", {}, headers, 200);
+  await post(url + "/scores/refresh", {}, headers, 200);
+  expect((await runRead(url + "/items")).items[0]).toMatchObject({ scoreCount: 3, checklist: { received: 2, verdict: "failed" } });
+  expect(await runRead(url)).toMatchObject({ checklistSummary: { planned: 1, decided: 1, passed: 0, applicable: 1, complete: 1 } });
+  expect(targetPosts).toHaveLength(before);
+  expect(await runRead(url + "/items?scoring=waiting&limit=1")).toMatchObject({ total: 0, items: [] });
+  expect(await runRead(url + "/items?scoring=complete&limit=1")).toMatchObject({ total: 1, items: [{ ordinal: 1 }] });
+  const updated = await putChecklist(settings, { ...input, revision: 1, checks: [checks[1]] });
+  expect(updated).toMatchObject({ revision: 2, checks: [checks[1]] });
+  await putChecklist(settings, { ...input, revision: 1 }, headers, 409);
+  expect(await post(path + "/evaluation-runs", intentBody)).toMatchObject({ id });
+  await post(path + "/evaluation-runs", { ...intentBody, checklist: { ...checklist, revision: 2 } }, headers, 409);
+  const fresh = { ...await intent(path, 1), scoreMode: "langfuse", checklist };
+  await post(path + "/evaluation-runs", fresh, headers, 409);
+  const next = await post(path + "/evaluation-runs", { ...fresh, checklist: { ...checklist, revision: 2 } });
+  await putChecklist(settings, { ...input, revision: 2, checks: [] });
+  expect(await runRead(path + "/evaluation-runs")).not.toHaveProperty("requiredScores");
+  await done(next.id);
+  expect((await runRead(url + "/items")).items[0].checklist.received).toBe(2);
+  expect((await runRead(getRun(next.id) + "/items")).items[0].checklist.received).toBe(0);
+  // A terminal parent can contain an item the worker never sent.
+  const childSource = await runRead(getRun(next.id));
+  await db.query("UPDATE evaluation_run_item SET status='not_sent',send_started_at=NULL WHERE run_id=$1", [next.id]);
+  const retry = await intent(path, 1, { parentRunId: next.id, snapshotId: childSource.snapshotId, unsentOnly: true });
+  await db.query("UPDATE evaluation_run SET connection_revision=connection_revision+1 WHERE id=$1", [next.id]);
+  expect(await post(path + "/evaluation-runs", retry, headers, 409)).toMatchObject({
+    error: { code: "evaluation_score_connection_changed" },
+  });
+  await db.query("UPDATE evaluation_run SET connection_revision=connection_revision-1 WHERE id=$1", [next.id]);
+  const child = await post(path + "/evaluation-runs", retry);
+  expect(await done(child.id)).toMatchObject({ checklist: { version: "external-scores-v1", collectionOnly: true } });
+  await db.query(
+    `WITH created AS (
+       INSERT INTO deletion_event(id,project_id,target_type,target_id,status,preview_hash,closure,initiated_by)
+       SELECT $1,$2,'test_set_version',$3,'confirmed','synthetic','{}'::jsonb,owner_id
+       FROM project WHERE id=$2 RETURNING id
+     ) INSERT INTO deletion_lock(event_id,project_id,object_type,object_id)
+     SELECT id,$2,'test_set_version',$3 FROM created`,
+    [randomUUID(), projectId, run.source.versionId],
+  );
+  expect(await runRead(url)).not.toHaveProperty("checklistSummary");
+  await putChecklist(settings, { ...input, revision: 3 }, headers, 409);
+  const locked = (await runRead(url + "/items")).items[0];
+  expect(locked).not.toHaveProperty("checklist");
+  expect(locked.scoreCount).toBe(3);
+});
+
+it("lists the paginated scoring directory and verifies the chosen identity and type", async () => {
+  const path = await publish("评分器目录", [record("目录查询")]);
+  const settings = path + "/evaluation-runs/checklist";
+  const initial = await runRead(settings);
+  const input = { revision: 0, connection: initial.connection };
+  const { evaluatorAssignmentKey } = await import("../../src/evaluation/score-checklist.js");
+  const ruleA = evaluatorAssignmentKey("rule-a", "judge-a");
+  const ruleB = evaluatorAssignmentKey("rule-b", "judge-b");
+  const sharedB = evaluatorAssignmentKey("rule-ambiguous", "judge-b");
+  evaluatorDirectoryStatus = 200;
+  try {
+    expect(await runRead(settings + "/candidates")).toMatchObject({ source: "directory", candidates: [
+      { id: ruleA, type: "NUMERIC", enabled: true, partial: true },
+      { id: evaluatorAssignmentKey("rule-ambiguous", "judge-a"), type: "NUMERIC" },
+      { id: ruleB, type: "BOOLEAN", enabled: false },
+      { id: sharedB, type: "BOOLEAN" },
+    ] });
+    await putChecklist(settings, { ...input, checks: [{ configId: ruleA, label: "同名评估器", rule: "boolean" }] }, headers, 422);
+    await putChecklist(settings, { ...input, checks: [{ configId: "unlisted", label: "同名评估器", rule: "received" }] }, headers, 422);
+    const saved = await putChecklist(settings, { ...input, checks: [{ configId: sharedB, label: "自填名称", rule: "boolean" }] });
+    expect(saved.checks).toEqual([{ configId: sharedB, label: "同名评估器", rule: "boolean" }]);
+    const { id } = await post(path + "/evaluation-runs", { ...await intent(path, 1), scoreMode: "langfuse",
+      checklist: { version: "external-scores-v1", revision: 1 } });
+    const run = await done(id);
+    const link = links.find(value => value.runName === run.runName)!;
+    const score = { traceId: link.traceId, observationId: link.observationId, datasetRunId: link.datasetRunId,
+      name: "同名评估器", dataType: "BOOLEAN", source: "EVAL", timestamp: stamp, value: 1 };
+    remoteScores.push({ ...score, id: "same-rule-other-evaluator",
+      metadata: { job_configuration_id: "rule-ambiguous", evaluation_rule_id: "rule-ambiguous", evaluator_id: "judge-a" } });
+    const url = getRun(id);
+    await post(url + "/scores/refresh", {}, headers, 200);
+    expect(await runRead(url + "/items?scoring=waiting")).toMatchObject({ total: 1 });
+    remoteScores.push({ ...score, id: "selected-rule-and-evaluator",
+      metadata: { job_configuration_id: "rule-ambiguous", evaluation_rule_id: "rule-ambiguous", evaluator_id: "judge-b" } });
+    await post(url + "/scores/refresh", {}, headers, 200);
+    expect(await runRead(url + "/items?scoring=passed")).toMatchObject({ total: 1 });
+    evaluatorDirectoryStatus = 403;
+    expect(await runRead(settings + "/candidates", headers, 502)).toMatchObject({ error: { code: "evaluation_catalog_unauthorized" } });
+    expect((await runRead(settings)).checks).toEqual(saved.checks);
+
+    remoteScores.push({ ...score, id: "legacy-single-rule", dataType: "NUMERIC",
+      metadata: { job_configuration_id: "rule-a" } });
+    await post(url + "/scores/refresh", {}, headers, 200);
+    evaluatorDirectoryStatus = 404;
+    const legacy = await putChecklist(settings, { ...input, revision: saved.revision, checks: [
+      { configId: "rule-a", label: "同名评估器", rule: "received" },
+      { configId: "rule-ambiguous", label: "同名评估器", rule: "received" },
+    ] });
+
+    evaluatorDirectoryStatus = 200;
+    expect(await runRead(settings + "/candidates")).toMatchObject({ source: "directory", settingsRevision: legacy.revision, candidates: [
+      { id: "rule-a", type: "NUMERIC", enabled: true, partial: true },
+      { id: evaluatorAssignmentKey("rule-ambiguous", "judge-a"), type: "NUMERIC" },
+      { id: ruleB, type: "BOOLEAN", enabled: false },
+      { id: sharedB, type: "BOOLEAN" },
+    ] });
+    expect(await runRead(settings)).toMatchObject({ revision: legacy.revision, checks: legacy.checks });
+    const updated = await putChecklist(settings, { ...input, revision: legacy.revision, checks: [
+      { ...legacy.checks[0], rule: "minimum", minimum: 0.8 }, legacy.checks[1],
+    ] });
+    expect(updated.checks).toEqual([
+      { configId: "rule-a", label: "同名评估器", rule: "minimum", minimum: 0.8 }, legacy.checks[1],
+    ]);
+  } finally {
+    evaluatorDirectoryStatus = 404;
+  }
+});
+
+it("freezes inline scoring choices without changing version defaults and brings them into reruns", async () => {
+  const path = await publish("本次评分配置", [record("同一题按本次设置评分")]);
+  const endpoint = path + "/evaluation-runs";
+  const settings = endpoint + "/checklist";
+  const { evaluatorAssignmentKey } = await import("../../src/evaluation/score-checklist.js");
+  const configId = evaluatorAssignmentKey("rule-a", "judge-a");
+  const booleanId = evaluatorAssignmentKey("rule-b", "judge-b");
+  const numeric = { configId, label: "同名评估器", rule: "minimum" };
+  evaluatorDirectoryStatus = 200;
+  try {
+    const { connection } = await runRead(settings);
+    const defaults = await putChecklist(settings, { revision: 0, connection, checks: [{ ...numeric, minimum: 0.5 }] });
+    expect((await runRead(endpoint)).scoreDefaults).toEqual(defaults.checks);
+
+    const scoreChecks = [{ ...numeric, minimum: 0.8 },
+      { configId: booleanId, label: "同名评估器", rule: "boolean" }];
+    const request = { ...await intent(path, 1), scoreMode: "langfuse", scoreChecks };
+    await post(endpoint, { ...request, scoreChecks: [{ ...numeric, configId: "invalid-rule" }] }, headers, 422);
+    await post(endpoint, { ...request, scoreChecks: [{ ...numeric, configId: "invalid-rule", minimum: 0.8 }] }, headers, 422);
+    await post(endpoint, { ...request, scoreChecks: [{ ...scoreChecks[1], configId }] }, headers, 422);
+    await post(endpoint, request, viewer, 404);
+    const { id } = await post(endpoint, request);
+    expect(await post(endpoint, request)).toMatchObject({ id });
+    const run = await done(id);
+    expect(run.checklist.checks).toMatchObject([{ rule: "minimum", minimum: 0.8 }, { rule: "boolean" }]);
+    expect(await runRead(settings)).toMatchObject({ revision: defaults.revision, checks: defaults.checks });
+    expect((await runRead(endpoint + "?parentRunId=" + id)).scoreDefaults).toEqual(scoreChecks);
+    expect((await runRead(settings + "/candidates?parentRunId=" + id)).candidates).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: configId }), expect.objectContaining({ id: booleanId }),
+    ]));
+
+    const otherVersion = await publish("不同版本不可继承", [record("无关用例")]);
+    await runRead(otherVersion + "/evaluation-runs?parentRunId=" + id, headers, 409);
+    const link = links.find(value => value.runName === run.runName)!;
+    const score = { traceId: link.traceId, observationId: link.observationId, datasetRunId: link.datasetRunId,
+      name: "同名评估器", source: "EVAL", timestamp: stamp };
+    remoteScores.push(
+      { ...score, id: "inline-threshold", dataType: "NUMERIC", value: 0.6,
+        metadata: { job_configuration_id: "rule-a", evaluation_rule_id: "rule-a", evaluator_id: "judge-a" } },
+      { ...score, id: "inline-boolean", dataType: "BOOLEAN", value: 1,
+        metadata: { job_configuration_id: "rule-b", evaluation_rule_id: "rule-b", evaluator_id: "judge-b" } },
+    );
+    const url = getRun(id);
+    await post(url + "/scores/refresh", {}, headers, 200);
+    expect(await runRead(url + "/items?scoring=failed")).toMatchObject({ total: 1 });
+
+    const rerun = await post(endpoint, { ...await intent(path, 1, { parentRunId: id }),
+      selection: "original", scoreMode: "langfuse", scoreChecks: [] });
+    expect(await done(rerun.id)).not.toHaveProperty("checklist");
+    expect((await runRead(url)).checklist.checks[0]).toMatchObject({ minimum: 0.8 });
+  } finally {
+    evaluatorDirectoryStatus = 404;
+  }
+});
+
+it("discovers on-demand scoring without a deployment switch and keeps ordinary runs available", async () => {
+  const path = await publish("按需评分自动检查", [record("核对按需评分和普通评测")]);
+  const endpoint = path + "/evaluation-runs";
+  const candidates = endpoint + "/checklist/candidates";
+  const { onDemandEnvironment, selectedEvaluatorMetadata } = await import("../../src/evaluation/on-demand-rules.js");
+  const { evaluatorAssignmentKey } = await import("../../src/evaluation/score-checklist.js");
+  const { sha256 } = await import("../../src/package/contract.js");
+  const environment = onDemandEnvironment(projectId);
+  const environmentFilter = (operator: string, value: string[]) => ({type:"stringOptions",column:"environment",operator,value});
+  const ordinary = {id:"automatic",name:"自动规则",enabled:true,sampling:1,filter:[environmentFilter("none of", [environment])],
+    evaluatorAssignments:[{evaluatorId:"judge-b"}]};
+  const scoped = {id:"scoped",name:"按需规则",enabled:true,sampling:1,filter:[
+    environmentFilter("any of", [environment]),
+    {type:"boolean",column:"isExperimentItemRootSpan",operator:"=",value:true},
+    {type:"stringObject",column:"metadata",key:selectedEvaluatorMetadata,operator:"contains",value:"|" + sha256("judge-a") + "|"},
+  ],evaluatorAssignments:[{evaluatorId:"judge-a"}]};
+  const configId = evaluatorAssignmentKey("scoped", "judge-a");
+  const selected = {configId,label:"同名评估器",rule:"received"};
+  evaluatorDirectoryStatus = 200;
+  testEvaluationRules = [ordinary, scoped];
+  try {
+    expect(await runRead(candidates)).toMatchObject({onDemandScoring:true,candidates:[{id:configId}]});
+    const request = {...await intent(path, 1),scoreMode:"langfuse",scoreChecks:[selected],onDemandScoring:true};
+    const first = await post(endpoint, request);
+    expect(await done(first.id)).toMatchObject({status:"completed",chatRequests:1,checklist:{checks:[{label:selected.label}]}});
+    const {rows:[saved]} = await db.query("SELECT score_checklist FROM evaluation_run WHERE id=$1", [first.id]);
+    expect(saved.score_checklist).toMatchObject({environment,checks:[{configId}]});
+    const stored = [...observations.values()].find(row => row.attributes["langfuse.environment"] === environment);
+    expect(stored?.attributes["langfuse.observation.metadata." + selectedEvaluatorMetadata])
+      .toBe("|" + sha256("judge-a") + "|");
+
+    testEvaluationRules = [{...ordinary,filter:[]}, scoped];
+    expect(await runRead(candidates)).toMatchObject({onDemandScoring:false});
+    const sends = targetPosts.length;
+    await post(endpoint, {...request,requestKey:randomUUID()}, headers, 409);
+    expect(targetPosts).toHaveLength(sends);
+
+    evaluatorDirectoryStatus = 404;
+    expect(await runRead(candidates)).toMatchObject({onDemandScoring:false,source:"history"});
+    const fallback = await post(endpoint, {...await intent(path, 1),scoreMode:"langfuse"});
+    expect(await done(fallback.id)).toMatchObject({status:"completed",chatRequests:1,scoreMode:"langfuse"});
+    expect(await runRead(getRun(fallback.id))).not.toHaveProperty("checklist");
+  } finally {
+    testEvaluationRules = undefined;
+    evaluatorDirectoryStatus = 404;
+  }
+});
+
+it("retires draft pilots and preserves idempotent replay and old details", async () => {
+  const row = record("历史草稿试点");
+  row.metadata.push({ key: "evaluation_checklist", value: "draft-selection" });
+  const path = await publish("历史草稿试点", [row]);
+  expect(await runRead(path + "/evaluation-runs")).not.toHaveProperty("requiredScores");
+  const body = await intent(path, 1);
+  const legacy = { ...body, checklist: { version: "draft-selection-evidence-v1" } };
+  const targetRequests = targetPosts.length;
+  expect(await post(path + "/evaluation-runs", legacy, headers, 410)).toMatchObject({
+    error: { code: "evaluation_pilot_retired" },
+  });
+  await post(path + "/evaluation-runs", {
+    ...body, scoreMode: "langfuse", checklist: {
+      version: "draft-selection-v1", answer: { configId: "one" }, process: { configId: "two" },
+    },
+  }, headers, 410);
+  expect(targetPosts).toHaveLength(targetRequests);
+  const { id } = await post(path + "/evaluation-runs", body);
+  expect(await done(id)).toMatchObject({ status: "completed" });
+  const url = getRun(id);
+  // Model an already-accepted historical request without reopening the old admission route.
+  const run = await runRead(url);
+  const { canonicalJson, sha256 } = await import("../../src/package/contract.js");
+  const { freezeChecklist } = await import("../../src/evaluation/score-checklist.js");
+  const { requestKey: _key, ...legacyIntent } = legacy;
+  const hash = sha256(canonicalJson({
+    projectId, testSetId: run.source.testSetId, versionId: run.source.versionId, ...legacyIntent,
+  }));
+  await db.query("UPDATE evaluation_run SET score_checklist=$2,intent_hash=$3 WHERE id=$1",
+    [id, freezeChecklist({ version: "draft-selection-evidence-v1" }), hash]);
+  await db.query("UPDATE evaluation_run_item SET checklist_applicable=true WHERE run_id=$1", [id]);
+  const beforeReplay = targetPosts.length;
+  expect(await post(path + "/evaluation-runs", legacy)).toMatchObject({ id });
+  await post(path + "/evaluation-runs", { ...legacy, name: "不同的意图" }, headers, 409);
+  expect(targetPosts).toHaveLength(beforeReplay);
+  expect(await runRead(url)).toMatchObject({ checklistSummary: { planned: 1, insufficient: 1, decided: 0 } });
+  expect(await runRead(url + "/items/1")).toHaveProperty("draftEvidence", null);
+  expect(await runRead(url + "/items/1", viewer)).not.toHaveProperty("draftEvidence");
+  for (const action of ["draft-trial", "draft-evidence"]) {
+    await post(url + "/items/1/" + action, {}, headers, 410);
+    await post(url + "/items/1/" + action, {}, viewer, 404);
+  }
+});

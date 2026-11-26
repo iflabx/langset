@@ -4445,4 +4445,156 @@ describe("durable data processing", () => {
     }
   }, 120000);
 
+  it("keeps the selected model and credentials for queued work after a provider edit", async () => {
+    const sent: { model: string; auth: string | undefined }[] = [];
+    const server = createServer(async (req, res) => {
+      let text = "";
+      for await (const chunk of req) text += chunk;
+      const body = JSON.parse(text);
+      sent.push({ model: body.model, auth: req.headers.authorization });
+      const instruction = JSON.parse(body.messages.at(-1).content);
+      const records = instruction.records.map((r: any) => ({
+        sourceId: r.id,
+        question: "Edited",
+        expectedOutput: "",
+        metadata: [],
+      }));
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          id: "test",
+          object: "chat.completion",
+          model: body.model,
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: "assistant",
+                content: JSON.stringify({ records }),
+              },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }),
+      );
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    try {
+      const settingsPath = "/api/settings/model-connection";
+      const settings = {
+        revision: 0,
+        name: "Routing test",
+        endpoint:
+          "http://127.0.0.1:" +
+          (server.address() as { port: number }).port +
+          "/v1",
+        model: "frozen-model",
+        apiKey: "first-synthetic-key",
+        enabled: true,
+      };
+      const saved = await app.inject({
+        method: "POST",
+        url: settingsPath,
+        headers,
+        payload: settings,
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      const revision = saved.json().connection.revision;
+      const drafts = `/api/projects/${projectId}/collaborative-drafts`;
+      const draft = (
+        await app.inject({ method: "POST", url: drafts, headers, payload: {} })
+      ).json().draft.id;
+      const item = await app.inject({
+        method: "POST",
+        url: drafts + "/" + draft + "/records",
+        headers,
+        payload: {
+          question: "Original question",
+          expectedOutput: "",
+          metadata: [],
+        },
+      });
+      expect(item.statusCode, item.body).toBe(201);
+      const url = `/api/projects/${projectId}/processing-runs`;
+      const body = {
+        source: {
+          kind: "draft",
+          id: draft,
+          recordIds: [item.json().record.id],
+        },
+        options: {
+          operation: "rewrite",
+          instructions: "Rewrite",
+          allowedFields: ["question"],
+        },
+        modelRevision: revision,
+      };
+      const admission = (key: string, modelRevision: number) =>
+        app.inject({
+          method: "POST",
+          url,
+          headers: { ...headers, "idempotency-key": key },
+          payload: { ...body, modelRevision },
+        });
+      const key = randomUUID();
+      const first = await admission(key, revision);
+      expect(first.statusCode, first.body).toBe(201);
+      const run = first.json().run;
+      expect(run).toMatchObject({
+        modelRevision: revision,
+        modelConnectionName: settings.name,
+        modelName: settings.model,
+      });
+      const updated = await app.inject({
+        method: "PUT",
+        url: settingsPath,
+        headers,
+        payload: {
+          ...settings,
+          revision,
+          model: "replacement-model",
+          apiKey: "replacement-synthetic-key",
+        },
+      });
+      expect(updated.statusCode, updated.body).toBe(200);
+      expect((await admission(key, revision)).statusCode).toBe(200);
+      expect(
+        (await admission(key, updated.json().connection.revision)).json().error
+          .code,
+      ).toBe("idempotency_conflict");
+      expect((await admission(randomUUID(), revision)).json().error.code).toBe(
+        "model_connection_unavailable",
+      );
+      const job = (
+        await fixtureDb.query(
+          "UPDATE job SET status='running',attempt=1,lease_owner='selection-test',lease_expires_at=now()+interval '60 seconds' WHERE id=$1 RETURNING *",
+          [run.jobId],
+        )
+      ).rows[0];
+      const config = {
+        ...loadConfig(),
+        databaseUrl,
+        modelEncryptionKey: Buffer.alloc(32, 9).toString("base64"),
+      };
+      await runProcessing(
+        fixtureDb,
+        new ArtifactRepository(config.minio),
+        config,
+        job,
+      );
+      expect(sent.length).toBeGreaterThan(0);
+      expect(
+        sent.every(
+          (r) =>
+            r.model === settings.model &&
+            r.auth === "Bearer first-synthetic-key",
+        ),
+      ).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });

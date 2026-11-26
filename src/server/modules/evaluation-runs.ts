@@ -1,7 +1,12 @@
+import { downloadDisposition } from "../../download-names.js";
+import { readScoreRules } from "../../evaluation/score-rules.js";
+import { openEvaluationLangfuse } from "../../evaluation/profiles.js";
 import { evaluationRunProcess } from "../../evaluation/run-process.js";
+import { evaluationChecklistSettings, evaluationChecklistCandidates, saveChecklistSettings } from "../../evaluation/checklist-settings.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { scoreFilters } from "../../evaluation/score-checklist.js";
 import { z } from "zod";
-import { evaluationRunCsv } from "../../evaluation/run-export.js";
+import { comparisonExportItems, evaluationRunCsv } from "../../evaluation/run-export.js";
 import {
   evaluationProjects,
   listEvaluationRuns,
@@ -14,7 +19,9 @@ import {
   evaluationRunAnswer,
   evaluationRunDetail,
   evaluationRunItems,
+  evaluationScoreItems,
   evaluationRunOptions,
+  evaluationScoringParent,
   queueEvaluationRepair,
   stopEvaluationRun,
 } from "../../evaluation/runs.js";
@@ -33,15 +40,25 @@ const page = z.strictObject({
   offset: z.coerce.number().int().min(0).max(1000).default(0),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   preview: z.enum(["true", "source"]).optional(),
+  scoring: z.enum(scoreFilters).optional(),
+});
+const scoringQuery = z.object({ parentRunId: z.string().min(1).max(200).optional() });
+const scoreItemPage = page.pick({ offset: true, limit: true }).extend({
+  name: z.string().max(2048),
+  source: z.enum(["EVAL", "API", "ANNOTATION"]),
+  configId: z.string().max(200).optional(),
+  evaluatorVersion: z.string().max(200).optional(),
+  evaluatorIdentity: z.string().max(200).optional(),
 });
 const listQuery = z.strictObject({
+  scope: z.enum(["ordinary", "all"]).default("ordinary"),
   projectId: z.string().min(1).max(200).optional(),
   versionId: z.string().min(1).max(200).optional(),
   search: z.string().trim().max(200).default(""),
   state: z.enum(["all", "active", "ended", "attention"]).default("all"),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
-const versionsQuery = listQuery.pick({ search: true, offset: true });
+const versionsQuery = listQuery.pick({ search: true, offset: true }).extend({kind:z.literal("ordinary").optional()});
 const ordinal = z.coerce.number().int().min(1).max(10000);
 
 export function registerEvaluationRuns({
@@ -123,8 +140,17 @@ export function registerEvaluationRuns({
           projectId,
           filter.data.search,
           filter.data.offset,
+          filter.data.kind==="ordinary",
         );
       }),
+  );
+  app.get<{ Params: Params; Querystring: unknown }>(detail + "/export-items", guarded, (request, reply) =>
+    allowed(request, reply, async actorId => {
+      const query = z.strictObject({ ordinals: z.string().max(128).regex(/^(?:\d+(,\d+)*)?$/)
+        .transform(s => s ? s.split(",").map(Number) : []).pipe(z.array(z.number().int().min(1).max(10000)).max(16)) }).safeParse(request.query);
+      if (!query.success) throw new EvaluationProfileError(422, "evaluation_page_invalid");
+      return comparisonExportItems(db, artifacts, request.params.projectId, request.params.runId, query.data.ordinals, actorId);
+    }, true),
   );
   app.get<{ Params: Params }>(
     detail + "/results.csv",
@@ -140,9 +166,9 @@ export function registerEvaluationRuns({
             .type("text/csv; charset=utf-8")
             .header(
               "content-disposition",
-              'attachment; filename="evaluation-results.csv"',
+              downloadDisposition(csv.filename),
             )
-            .send(csv);
+            .send(csv.stream);
         },
         true,
       ),
@@ -173,10 +199,25 @@ export function registerEvaluationRuns({
         ),
       ),
   );
+  async function scoringParent(request: FastifyRequest<{ Params: Params }>) {
+    const input = scoringQuery.safeParse(request.query);
+    if (!input.success) throw new EvaluationProfileError(422, "evaluation_page_invalid");
+    const id = input.data.parentRunId;
+    return id ? evaluationScoringParent(db, request.params, id) : undefined;
+  }
   app.get<{ Params: Params }>(admission, guarded, (request, reply) =>
-    allowed(request, reply, () =>
-      evaluationRunOptions(db, config, request.params),
+    allowed(request, reply, async () =>
+      evaluationRunOptions(db, config, request.params, await scoringParent(request)),
     ),
+  );
+  app.get<{ Params: Params }>(admission + "/checklist", guarded, (request, reply) =>
+    allowed(request, reply, actor => evaluationChecklistSettings(db, config, request.params, actor)),
+  );
+  app.get<{ Params: Params }>(admission + "/checklist/candidates", guarded, (request, reply) =>
+    allowed(request, reply, async actor => evaluationChecklistCandidates(db, config, request.params, actor, await scoringParent(request))),
+  );
+  app.put<{ Params: Params; Body: unknown }>(admission + "/checklist", guarded, (request, reply) =>
+    allowed(request, reply, actor => saveChecklistSettings(db, config, request.params, actor, request.body)),
   );
   app.post<{ Params: Params; Body: unknown }>(
     admission,
@@ -197,9 +238,39 @@ export function registerEvaluationRuns({
       ),
   );
   app.get<{ Params: Params }>(detail, guarded, (request, reply) =>
-    allowed(request, reply, () =>
-      evaluationRunDetail(db, request.params.projectId, request.params.runId),
+    allowed(request, reply, (actorId) =>
+      evaluationRunDetail(db, request.params.projectId, request.params.runId, actorId),
     ),
+  );
+  app.get<{ Params: Params }>(detail + "/score-rules", guarded, (request, reply) =>
+    allowed(request, reply, async actor => {
+      const q = scoreItemPage.omit({ offset: true, limit: true }).safeParse(request.query);
+      if (!q.success) throw new EvaluationProfileError(422, "evaluation_page_invalid");
+      const { projectId, runId } = request.params;
+      const run = await evaluationRunDetail(db, projectId, runId, actor);
+      const group = run.scoreGroups.find(g => g.name === q.data.name && g.source === q.data.source
+        && g.configId === (q.data.configId ?? null) && g.evaluatorIdentity === (q.data.evaluatorIdentity ?? null)
+        && g.evaluatorVersion === (q.data.evaluatorVersion ?? null));
+      if (!group) throw new EvaluationProfileError(404, "evaluation_run_not_found");
+      const connection = await openEvaluationLangfuse(db, config, projectId);
+      if (run.connection.id !== connection.id || run.connection.revision !== connection.revision)
+        return { status: "changed" };
+      try { return await readScoreRules(connection, group); }
+      catch { throw new EvaluationProfileError(502, "evaluation_scores_fetch_failed"); }
+    }),
+  );
+  app.get<{ Params: Params; Querystring: unknown }>(
+    detail + "/score-items",
+    guarded,
+    (request, reply) => allowed(request, reply, () => {
+      const input = scoreItemPage.safeParse(request.query);
+      if (!input.success) throw new EvaluationProfileError(422, "evaluation_page_invalid");
+      const { offset, limit, name, source, configId, evaluatorVersion, evaluatorIdentity } = input.data;
+      return evaluationScoreItems(db, request.params.projectId, request.params.runId, {
+        name, source, configId: configId ?? null, evaluatorVersion: evaluatorVersion ?? null,
+        evaluatorIdentity: evaluatorIdentity ?? null,
+      }, offset, limit);
+    }),
   );
   app.get<{ Params: Params; Querystring: unknown }>(
     detail + "/items",
@@ -209,13 +280,14 @@ export function registerEvaluationRuns({
       return allowed(
         request,
         reply,
-        () => {
+        (actorId) => {
           if (!input.success)
             throw new EvaluationProfileError(422, "evaluation_page_invalid");
           return evaluationRunItems(
             db,
             request.params.projectId,
             request.params.runId,
+            actorId,
             input.data.offset,
             input.data.limit,
             input.data.preview
@@ -224,6 +296,7 @@ export function registerEvaluationRuns({
                     input.data.preview === "true" ? artifacts : undefined,
                 }
               : undefined,
+            input.data.scoring,
           );
         },
         input.success && input.data.preview === "true",
@@ -237,7 +310,7 @@ export function registerEvaluationRuns({
       allowed(
         request,
         reply,
-        () => {
+        (actorId) => {
           const input = ordinal.safeParse(request.params.ordinal);
           if (!input.success)
             throw new EvaluationProfileError(422, "evaluation_item_not_found");
@@ -247,6 +320,7 @@ export function registerEvaluationRuns({
             request.params.projectId,
             request.params.runId,
             input.data,
+            actorId,
           );
         },
         true,
@@ -261,6 +335,13 @@ export function registerEvaluationRuns({
       return evaluationRunProcess(db, config, request.params.projectId, request.params.runId, input.data, query.data.turn);
     }, true),
   );
+  for (const suffix of ["draft-trial", "draft-evidence"]) {
+    app.post<{ Params: Params }>(detail + "/items/:ordinal/" + suffix, guarded, (request, reply) =>
+      allowed(request, reply, async () => {
+        throw new EvaluationProfileError(410, "evaluation_pilot_retired");
+      }),
+    );
+  }
   app.post<{ Params: Params }>(detail + "/stop", guarded, (request, reply) =>
     allowed(request, reply, async (actor) =>
       reply

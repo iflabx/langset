@@ -25,6 +25,7 @@ export function workspaceTools(
     processing: () => Promise<unknown>;
     confirmation: () => Promise<unknown>;
   },
+  processingModelRevision?: number,
 ) {
   const empty = z.object({}).strict();
   const selection = z
@@ -163,6 +164,9 @@ export function workspaceTools(
             }
             const payload = {
               ...(savedRound ?? {}),
+              ...(processingModelRevision !== undefined
+                ? { modelRevision: processingModelRevision }
+                : {}),
               source,
               options: {
                 operation: d.operation,
@@ -195,6 +199,7 @@ export function workspaceTools(
                     mode: "saved",
                     resultIds: source.recordIds,
                     options: payload.options,
+                    modelRevision: processingModelRevision,
                   },
                 )
               : await createProcessingRun(

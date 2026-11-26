@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseJson } from "../parser/json.js";
+import { csvTransport, validPlainInput } from "./standard-question.js";
 import { sha256 } from "../package/contract.js";
 import { isPlainObject } from "../server/support.js";
 import { boundedChatField, ChatFormatError } from "./chat-case.js";
@@ -200,13 +201,16 @@ export function prepareExternalInputs(
   const shapes = new Map<string, ReturnType<typeof shape>>();
   for (const row of rows) {
     try {
+      const marker = csvTransport(row.metadata);
+      const executionMetadata = marker?.editor === "chat" && !marker.metadataMode ? marker.fields : row.metadata;
       if (
-        isPlainObject(row.metadata) &&
-        (row.metadata.requiresFixedHistory === true ||
-          row.metadata.execution_mode === "fixture_required")
+        isPlainObject(executionMetadata) &&
+        (executionMetadata.requiresFixedHistory === true ||
+          executionMetadata.execution_mode === "fixture_required")
       )
         throw new ChatFormatError("metadata.requiresFixedHistory");
-      boundedChatField(row.input, "input");
+      const markedPlain = marker?.editor === "plain" && validPlainInput(row.input);
+      boundedChatField(row.input, "input", markedPlain ? 600_128 : undefined);
       let value = row.input;
       if (typeof value === "string" && /^[\s]*[\[{]/u.test(value)) {
         try {

@@ -2,6 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { helpMarkdown } from "./help-markdown.ts";
 
 export default defineConfig({
   appType: "spa",
@@ -11,6 +12,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    helpMarkdown(),
     tanstackRouter({
       autoCodeSplitting: true,
       target: "react",

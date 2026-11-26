@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { parse as parseCsv } from "csv-parse/sync";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp, type LangSetApp } from "../../src/server/app.js";
 import { createPool } from "../../src/db/pool.js";
@@ -189,6 +190,49 @@ describe("V2-03 shared draft and publication", () => {
       name: expect.any(String),
       avatarColor: expect.any(String),
     });
+  });
+
+  it("preserves typed metadata across independent edits, reorders and removes checks with their original turns", async () => {
+    const created = await app.inject({method:"POST",url:base(),headers:headers(),payload:{}});
+    const draft = base()+"/"+created.json().draft.id;
+    const response = await app.inject({method:"POST",url:draft+"/records",headers:headers(),
+      payload:{question:"First",expectedOutput:"Reference",metadata:[{key:"code",value:"001"}]}});
+    const original = response.json().record;
+    const edit = async (payload: object, status = 200, session = admin) => {
+      const res = await app.inject({method:"PATCH",url:draft+"/records/"+original.id,headers:headers(session),payload});
+      expect(res.statusCode,res.body).toBe(status);
+      return res.json().record;
+    };
+    const turns = (questions: string[], turnOrder: (number | null)[]) => ({
+      messages: questions.map(content => ({role:"user",content})), turnOrder,
+    });
+    const q = await edit({field:"question",expectedFieldRevision:0,value:turns(["First","Second"],[1,null])});
+    const fields = {code:"001", number:2.5, enabled:false, nothing:null, nested:{ values:[1,null,"01"] },
+      turn_checks:[{turn:2,criteria:["confirm answer"]}]};
+    const m = await edit({field:"metadata",expectedFieldRevision:0,expectedQuestionRevision:q.questionRevision,
+      value:{fields}},200,editor);
+    expect(m).toMatchObject({id:original.id,questionRevision:1,metadataRevision:1,expectedOutput:"Reference", metadataFields:fields});
+    const stale = await edit({field:"question",expectedFieldRevision:q.questionRevision,
+      value:{input:q.chat.input,metadata:q.chat.metadata}},409);
+    expect(stale.metadataFields).toEqual(fields);
+    const reordered = await edit({field:"question",expectedFieldRevision:q.questionRevision,
+      value:turns(["Second","First"],[2,1])});
+    expect(reordered).toMatchObject({questionRevision:2,metadataRevision:2,
+      metadataFields:{...fields,turn_checks:[{turn:1,criteria:["confirm answer"]}]}});
+    const conflict = await edit({field:"metadata",expectedFieldRevision:m.metadataRevision,expectedQuestionRevision:q.questionRevision,
+      value:{fields}},409,editor);
+    expect(conflict.id).toBe(original.id);
+    const one = await edit({field:"question",expectedFieldRevision:reordered.questionRevision,
+      value:turns(["First"],[2])});
+    expect(one).toMatchObject({id:original.id,expectedOutput:"Reference",metadataRevision:3,
+      chat:{metadata:{...fields,turn_checks:[]},input:{messages:[{role:"user",content:"First"}]}}});
+    await edit({field:"question",expectedFieldRevision:one.questionRevision,value:turns(["A","B"],[1,1])},422);
+    await edit({field:"metadata",expectedFieldRevision:one.metadataRevision,expectedQuestionRevision:q.questionRevision,
+      value:{fields:{...fields,turn_checks:[{turn:1,criteria:["stale"]}]}}},409);
+    const clean = await edit({field:"metadata",expectedFieldRevision:one.metadataRevision,expectedQuestionRevision:one.questionRevision,
+      value:{fields:{...one.metadataFields,enabled:true}}});
+    expect(clean.questionRevision).toBe(one.questionRevision);
+    expect(clean.metadataFields.code).toBe("001");
   });
 
   it("aggregates online tabs and keeps draft focus private to editors", async () => {
@@ -689,7 +733,7 @@ describe("V2-03 shared draft and publication", () => {
         [
           viewId,
           i,
-          JSON.stringify({ q: `Q${i}`, a: `A${i}`, m: "" }),
+          JSON.stringify({ q: `Q${i}`, a: `A${i}`, m: `source-${i}-row` }),
           "b".repeat(64),
         ],
       );
@@ -868,13 +912,41 @@ describe("V2-03 shared draft and publication", () => {
       headers: { cookie: admin.cookie },
     });
     expect(current.json().total).toBe(50);
+    const inheritedRecord = current.json().records[0];
+    expect(inheritedRecord.source.assetId).toBe(assetId);
+    const followup = [{role:"user",content:inheritedRecord.question},{role:"user",content:"请补充示例"}];
+    const append = await app.inject({method:"PATCH",url:`${base()}/${inheritedId}/records/${inheritedRecord.id}`,
+      headers:headers(editor),payload:{field:"question",expectedFieldRevision:inheritedRecord.questionRevision,
+        value:{messages:followup,turnOrder:[1,null]}}});
+    expect(append.statusCode,append.body).toBe(200);
+    expect(append.json().record).toMatchObject({caseId:inheritedRecord.caseId,source:inheritedRecord.source,
+      expectedOutput:inheritedRecord.expectedOutput,chat:{input:{messages:followup}}});
     const derivedPublished = await app.inject({
       method: "POST",
       url: `${base()}/${inheritedId}/publish`,
       headers: headers(editor),
-      payload: { revision: current.json().draft.revision },
+      payload: { revision: current.json().draft.revision + 1 },
     });
     expect(derivedPublished.statusCode, derivedPublished.body).toBe(201);
+    const derivedUrl = `/api/projects/${projectId}/solo-test-sets/${rootPublished.json().testSet.id}/versions/${derivedPublished.json().version.id}`;
+    const evidence = await app.inject({url:derivedUrl+"/provenance",headers:headers()});
+    expect(evidence.statusCode,evidence.body).toBe(200);
+    expect(evidence.json().changes.find((c: {id:string})=>c.id===inheritedRecord.caseId))
+      .toMatchObject({fieldEditors:{question:{userId:append.json().record.fieldAttribution.question.userId}}});
+    const exported = await app.inject({url:derivedUrl+"/data.csv",headers:headers()});
+    const csv = parseCsv<{input:string;expected_output:string}>(exported.body,{columns:true,bom:true});
+    expect(JSON.parse(csv[0].input)).toEqual({messages:followup});
+    expect(csv[0].expected_output).toBe(inheritedRecord.expectedOutput);
+    for (const query of [
+      new URLSearchParams({question:"present",search:"请补充示例"}),
+      new URLSearchParams({metadataField:inheritedRecord.metadata[0].key,metadata:inheritedRecord.metadata[0].value}),
+    ]) {
+      const found = await app.inject({url:derivedUrl+"/records?"+query,headers:headers()});
+      expect(found.statusCode,found.body).toBe(200);
+      expect(found.json().pagination.total).toBe(1);
+      expect(found.json().records[0].chat.input.messages).toEqual(followup);
+      expect(found.json().filterOptions.metadataFields).toContain(inheritedRecord.metadata[0].key);
+    }
     const clean = await app.inject({
       method: "POST",
       url: base(),

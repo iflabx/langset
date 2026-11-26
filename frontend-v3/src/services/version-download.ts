@@ -1,3 +1,4 @@
+import { versionBundleFilename } from "../../../src/download-names";
 import { zipSync } from "fflate";
 import { request, soloVersionDownloadUrl } from "./workspace";
 /** Same authorized CSV endpoints as the version page; no private object URLs enter model output. */
@@ -6,6 +7,7 @@ export async function downloadVersionBundle(
   testSetId: string,
   version: { id: string; label: string },
 ) {
+  let filename: string | null = null;
   const files = await Promise.all(
     (["data.csv", "provenance.csv"] as const).map(async (file) => {
       const response = await request<Response>(
@@ -13,6 +15,7 @@ export async function downloadVersionBundle(
         undefined,
         "response",
       );
+      if (file === "data.csv") filename = response.headers.get("content-disposition");
       return [file, new Uint8Array(await response.arrayBuffer())] as const;
     }),
   );
@@ -22,7 +25,7 @@ export async function downloadVersionBundle(
     );
   const link = document.createElement("a");
   link.href = url;
-  link.download = `langset-${version.label}-data-and-provenance.zip`;
+  link.download = versionBundleFilename(filename, version.label);
   document.body.append(link);
   link.click();
   link.remove();

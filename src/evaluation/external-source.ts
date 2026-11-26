@@ -3,8 +3,9 @@ import { z } from "zod";
 import { parseJson } from "../parser/json.js";
 import { canonicalJson, sha256 } from "../package/contract.js";
 import { isPlainObject } from "../server/support.js";
-import { chatReference, ChatFormatError, readChatCase } from "./chat-case.js";
-import { chatFormat } from "./chat-format.js";
+import { boundedChatField, chatReference, ChatFormatError, readChatCase } from "./chat-case.js";
+import { csvTransport, plainEvaluationMetadata, validPlainInput } from "./standard-question.js";
+import { chatFormat, isSerializedChatInput } from "./chat-format.js";
 import { externalInputMapping, prepareExternalInputs, type ExternalInputMapping } from "./external-input.js";
 import { EvaluationHttpError, requestEvaluationJson } from "./profile-check.js";
 import { EvaluationProfileError } from "./profile-types.js";
@@ -130,7 +131,17 @@ export function externalItem(
   item: { input: unknown; expectedOutput?: unknown; metadata: unknown },
   mapping: AnswerMapping,
 ) {
-  const chat = readChatCase(item.input, item.metadata);
+  const marker = csvTransport(item.metadata);
+  const ordinary = marker?.editor === "plain";
+  if (ordinary && (!validPlainInput(item.input) || !item.input.messages[0].content.trim() ||
+      isSerializedChatInput(item.input.messages[0].content))) throw new ChatFormatError("input.messages.0.content");
+  if (ordinary) {
+    boundedChatField(item.input, "input", 600_128);
+    boundedChatField(marker.fields, "metadata");
+  }
+  const chat = ordinary && validPlainInput(item.input)
+    ? { input: item.input, metadata: plainEvaluationMetadata(marker.fields) }
+    : readChatCase(item.input, marker?.fields ?? item.metadata, marker?.metadataMode);
   const expectedOutput = item.expectedOutput;
   const automatic = mapping === "auto-v1";
   const wrapped = mapping === "answer-v1" || (automatic && isPlainObject(expectedOutput));
@@ -144,11 +155,12 @@ export function externalItem(
       throw new ChatFormatError("expectedOutput");
     reference = expectedOutput.answer;
   }
-  const text = chatReference(
-    expectedOutput == null || (automatic && reference === null) ? "" : reference,
-  );
+  const value = expectedOutput == null || (automatic && reference === null) ? "" : reference;
+  if (ordinary && typeof value === "string" && value.length > 100_000) throw new ChatFormatError("expected_output");
+  const text = chatReference(value, ordinary ? 400_000 : undefined);
   return {
-    ...chat,
+    input: chat.input,
+    metadata: marker?.metadataMode === "literal" ? plainEvaluationMetadata(chat.metadata) : chat.metadata,
     ...(expectedOutput !== undefined && {
       expectedOutput:
         expectedOutput === null

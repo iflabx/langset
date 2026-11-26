@@ -5,11 +5,12 @@ import { EvaluationProfileError } from "../../evaluation/profile-types.js";
 import {
   evaluationMapping,
   EvaluationMappingError,
-  mapVersionEvaluationItem,
+  evaluationMapper,
 } from "../../evaluation/snapshot-mapping.js";
 import {
   evaluationVersionPage,
   evaluationVersionSource,
+  versionMappingContract,
   type EvaluationVersion,
 } from "../../evaluation/snapshot-source.js";
 import {
@@ -106,10 +107,8 @@ export function registerEvaluationSnapshots({
         );
         if (!record)
           throw new EvaluationProfileError(404, "evaluation_record_not_found");
-        const payload = mapVersionEvaluationItem(
-          record,
-          parsed.data.mapping,
-        );
+        const map = evaluationMapper(await versionMappingContract(db, request.params.versionId, source));
+        const payload = map(record, parsed.data.mapping);
         return {
           ordinal: record.ordinal,
           total: source.count,

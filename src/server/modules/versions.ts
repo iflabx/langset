@@ -1,6 +1,7 @@
-import { chatCsv } from "../../evaluation/chat-format.js";
+import { chatCsv, messagesVersionFormat } from "../../evaluation/chat-format.js";
 import { versionOperations } from "../../version/store.js";
 import { DraftOperationError } from "../../drafts/operations.js";
+import { datasetFilename, downloadDisposition } from "../../download-names.js";
 import { type AssistantGuard } from "../../operations/commit.js";
 
 import type { FastifyRequest, FastifyReply } from "fastify";
@@ -11,6 +12,7 @@ import {
   type SparseOperation,
 } from "../../version/publish-sparse.js";
 import { storedRecord } from "../../version/snapshot-record.js";
+import { versionCsvCase } from "../../evaluation/standard-question.js";
 import type { ServerContext } from "../context.js";
 import {
   AuthenticatedRequest,
@@ -468,6 +470,18 @@ export function registerVersions(
               .code(404)
               .send({ error: { code: "version_not_found" } });
           }
+          const kind = name === "data.csv" ? "data" : "provenance";
+          const plainName = datasetFilename(evidence.name, evidence.label, kind);
+          const siblings = await lock.query<{name: string; label: string}>(
+            `SELECT ts.name, COALESCE(v.version_label, 'v'||v.sequence::text) AS label
+             FROM test_set ts JOIN test_set_version v ON v.test_set_id=ts.id
+             WHERE ts.project_id=$1 AND ts.status='available' AND v.status='published' AND v.id<>$2`,
+            [request.params.projectId, request.params.versionId],
+          );
+          const duplicate = siblings.rows.some(s =>
+            datasetFilename(s.name, s.label, kind).toLowerCase() === plainName.toLowerCase());
+          const filename = duplicate
+            ? datasetFilename(evidence.name, evidence.label, kind, request.params.versionId) : plainName;
           const evidenceFingerprint = evidence.fingerprint;
           await lock.query(
             `DELETE FROM version_export_cache
@@ -495,11 +509,11 @@ export function registerVersions(
                 .code(404)
                 .send({ error: { code: "version_not_found" } });
             }
-            const chats = result.current.flatMap((record) =>
-              record.chat ? [{ ...record.chat, expectedOutput: record.expectedOutput }] : [],
-            );
-            document = name === "data.csv" && chats.length && chats.length === result.current.length
-              ? chatCsv(chats) : csvDocument(rows(result));
+            if (name === "data.csv" && result.version.question_format === messagesVersionFormat)
+              document = chatCsv(result.current.map(versionCsvCase));
+            else if (name === "data.csv" && result.current.length && result.current.every(record => record.chat))
+              document = chatCsv(result.current.map(record => ({ ...record.chat!, expectedOutput: record.expectedOutput })));
+            else document = csvDocument(rows(result));
             await lock.query(
               `INSERT INTO version_export_cache
              (version_id,export_type,serializer_version,evidence_fingerprint,document)
@@ -522,7 +536,7 @@ export function registerVersions(
             .type("text/csv; charset=utf-8")
             .header(
               "content-disposition",
-              `attachment; filename="langset-${evidence.label}-${name}"`,
+              downloadDisposition(filename),
             )
             .send(document);
         } catch (error) {

@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChatQuestions } from "@/components/chat-format";
+import { isSerializedChatInput } from "../../../src/evaluation/chat-format";
 import { SelectionHistory } from "@/components/selection-history";
 import { MetadataSummary } from "@/components/material-record-table";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search, X } from "lucide-react";
+import { ArrowLeft, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -73,11 +75,22 @@ const messages: Record<string, string> = {
     "范围或草稿超过容量限制：最多 5 个文件、10,000 条记录及 100 MB。请缩小范围。",
   selection_source_changed: "来源已变化，请更新预览后再确认。",
   selection_source_unavailable: "部分来源已不可用，请重新选择文件。",
+  selection_preview_expired: "这个预览已过期，请重新预览题目。",
+  selection_not_found: "这个预览已不可用，请重新预览题目。",
+  selection_already_applied: "这批题目已加入草稿，请返回草稿核对。",
   draft_revision_conflict: "草稿已被修改；预览仍保留，请核对当前草稿后重新确认。",
   selection_no_additions: "选中的记录已在草稿中，无需重复加入。",
   draft_not_editable: "当前草稿已暂停或结束，暂时不能加入记录。",
   project_not_found: "当前项目不可访问，请检查成员权限。",
 };
+
+const invalidPreviewErrors = new Set([
+  "selection_source_changed",
+  "selection_source_unavailable",
+  "selection_preview_expired",
+  "selection_not_found",
+  "selection_already_applied",
+]);
 
 export function DataSelection({
   projectId,
@@ -87,6 +100,9 @@ export function DataSelection({
   canEdit,
   active,
   existing,
+  sourcesReady = true,
+  sourcesError = false,
+  onRetrySources,
   onApplied,
   onViewDraft,
 }: {
@@ -97,15 +113,23 @@ export function DataSelection({
   canEdit: boolean;
   active: boolean;
   existing: { assetId: string; ordinal: number }[];
-  onApplied: () => Promise<void>;
+  sourcesReady?: boolean;
+  sourcesError?: boolean;
+  onRetrySources?: () => void;
+  onApplied: (receipt: { added: number; skipped: number }) => Promise<void>;
   onViewDraft: () => void;
 }) {
+  const [step, setStep] = useState<"select" | "review">("select");
+  const stepTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (active) stepTitle.current?.focus();
+  }, [active, step]);
   const [scope, setScope] = useState<DraftSourceFile[]>([]);
   const [fileSearch, setFileSearch] = useState("");
   const [filePage, setFilePage] = useState(0);
   const [rules, setRules] = useState<(SelectionCondition & { id: number })[]>([]);
   const [nextRule, setNextRule] = useState(1);
-  const [method, setMethod] = useState<"all" | "random">("random");
+  const [method, setMethod] = useState<"all" | "random">("all");
   const [mode, setMode] = useState<"count" | "percent">("count");
   const [count, setCount] = useState("500");
   const [percent, setPercent] = useState("5");
@@ -121,13 +145,12 @@ export function DataSelection({
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [receipt, setReceipt] = useState<{ added: number; skipped: number }>();
   const [detail, setDetail] = useState<PreviewRecord>();
   const files = useQuery({
     queryKey: ["selection-files", projectId, fileSearch, filePage],
     queryFn: () =>
       listDraftSourceFiles(projectId, { search: fileSearch, limit: 10, offset: filePage * 10 }),
-    enabled: active,
+    enabled: active && step === "select",
   });
   const rows = useQuery({
     queryKey: ["selection-preview", projectId, draftId, preview?.id, view, search, page, included],
@@ -139,14 +162,19 @@ export function DataSelection({
         limit: "20",
         includeIds: included,
       }),
-    enabled: active && !!preview,
+    enabled: active && step === "review" && !!preview,
     retry: false,
   });
   const existingKeys = new Set(existing.map(selectionKey));
   const skipped = [...picked].filter((id) => existingKeys.has(id)).length;
   const additions = picked.size - skipped;
-  const currentRevision = Math.max(revision, rows.data?.currentDraftRevision ?? revision);
-  const changed = !!preview && currentRevision !== expectedRevision && !receipt;
+  const currentRevision = Math.max(
+    revision,
+    preview?.draftRevision ?? 0,
+    rows.data?.currentDraftRevision ?? 0,
+  );
+  const sourcesCurrent = sourcesReady && !sourcesError && revision >= currentRevision;
+  const changed = !!preview && currentRevision !== expectedRevision;
   const sourceIds = new Set(scope.map((file) => file.id));
   const fits = (files: DraftSourceFile[]) =>
     new Set([
@@ -156,7 +184,6 @@ export function DataSelection({
     ]).size <= 5;
   const invalidate = () => {
     if (preview) setStale(true);
-    setReceipt(undefined);
     setError("");
   };
   const fail = (cause: unknown) =>
@@ -182,6 +209,10 @@ export function DataSelection({
     setRules(rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)));
   }
   async function generate(reroll = false) {
+    if (!reroll && preview && !stale && !invalidPreviewErrors.has(rows.error?.message ?? "")) {
+      setStep("review");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -196,11 +227,11 @@ export function DataSelection({
       const result = await createSelection(projectId, draftId, configuration);
       setPreview(result.preview);
       setPreviewFiles(scope);
+      setStep("review");
       setPicked(new Set(result.preview.selectedIds));
       setIncluded([]);
       setExpectedRevision(result.preview.draftRevision);
       setStale(false);
-      setReceipt(undefined);
       setPage(0);
       setSearch("");
       setView("selected");
@@ -212,22 +243,37 @@ export function DataSelection({
     }
   }
   async function confirm() {
-    if (!preview || stale || changed || !additions) return;
+    if (!preview || !sourcesCurrent || !rows.data || stale || changed || !additions) return;
     setBusy(true);
     setError("");
     try {
-      const result = await applySelection(
-        projectId,
-        draftId,
-        preview.id,
-        [...picked],
-        expectedRevision,
-      );
-      setReceipt(result);
-      await onApplied();
+      let receipt: { added: number; skipped: number };
+      try {
+        receipt = await applySelection(
+          projectId,
+          draftId,
+          preview.id,
+          [...picked],
+          expectedRevision,
+        );
+      } catch (cause) {
+        // The server can commit the write before the response reaches this tab.
+        const recovered = await rows.refetch();
+        if (cause instanceof Error && "status" in cause && Number(cause.status) < 500) throw cause;
+        if (!recovered.isSuccess || !recovered.data.preview.receipt) throw cause;
+        receipt = recovered.data.preview.receipt;
+      }
+      setPreview(undefined);
+      setStep("select");
+      setPicked(new Set());
+      setIncluded([]);
+      await onApplied(receipt);
     } catch (cause) {
       fail(cause);
-      await rows.refetch();
+      if (cause instanceof Error && invalidPreviewErrors.has(cause.message)) {
+        setStale(true);
+        setStep("select");
+      }
     } finally {
       setBusy(false);
     }
@@ -241,129 +287,41 @@ export function DataSelection({
     })),
   ];
   const issue =
-    error || (rows.error ? (messages[rows.error.message] ?? "无法读取预览，请重试。") : "");
+    error ||
+    (step === "review" && rows.error
+      ? (messages[rows.error.message] ?? "无法读取预览，请重试。")
+      : "");
   const disabled = !canEdit || busy;
   return (
-    <div className="space-y-5 min-w-0">
-      <Card className="overflow-hidden">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-          <div>
-            <CardTitle role="heading" aria-level={2} className="text-base">
-              选择资料范围
-            </CardTitle>
-            <p className="mt-1 text-xs text-muted-foreground">
-              已选 {scope.length} / 5 个文件 ·{" "}
-              {scope.reduce((total, file) => total + file.recordCount, 0).toLocaleString()}{" "}
-              条记录。勾选文件不会直接加入草稿。
-            </p>
-          </div>
-          <Input
-            className="w-60"
-            aria-label="搜索资料文件"
-            placeholder="搜索文件"
-            value={fileSearch}
-            onChange={(event) => {
-              setFileSearch(event.target.value);
-              setFilePage(0);
-            }}
-          />
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="flex flex-wrap gap-3 border-t px-5 py-4">
-            {files.isPending ? (
-              <p className="text-sm text-muted-foreground">正在加载文件…</p>
-            ) : files.error ? (
-              <p role="alert">文件加载失败，请重试。</p>
-            ) : !files.data?.files.length ? (
-              <p className="text-sm text-muted-foreground">没有匹配的文件。</p>
-            ) : (
-              files.data.files.map((file) => (
-                <label
-                  key={file.id}
-                  className={`flex min-w-0 basis-64 flex-1 cursor-pointer items-start gap-3 rounded-md border p-3 ${sourceIds.has(file.id) ? "border-primary bg-accent" : ""}`}
-                >
-                  <Checkbox
-                    className="mt-0.5"
-                    aria-label={`选择 ${file.fileName}`}
-                    checked={sourceIds.has(file.id)}
-                    disabled={disabled || (!sourceIds.has(file.id) && !fits([file]))}
-                    onCheckedChange={(checked) => choose([file], checked === true)}
-                  />
-                  <span className="min-w-0">
-                    <strong className="break-all text-sm font-medium">{file.fileName}</strong>
-                    <small className="mt-1 block text-xs text-muted-foreground">
-                      {file.recordCount.toLocaleString()} 条记录 · {file.collectionName}
-                    </small>
-                  </span>
-                </label>
-              ))
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
-            <span className="mr-auto text-xs text-muted-foreground">
-              范围覆盖所选文件的全部记录
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={disabled || !files.data?.files.length || !fits(files.data.files)}
-              onClick={() => choose(files.data!.files, true)}
-            >
-              选择本页文件
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={disabled || !files.data?.total || files.data.total > 5}
-              onClick={async () => {
-                try {
-                  const all = await listDraftSourceFiles(projectId, {
-                    search: fileSearch,
-                    limit: 5,
-                  });
-                  choose(all.files, true);
-                } catch (cause) {
-                  fail(cause);
-                }
-              }}
-            >
-              选择全部结果中的文件
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={disabled}
-              onClick={() => choose(files.data?.files ?? [], false)}
-            >
-              取消这些文件
-            </Button>
-          </div>
-          {(files.data?.total ?? 0) > 10 && (
-            <div className="flex justify-end gap-2 border-t px-5 py-3">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!filePage}
-                onClick={() => setFilePage(filePage - 1)}
-              >
-                上一页文件
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={(filePage + 1) * 10 >= (files.data?.total ?? 0)}
-                onClick={() => setFilePage(filePage + 1)}
-              >
-                下一页文件
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      {parentLabel && (
-        <p className="text-xs text-muted-foreground">
-          只选取新增资料；从 {parentLabel} 继承的记录不参与抽样。
-        </p>
+    <section aria-label="从已有资料选题" className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs text-muted-foreground">
+            从已有资料选题 · 第 {step === "select" ? 1 : 2} 步，共 2 步
+          </p>
+          <h2
+            ref={stepTitle}
+            tabIndex={-1}
+            className="mt-1 scroll-mt-4 text-lg font-semibold outline-none"
+          >
+            {step === "select" ? "选择文件和选法" : "核对并加入"}
+          </h2>
+        </div>
+        <Button variant="outline" disabled={busy} onClick={onViewDraft}>
+          <ArrowLeft className="size-4" />
+          返回草稿
+        </Button>
+      </div>
+      {sourcesError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/30 px-4 py-3 text-sm text-destructive"
+        >
+          暂时无法读取草稿中已有的题目，请重试后核对新增数量。
+          <Button variant="outline" size="sm" disabled={busy} onClick={onRetrySources}>
+            重新核对
+          </Button>
+        </div>
       )}
       {issue && (
         <div
@@ -371,250 +329,382 @@ export function DataSelection({
           className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
         >
           {issue}
+          {step === "review" && rows.error && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-2"
+              disabled={busy}
+              onClick={() => {
+                if (invalidPreviewErrors.has(rows.error.message)) {
+                  setStale(true);
+                  setStep("select");
+                } else {
+                  void rows.refetch();
+                }
+              }}
+            >
+              {invalidPreviewErrors.has(rows.error.message) ? "重新选择文件" : "重试读取"}
+            </Button>
+          )}
         </div>
       )}
-      <div className="grid min-w-0 items-start gap-5 min-[1081px]:grid-cols-[300px_minmax(0,1fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle role="heading" aria-level={2} className="text-base">
-              筛选与选取
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">先确定范围，再控制选取数量。</p>
-          </CardHeader>
-          <CardContent className="space-y-4 border-t p-5">
-            <div className="flex items-center justify-between gap-2">
-              <strong className="text-sm">筛选条件</strong>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={disabled || rules.length >= 20}
-                onClick={() => {
-                  invalidate();
-                  setRules([
-                    ...rules,
-                    { id: nextRule, field: "question", operator: "contains", value: "" },
-                  ]);
-                  setNextRule(nextRule + 1);
+      {step === "select" ? (
+        <>
+          <Card className="overflow-hidden">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle role="heading" aria-level={3} className="text-base">
+                  资料文件
+                </CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  已选 {scope.length} 个文件，共{" "}
+                  {scope.reduce((total, file) => total + file.recordCount, 0).toLocaleString()} 道题
+                </p>
+              </div>
+              <Input
+                className="w-full sm:w-60"
+                aria-label="搜索资料文件"
+                placeholder="搜索文件"
+                value={fileSearch}
+                onChange={(event) => {
+                  setFileSearch(event.target.value);
+                  setFilePage(0);
                 }}
-              >
-                <Plus className="size-3" />
-                添加条件
-              </Button>
-            </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              所有条件同时满足；不添加条件时保留全部记录。
-            </p>
-            {!rules.length && (
-              <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-                暂无条件 · 使用全部来源记录
-              </p>
-            )}
-            {rules.map((rule, index) => (
-              <div key={rule.id} className="space-y-2">
-                <Choice
-                  label={`条件 ${index + 1} 的字段`}
-                  value={rule.field === "metadata" ? `metadata:${rule.key}` : rule.field}
-                  options={fields}
-                  disabled={disabled}
-                  onChange={(value) =>
-                    updateRule(
-                      rule.id,
-                      value.startsWith("metadata:")
-                        ? { field: "metadata", key: value.slice(9) }
-                        : { field: value as "question" | "expectedOutput", key: "" },
-                    )
-                  }
-                />
-                <div className="grid grid-cols-[80px_minmax(0,1fr)_28px] items-center gap-1.5">
-                  <Choice
-                    label={`条件 ${index + 1} 的运算符`}
-                    value={rule.operator}
-                    options={operators}
-                    disabled={disabled}
-                    onChange={(value) =>
-                      updateRule(rule.id, { operator: value as SelectionCondition["operator"] })
-                    }
-                  />
-                  <Input
-                    aria-label={`条件 ${index + 1} 的值`}
-                    value={rule.value ?? ""}
-                    disabled={disabled || ["empty", "filled"].includes(rule.operator)}
-                    placeholder={
-                      ["empty", "filled"].includes(rule.operator) ? "无需填写" : "筛选值"
-                    }
-                    onChange={(event) => updateRule(rule.id, { value: event.target.value })}
-                  />
+              />
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="grid gap-2 border-t px-5 py-4 sm:grid-cols-2 xl:grid-cols-3">
+                {files.isPending ? (
+                  <p className="text-sm text-muted-foreground">正在加载文件…</p>
+                ) : files.error ? (
+                  <div role="alert">
+                    文件加载失败。
+                    <Button variant="outline" size="sm" onClick={() => void files.refetch()}>
+                      重试
+                    </Button>
+                  </div>
+                ) : !files.data?.files.length ? (
+                  <p className="text-sm text-muted-foreground">
+                    {fileSearch
+                      ? "没有找到匹配的文件。"
+                      : "项目里暂时没有可选文件。可以先导入文件，或返回草稿手动加题。"}
+                  </p>
+                ) : (
+                  files.data.files.map((file) => (
+                    <label
+                      key={file.id}
+                      className={`flex min-w-0 cursor-pointer items-start gap-3 rounded-md border p-3 ${sourceIds.has(file.id) ? "border-primary bg-accent" : ""}`}
+                    >
+                      <Checkbox
+                        className="mt-0.5"
+                        aria-label={`选择 ${file.fileName}`}
+                        checked={sourceIds.has(file.id)}
+                        disabled={disabled || (!sourceIds.has(file.id) && !fits([file]))}
+                        onCheckedChange={(checked) => choose([file], checked === true)}
+                      />
+                      <span className="min-w-0">
+                        <strong className="break-all text-sm font-medium">{file.fileName}</strong>
+                        <small className="mt-1 block text-xs text-muted-foreground">
+                          {file.recordCount.toLocaleString()} 道题 · 所属集合：{file.collectionName}
+                        </small>
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
+                <span className="mr-auto text-xs text-muted-foreground">
+                  每份草稿最多使用 5 个来源文件。
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={disabled || !files.data?.files.length || !fits(files.data.files)}
+                  onClick={() => choose(files.data!.files, true)}
+                >
+                  选择本页文件
+                </Button>
+                {scope.length > 0 && (
                   <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7"
-                    aria-label={`删除条件 ${index + 1}`}
+                    variant="outline"
+                    size="sm"
                     disabled={disabled}
                     onClick={() => {
                       invalidate();
-                      setRules(rules.filter((item) => item.id !== rule.id));
+                      setScope([]);
                     }}
                   >
-                    <X className="size-4" />
+                    清空文件选择
+                  </Button>
+                )}
+              </div>
+              {(files.data?.total ?? 0) > 10 && (
+                <div className="flex justify-end gap-2 border-t px-5 py-3">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!filePage}
+                    onClick={() => setFilePage(filePage - 1)}
+                  >
+                    上一页文件
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={(filePage + 1) * 10 >= (files.data?.total ?? 0)}
+                    onClick={() => setFilePage(filePage + 1)}
+                  >
+                    下一页文件
                   </Button>
                 </div>
-              </div>
-            ))}
-            <div className="border-t pt-4">
-              <strong className="text-sm">选取方式</strong>
-              <div className="my-3 grid gap-3 text-sm">
-                {(
-                  [
-                    ["all", "全部选取"],
-                    ["random", "随机抽取"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <Label key={value} className="flex items-center gap-2 font-normal">
-                    <input
-                      type="radio"
-                      className="accent-primary"
-                      name={`selection-method-${draftId}`}
-                      checked={method === value}
-                      disabled={disabled}
-                      onChange={() => {
-                        invalidate();
-                        setMethod(value);
-                      }}
-                    />
-                    {label}
-                  </Label>
-                ))}
-              </div>
-              {method === "all" ? (
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  选取筛选后的全部记录；未设置筛选条件时选取全部记录。
-                </p>
-              ) : (
-                <>
-                  <div className="grid grid-cols-[95px_minmax(0,1fr)_20px] items-center gap-2">
-                    <Choice
-                      label="选取数量或比例"
-                      value={mode}
-                      options={[
-                        { value: "count", label: "按数量" },
-                        { value: "percent", label: "按比例" },
-                      ]}
-                      disabled={disabled}
-                      onChange={(value) => {
-                        invalidate();
-                        setMode(value as "count" | "percent");
-                      }}
-                    />
-                    <Input
-                      aria-label={mode === "count" ? "抽取数量" : "抽取比例"}
-                      type="number"
-                      min={mode === "count" ? 1 : 0.01}
-                      max={mode === "count" ? 10000 : 100}
-                      step={mode === "count" ? 1 : 0.01}
-                      value={mode === "count" ? count : percent}
-                      disabled={disabled}
-                      onChange={(event) => {
-                        invalidate();
-                        (mode === "count" ? setCount : setPercent)(event.target.value);
-                      }}
-                    />
-                    <span className="text-sm">{mode === "count" ? "条" : "%"}</span>
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                    {mode === "percent"
-                      ? preview && !stale
-                        ? `${preview.candidateCount} × ${percent}% → ${Math.floor((preview.candidateCount * Number(percent)) / 100)} 条，向下取整。`
-                        : "按筛选后的候选数计算比例，向下取整。"
-                      : "候选不足时选取全部候选。"}
+              )}
+            </CardContent>
+          </Card>
+          {parentLabel && (
+            <p className="text-xs text-muted-foreground">
+              已从 {parentLabel} 继承的草稿记录会保留。本次从勾选的文件中选题。
+            </p>
+          )}
+          <Card>
+            <CardContent className="space-y-4 p-5">
+              <div className="max-w-2xl">
+                <strong className="text-sm">选取方式</strong>
+                <div className="my-3 flex flex-wrap gap-x-7 gap-y-3 text-sm">
+                  {(
+                    [
+                      ["all", "全部题目"],
+                      ["random", "随机抽取"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <Label key={value} className="flex items-center gap-2 font-normal">
+                      <input
+                        type="radio"
+                        className="accent-primary"
+                        name={`selection-method-${draftId}`}
+                        checked={method === value}
+                        disabled={disabled}
+                        onChange={() => {
+                          invalidate();
+                          setMethod(value);
+                        }}
+                      />
+                      {label}
+                    </Label>
+                  ))}
+                </div>
+                {method === "all" ? (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    选取所选文件中符合筛选条件的全部题目。
                   </p>
-                  <details className="mt-4 text-xs">
-                    <summary className="cursor-pointer">复现设置</summary>
-                    <Label className="mt-3 grid gap-2">
-                      随机种子
+                ) : (
+                  <>
+                    <div className="grid grid-cols-[95px_minmax(0,1fr)_20px] items-center gap-2">
+                      <Choice
+                        label="选取数量或比例"
+                        value={mode}
+                        options={[
+                          { value: "count", label: "按数量" },
+                          { value: "percent", label: "按比例" },
+                        ]}
+                        disabled={disabled}
+                        onChange={(value) => {
+                          invalidate();
+                          setMode(value as "count" | "percent");
+                        }}
+                      />
                       <Input
-                        aria-label="随机种子"
-                        value={seed}
+                        aria-label={mode === "count" ? "抽取数量" : "抽取比例"}
+                        type="number"
+                        min={mode === "count" ? 1 : 0.01}
+                        max={mode === "count" ? 10000 : 100}
+                        step={mode === "count" ? 1 : 0.01}
+                        value={mode === "count" ? count : percent}
                         disabled={disabled}
                         onChange={(event) => {
                           invalidate();
-                          setSeed(event.target.value);
+                          (mode === "count" ? setCount : setPercent)(event.target.value);
                         }}
                       />
-                    </Label>
-                    <p className="mt-2 leading-relaxed text-muted-foreground">
-                      同一来源、规则和种子可复现结果；留空会生成新种子。
+                      <span className="text-sm">{mode === "count" ? "条" : "%"}</span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                      {mode === "percent"
+                        ? preview && !stale
+                          ? `${preview.candidateCount} × ${percent}% → ${Math.floor((preview.candidateCount * Number(percent)) / 100)} 条，向下取整。`
+                          : "按筛选后的候选数计算比例，向下取整。"
+                        : "符合条件的题目不足时，取实际可用的数量。"}
                     </p>
-                  </details>
-                </>
-              )}
-            </div>
-            <Button
-              className="w-full"
-              disabled={disabled || !scope.length}
-              onClick={() => void generate()}
-            >
-              {busy
-                ? "正在处理…"
-                : !preview
-                  ? "生成预览"
-                  : stale || receipt
-                    ? "更新预览"
-                    : "重新生成预览"}
-            </Button>
-          </CardContent>
-        </Card>
-        <Card className="min-w-0 overflow-hidden">
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-            <CardTitle role="heading" aria-level={2} className="text-base">
-              选取预览
-            </CardTitle>
-            {preview && (
-              <span className="text-xs text-muted-foreground">
-                固定预览 · 翻页与搜索不会重新抽取
-              </span>
-            )}
-          </CardHeader>
-          {!preview ? (
-            <CardContent className="border-t px-5 py-16 text-center">
-              <Search className="mx-auto mb-3 size-8 text-muted-foreground" />
-              <h3 className="font-medium">先生成预览</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                选择资料范围，设置筛选条件和数量，再核对要加入草稿的记录。
-              </p>
-            </CardContent>
-          ) : (
-            <CardContent className="p-0">
-              <div className="grid grid-cols-2 border-y sm:grid-cols-4">
-                {[
-                  ["来源记录", preview.scopeCount],
-                  ["筛选后", preview.candidateCount],
-                  ["目标数量", preview.targetCount],
-                  ["当前已选", picked.size],
-                ].map(([label, value]) => (
-                  <div key={label} className="border-r p-4 last:border-r-0">
-                    <span className="text-xs text-muted-foreground">{label}</span>
-                    <strong className="mt-1.5 block text-xl tabular-nums">{value}</strong>
-                  </div>
-                ))}
+                    <details className="mt-4 text-xs">
+                      <summary className="cursor-pointer">复现设置</summary>
+                      <Label className="mt-3 grid gap-2">
+                        随机种子
+                        <Input
+                          aria-label="随机种子"
+                          value={seed}
+                          disabled={disabled}
+                          onChange={(event) => {
+                            invalidate();
+                            setSeed(event.target.value);
+                          }}
+                        />
+                      </Label>
+                      <p className="mt-2 leading-relaxed text-muted-foreground">
+                        同一来源、规则和种子可复现结果；留空会生成新种子。
+                      </p>
+                    </details>
+                  </>
+                )}
               </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 border-b px-5 py-3 text-xs text-muted-foreground">
-                {previewFiles.map((file) => (
-                  <span key={file.id}>
-                    {file.fileName}{" "}
-                    <b className="text-foreground">
-                      {
-                        [...picked].filter((id) => {
-                          try {
-                            return JSON.parse(id)[0] === file.id;
-                          } catch {
-                            return false;
+              <details className="border-t pt-3" open={rules.length ? true : undefined}>
+                <summary className="cursor-pointer text-sm font-medium">
+                  筛选条件{rules.length > 0 && " · " + rules.length + " 项"}
+                </summary>
+                <div className="max-w-2xl space-y-3 pt-3">
+                  <p className="text-xs text-muted-foreground">保留同时满足所有条件的题目。</p>
+                  {rules.map((rule, index) => (
+                    <div key={rule.id} className="space-y-2">
+                      <Choice
+                        label={`条件 ${index + 1} 的字段`}
+                        value={rule.field === "metadata" ? `metadata:${rule.key}` : rule.field}
+                        options={fields}
+                        disabled={disabled}
+                        onChange={(value) =>
+                          updateRule(
+                            rule.id,
+                            value.startsWith("metadata:")
+                              ? { field: "metadata", key: value.slice(9) }
+                              : { field: value as "question" | "expectedOutput", key: "" },
+                          )
+                        }
+                      />
+                      <div className="grid grid-cols-[80px_minmax(0,1fr)_28px] items-center gap-1.5">
+                        <Choice
+                          label={`条件 ${index + 1} 的运算符`}
+                          value={rule.operator}
+                          options={operators}
+                          disabled={disabled}
+                          onChange={(value) =>
+                            updateRule(rule.id, {
+                              operator: value as SelectionCondition["operator"],
+                            })
                           }
-                        }).length
-                      }
-                    </b>
-                  </span>
-                ))}
+                        />
+                        <Input
+                          aria-label={`条件 ${index + 1} 的值`}
+                          value={rule.value ?? ""}
+                          disabled={disabled || ["empty", "filled"].includes(rule.operator)}
+                          placeholder={
+                            ["empty", "filled"].includes(rule.operator) ? "无需填写" : "筛选值"
+                          }
+                          onChange={(event) => updateRule(rule.id, { value: event.target.value })}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-7"
+                          aria-label={`删除条件 ${index + 1}`}
+                          disabled={disabled}
+                          onClick={() => {
+                            invalidate();
+                            setRules(rules.filter((item) => item.id !== rule.id));
+                          }}
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={disabled || rules.length >= 20}
+                    onClick={() => {
+                      invalidate();
+                      setRules([
+                        ...rules,
+                        { id: nextRule, field: "question", operator: "contains", value: "" },
+                      ]);
+                      setNextRule(nextRule + 1);
+                    }}
+                  >
+                    <Plus className="size-3" />
+                    添加条件
+                  </Button>
+                </div>
+              </details>
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+                {stale && preview && (
+                  <>
+                    <p role="status" className="mr-auto text-sm text-muted-foreground">
+                      选题条件已变化，请重新预览。
+                    </p>
+                    <Button variant="outline" disabled={busy} onClick={() => setStep("review")}>
+                      查看上次预览
+                    </Button>
+                  </>
+                )}
+                <Button disabled={disabled || !scope.length} onClick={() => void generate()}>
+                  {busy ? "正在准备预览…" : "预览题目"}
+                </Button>
               </div>
+            </CardContent>
+          </Card>
+        </>
+      ) : (
+        preview && (
+          <Card className="min-w-0 overflow-hidden">
+            <CardContent className="p-0">
+              {stale && (
+                <p role="status" className="border-b px-5 py-3 text-sm text-amber-800">
+                  这是上次的预览。请返回选择，按新条件预览后再加入。
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+                <p role="status" className="text-sm font-medium">
+                  {sourcesCurrent
+                    ? `已选 ${picked.size} 道，其中 ${skipped} 道已在草稿，本次新增 ${additions} 道。`
+                    : sourcesError
+                      ? "待核对新增数量"
+                      : "正在核对草稿中已有的题目…"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" disabled={busy} onClick={() => setStep("select")}>
+                    返回选择
+                  </Button>
+                  <Button
+                    disabled={
+                      disabled ||
+                      !sourcesCurrent ||
+                      stale ||
+                      changed ||
+                      !additions ||
+                      !rows.data ||
+                      !!rows.error
+                    }
+                    onClick={() => void confirm()}
+                  >
+                    {busy ? "处理中…" : sourcesCurrent ? `加入 ${additions} 道题` : "加入草稿"}
+                  </Button>
+                </div>
+              </div>
+              <details className="border-b px-5 py-3 text-xs text-muted-foreground">
+                <summary className="cursor-pointer">
+                  选题范围 · {previewFiles.length} 个文件 · {preview.candidateCount} 道候选题
+                </summary>
+                <p className="mt-2">
+                  来源共 {preview.scopeCount} 道题，筛选后 {preview.candidateCount} 道，本批最初选中{" "}
+                  {preview.selectedCount} 道。
+                </p>
+                <ul className="mt-2 space-y-1">
+                  {previewFiles.map((file) => (
+                    <li className="break-all" key={file.id}>
+                      {file.fileName} · 已选{" "}
+                      {[...picked].filter((id) => JSON.parse(id)[0] === file.id).length} 道
+                    </li>
+                  ))}
+                </ul>
+              </details>
               {preview.configuration.method === "random" &&
                 preview.targetCount > preview.candidateCount && (
                   <p role="status" className="border-b px-5 py-3 text-sm text-muted-foreground">
@@ -631,11 +721,6 @@ export function DataSelection({
                     条，请提高比例或改为按数量抽取。
                   </p>
                 )}
-              {stale && (
-                <p role="status" className="border-b bg-amber-50 px-5 py-3 text-sm text-amber-800">
-                  配置已修改，旧预览和人工选择已保留；请先更新预览。
-                </p>
-              )}
               {changed && (
                 <div
                   role="status"
@@ -649,34 +734,21 @@ export function DataSelection({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={busy}
-                      onClick={() => setExpectedRevision(currentRevision)}
+                      disabled={disabled || !sourcesCurrent || stale}
+                      onClick={() => {
+                        setExpectedRevision(currentRevision);
+                        setError("");
+                      }}
                     >
                       已核对，使用最新修订
                     </Button>
                   </div>
                 </div>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
-                <p className="text-sm">
-                  {receipt
-                    ? `已加入 ${receipt.added} 条 · 已有 ${receipt.skipped} 条跳过`
-                    : `已选 ${picked.size} 条 · 已在草稿 ${skipped} 条 · 本次新增 ${additions} 条`}
-                </p>
-                {receipt ? (
-                  <Button onClick={onViewDraft}>查看草稿</Button>
-                ) : (
-                  <Button
-                    disabled={disabled || stale || changed || !additions || !!rows.error}
-                    onClick={() => void confirm()}
-                  >
-                    确认加入草稿（{additions}）
-                  </Button>
-                )}
-              </div>
               <div className="flex flex-wrap gap-2 border-b px-5 py-3">
                 <Button
-                  variant={view === "selected" ? "default" : "outline"}
+                  variant={view === "selected" ? "secondary" : "ghost"}
+                  aria-pressed={view === "selected"}
                   size="sm"
                   onClick={() => {
                     setView("selected");
@@ -686,7 +758,8 @@ export function DataSelection({
                   已选结果
                 </Button>
                 <Button
-                  variant={view === "candidates" ? "default" : "outline"}
+                  variant={view === "candidates" ? "secondary" : "ghost"}
+                  aria-pressed={view === "candidates"}
                   size="sm"
                   onClick={() => {
                     setView("candidates");
@@ -708,7 +781,7 @@ export function DataSelection({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={disabled || stale || !!receipt}
+                  disabled={disabled || stale}
                   onClick={() => {
                     setPicked(new Set(preview.selectedIds));
                     setIncluded([]);
@@ -721,7 +794,7 @@ export function DataSelection({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={disabled || stale || !!receipt}
+                    disabled={disabled || stale}
                     onClick={() => void generate(true)}
                   >
                     重新抽一批
@@ -760,7 +833,7 @@ export function DataSelection({
                           <Checkbox
                             aria-label={`选择 ${record.fileName} 第 ${record.ordinal} 条`}
                             checked={picked.has(record.id)}
-                            disabled={disabled || stale || !!receipt}
+                            disabled={disabled || stale}
                             onCheckedChange={(checked) => {
                               setPicked((current) => {
                                 const next = new Set(current);
@@ -777,7 +850,18 @@ export function DataSelection({
                             }}
                           />
                         </td>
-                        <td className="truncate px-3 py-3">{record.question || "未填写"}</td>
+                        <td className="px-3 py-3">
+                          <p className="truncate">{record.question || "未填写"}</p>
+                          {record.chat && record.chat.input.messages.length > 1 && (
+                            <small className="block text-muted-foreground">{record.chat.input.messages.length} 轮提问</small>
+                          )}
+                          {record.chat?.metadataMode !== "literal" && record.chat?.metadata["execution_mode"] === "fixture_required" && (
+                            <small className="block text-muted-foreground">需要预设测试条件</small>
+                          )}
+                          {!record.chat && isSerializedChatInput(record.question) && (
+                            <small className="block text-muted-foreground">对话格式待核对</small>
+                          )}
+                        </td>
                         <td className="truncate px-3 py-3">{record.expectedOutput || "未填写"}</td>
                         <td className="px-3 py-3">
                           <p className="truncate">{record.fileName}</p>
@@ -833,9 +917,9 @@ export function DataSelection({
                 </div>
               </div>
             </CardContent>
-          )}
-        </Card>
-      </div>
+          </Card>
+        )
+      )}
       <SelectionHistory
         path={`/api/projects/${encodeURIComponent(projectId)}/collaborative-drafts/${encodeURIComponent(draftId)}/selection-history`}
         revision={revision}
@@ -858,9 +942,15 @@ export function DataSelection({
             <div className="grid gap-5 sm:grid-cols-2">
               <section>
                 <h3 className="mb-2 text-sm font-medium">问题</h3>
-                <p className="whitespace-pre-wrap break-words text-sm">
-                  {detail.question || "未填写"}
-                </p>
+                {detail.chat ? <ChatQuestions input={detail.chat.input} /> : (
+                  <p className="whitespace-pre-wrap break-words text-sm">{detail.question || "未填写"}</p>
+                )}
+                {detail.chat?.metadataMode !== "literal" && detail.chat?.metadata["execution_mode"] === "fixture_required" && (
+                  <p className="mt-2 text-sm text-muted-foreground">来源要求预设测试条件。这道题可以加入草稿，当前应用评测会跳过它。</p>
+                )}
+                {!detail.chat && isSerializedChatInput(detail.question) && (
+                  <p className="mt-2 text-sm text-muted-foreground">这道题来自普通文本映射，内容含有 messages。请核对上方原文。如果需要逐轮评测，可按聊天测试集格式导入并核对提问顺序。</p>
+                )}
               </section>
               <section>
                 <h3 className="mb-2 text-sm font-medium">期望输出</h3>
@@ -895,6 +985,6 @@ export function DataSelection({
           </Button>
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 }

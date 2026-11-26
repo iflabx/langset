@@ -9,6 +9,7 @@ import { CAPACITY_LIMITS } from "../capacity.js";
 import { type Config } from "../config.js";
 import { type Database } from "../db/pool.js";
 import { chatFormat } from "../evaluation/chat-format.js";
+import { validPlainInput } from "../evaluation/standard-question.js";
 import { chatMetadataEntries, readChatCase } from "../evaluation/chat-case.js";
 import { canonicalSourcePath, sourceValueAt } from "../mapping/index.js";
 import { evaluateRecipe, recipeSteps } from "../recipe/index.js";
@@ -629,7 +630,7 @@ export function mappedDisplayValue(
 export function mapMaterialRecord(fields: unknown, mapping: DisplayMapping) {
   if (mapping.chatCase && isPlainObject(fields) && fields.chat != null) {
     if (!isPlainObject(fields.chat)) throw new Error("chat_input_invalid");
-    const chat = readChatCase(fields.chat.input, fields.chat.metadata);
+    const chat = readChatCase(fields.chat.input, fields.chat.metadata, fields.chat.metadataMode);
     return {
       chat,
       question: chat.input.messages[0].content,
@@ -638,7 +639,11 @@ export function mapMaterialRecord(fields: unknown, mapping: DisplayMapping) {
     };
   }
   if (mapping.chatFormat === chatFormat && isPlainObject(fields)) {
-    const chat = readChatCase(fields.input, fields.metadata);
+    if (fields.plainQuestion === true && validPlainInput(fields.input) && isPlainObject(fields.metadata)) {
+      return { question: fields.input.messages[0].content, expectedOutput: String(fields.expected_output),
+        metadata: chatMetadataEntries(fields.metadata) };
+    }
+    const chat = readChatCase(fields.input, fields.metadata, fields.metadataMode);
     return {
       chat, question: chat.input.messages[0].content,
       expectedOutput: String(fields.expected_output),

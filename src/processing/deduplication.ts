@@ -9,6 +9,7 @@ type Content = Pick<
 export function contentKey(row: Content) {
   return canonicalJson({
     question: row.chat?.input ?? row.question,
+    ...(row.chat?.metadataMode && {metadataMode: row.chat.metadataMode}),
     expectedOutput: row.expectedOutput,
     metadata:
       row.chat?.metadata ??

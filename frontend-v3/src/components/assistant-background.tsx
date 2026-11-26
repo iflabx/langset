@@ -175,7 +175,7 @@ export function AssistantBackground({
           </div>
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             aria-label={`查看背景 ${doc.fileName}`}
             onClick={() => {
               setView(doc);

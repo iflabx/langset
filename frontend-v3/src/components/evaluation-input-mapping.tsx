@@ -334,7 +334,7 @@ export function InputMappingGroup({
                 <div className="flex flex-wrap items-center gap-1">
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     disabled={busy || i === 0}
                     aria-label={"上移第 " + (i + 1) + " 项"}
@@ -344,7 +344,7 @@ export function InputMappingGroup({
                   </Button>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     disabled={busy || i === parts.length - 1}
                     aria-label={"下移第 " + (i + 1) + " 项"}
@@ -354,7 +354,7 @@ export function InputMappingGroup({
                   </Button>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     disabled={busy}
                     aria-label={"移除第 " + (i + 1) + " 项"}

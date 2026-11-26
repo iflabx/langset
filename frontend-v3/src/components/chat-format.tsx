@@ -1,7 +1,9 @@
+import { useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { type DraftQuestions } from "@/services/draft-editor";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { chatTemplate, chatTurnLimit, type ChatCase, type ChatInput } from "../../../src/evaluation/chat-format";
+import { chatTemplate, chatTurnLimit, type ChatInput } from "../../../src/evaluation/chat-format";
 
 export function ChatFormatGuide({ langfuseBinding = false }: { langfuseBinding?: boolean } = {}) {
   return (
@@ -61,18 +63,22 @@ export function ChatQuestions({ input }: { input: ChatInput }) {
   );
 }
 
-export function ChatCaseEditor({ chat, disabled, onChange }: {
-  chat: ChatCase; disabled: boolean; onChange: (chat: ChatCase) => void;
+export function DraftQuestionsEditor({ questions, disabled, onChange, recordId, checks }: {
+  questions: DraftQuestions; disabled: boolean; onChange: (questions: DraftQuestions, commit?: boolean) => void;
+  recordId?: string; checks?: unknown;
 }) {
-  const { messages } = chat.input;
-  const checks = chat.metadata["turn_checks"] as { turn: number; criteria: string[] }[] | undefined;
+  const { messages, turnOrder } = questions;
+  const multiple = messages.length > 1;
+  const inputs = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const focusNewTurn = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (focusNewTurn.current !== null) {
+      inputs.current[focusNewTurn.current]?.focus();
+      focusNewTurn.current = null;
+    }
+  }, [messages.length]);
   function reorder(order: number[]) {
-    const metadata = { ...chat.metadata };
-    if (checks) metadata["turn_checks"] = checks.flatMap((check) => {
-      const index = order.indexOf(check.turn - 1);
-      return index < 0 ? [] : [{ ...check, turn: index + 1 }];
-    });
-    onChange({ input: { messages: order.map((index) => messages[index]!) }, metadata });
+    onChange({ messages: order.map((index) => messages[index]!), turnOrder: order.map((index) => turnOrder[index]!) }, true);
   }
   function move(index: number, offset: number) {
     const order = messages.map((_, i) => i);
@@ -82,35 +88,35 @@ export function ChatCaseEditor({ chat, disabled, onChange }: {
   return (
     <div className="space-y-3">
       {messages.map((message, index) => (
-        <div className="space-y-2 rounded-md border p-3" key={index}>
-          <Label htmlFor={"chat-question-" + index}>第 {index + 1} 轮提问</Label>
-          <Textarea id={"chat-question-" + index} rows={2} disabled={disabled}
-            value={message.content}
-            onChange={(event) => onChange({ ...chat, input: { messages: messages.map((turn, i) =>
-              i === index ? { ...turn, content: event.target.value } : turn,
-            ) } })}
+        <div className={multiple ? "space-y-2 rounded-md border p-3" : "space-y-2"} key={index}>
+          <Label htmlFor={index === 0 ? "draft-question" : "draft-question-" + index}>{multiple ? `第 ${index + 1} 轮提问` : "问题"}</Label>
+          <Textarea id={index === 0 ? "draft-question" : "draft-question-" + index} rows={multiple ? 2 : 4} disabled={disabled}
+            ref={(input) => { inputs.current[index] = input; }}
+            data-presence-field="question" data-presence-record-id={recordId} value={message.content}
+            onChange={(event) => onChange({ turnOrder, messages: messages.map((turn, i) =>
+              i === index ? { ...turn, content: event.target.value } : turn) })}
           />
-          <div className="flex flex-wrap gap-1">
-            <Button type="button" size="sm" variant="ghost" disabled={disabled || index === 0}
+          {multiple && <div className="flex flex-wrap gap-1">
+            <Button type="button" size="sm" variant="outline" disabled={disabled || index === 0}
               aria-label={`上移第 ${index + 1} 轮`} onClick={() => move(index, -1)}>上移</Button>
-            <Button type="button" size="sm" variant="ghost" disabled={disabled || index === messages.length - 1}
+            <Button type="button" size="sm" variant="outline" disabled={disabled || index === messages.length - 1}
               aria-label={`下移第 ${index + 1} 轮`} onClick={() => move(index, 1)}>下移</Button>
-            <Button type="button" size="sm" variant="ghost" disabled={disabled || messages.length === 1}
+            <Button type="button" size="sm" variant="outline" disabled={disabled}
               aria-label={`删除第 ${index + 1} 轮`}
               onClick={() => reorder(messages.map((_, i) => i).filter((i) => i !== index))}>
-              {checks?.some((check) => check.turn === index + 1) ? "删除本轮及其检查" : "删除本轮"}
+              {Array.isArray(checks) && checks.some((check) => check?.turn === turnOrder[index]) ? "删除本轮及其检查" : "删除本轮"}
             </Button>
-          </div>
+          </div>}
         </div>
       ))}
       <Button type="button" variant="outline" size="sm" disabled={disabled || messages.length >= chatTurnLimit}
-        onClick={() => onChange({ ...chat, input: { messages: [...messages, { role: "user", content: "" }] } })}>
-        添加一轮提问
+        onClick={() => {
+          focusNewTurn.current = messages.length;
+          onChange({ turnOrder: [...turnOrder, null], messages: [...messages, { role: "user", content: "" }] });
+        }}>
+        添加追问
       </Button>
-      <details className="text-sm">
-        <summary className="cursor-pointer text-muted-foreground">Metadata</summary>
-        <pre className="mt-2 whitespace-pre-wrap break-all">{JSON.stringify(chat.metadata, null, 2)}</pre>
-      </details>
+      {messages.length === chatTurnLimit && <small className="ml-2 text-muted-foreground">每道题最多 {chatTurnLimit} 轮</small>}
     </div>
   );
 }

@@ -1,5 +1,8 @@
 import {sanitizeDifyProcess} from "./dify-events.js";
 import type { PoolClient } from "pg";
+import { readOnDemandRules } from "./checklist-catalog.js";
+import { onDemandEnvironment, selectedEvaluatorMetadata } from "./on-demand-rules.js";
+import { externalChecklistVersion } from "./score-checklist.js";
 import { trace } from "@opentelemetry/api";
 import type { Config } from "../config.js";
 import type { Database } from "../db/pool.js";
@@ -21,6 +24,7 @@ import {
 } from "./profile-check.js";
 import { EvaluationProfileError } from "./profile-types.js";
 import { openEvaluationSession } from "./session-http.js";
+import { openLangGraphThread } from "./langgraph.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { isChatInput } from "./chat-case.js";
 import { openEvaluationApplication, openEvaluationLangfuse } from "./profiles.js";
@@ -128,7 +132,7 @@ function guards(db: Database, run: EvaluationRun, job: Job, source: Snapshot): G
         ON (r.profile_id,r.revision)=(p.id,p.current_revision)
        WHERE p.project_id=$1 AND p.enabled AND (
           (p.id=$2 AND p.current_revision=$3 AND r.check_code='langfuse_read_verified')
-          OR (p.id=$4 AND p.current_revision=$5 AND r.check_code IN ('dify_identity_verified','manual_identity_confirmed'))
+          OR (p.id=$4 AND p.current_revision=$5 AND r.check_code IN ('dify_identity_verified','manual_identity_confirmed','langgraph_identity_verified'))
        )`,
       [
         run.project_id,
@@ -549,6 +553,19 @@ export async function runEvaluationWorker(
       !matchesSnapshotConnection(source, connection)
     )
       throw new RunBlocked("evaluation_connection_changed");
+    const scopedChecklist = run.score_checklist?.version === externalChecklistVersion && run.score_checklist.environment
+      ? run.score_checklist : undefined;
+    const environment = scopedChecklist?.environment;
+    let marker: string | undefined;
+    if (scopedChecklist && environment && !repair) {
+      if (environment !== onDemandEnvironment(run.project_id))
+        throw new RunBlocked("evaluation_on_demand_rules_changed");
+      const routes = await readOnDemandRules(connection, environment);
+      const markers = scopedChecklist.checks.map(check => routes.get(check.configId));
+      if (markers.some(value => !value))
+        throw new RunBlocked("evaluation_on_demand_rules_changed");
+      marker = markers.join("");
+    }
     let datasetVersion = source.external_dataset_version;
     if (source.external_binding_id && !source.completed_at) {
       const selection = job.payload.externalSelection;
@@ -564,7 +581,7 @@ export async function runEvaluationWorker(
       await verifyReports(
         db, artifacts, run, job, connection, guard,
         { datasetId: source.dataset_id, name: run.version_name },
-        false, Date.now() + 20_000, true,
+        false, Date.now() + 20_000, !environment,
       );
       await guard("report");
       await refreshEvaluationScores(db, config, run.project_id, run.id, job.actor_id, {
@@ -609,6 +626,16 @@ export async function runEvaluationWorker(
     if (app.revision !== run.application_revision)
       throw new RunBlocked("evaluation_preview_changed");
     let mode: "chat" | "chatflow" | undefined;
+    let graphTarget: Parameters<typeof openLangGraphThread>[0] | undefined;
+    if (app.protocol === "langgraph") {
+      if (!app.assistantId) throw new RunBlocked("evaluation_profile_invalid");
+      const { code } = await probeEvaluationTarget(
+        { kind: "application", protocol: "langgraph", endpoint: app.endpoint, assistantId: app.assistantId },
+        app.secret ? { secret: app.secret } : null, config, { name: app.name },
+      );
+      if (code !== "langgraph_identity_verified") throw new RunBlocked(code);
+      graphTarget = { endpoint: app.endpoint, assistantId: app.assistantId, secret: app.secret };
+    }
     if (app.protocol === "dify") {
       const identity = await probeEvaluationTarget(
         { kind: "application", endpoint: app.endpoint }, { secret: app.secret }, config, { name: app.name },
@@ -648,6 +675,7 @@ export async function runEvaluationWorker(
     );
     let last = 0,
       stopReason: string | undefined;
+    const controlRequestsPerItem = { dify: 0, "session-http": 2, langgraph: 1 }[app.protocol];
     try {
       for (;;) {
         await guard("send");
@@ -745,6 +773,10 @@ export async function runEvaluationWorker(
                 const ids = trace.getActiveSpan()?.spanContext();
                 if (!entry || !ids)
                   throw new RunBlocked("evaluation_runner_protocol");
+                if (environment) trace.getActiveSpan()?.setAttributes({
+                  "langfuse.environment": environment,
+                  ["langfuse.observation.metadata." + selectedEvaluatorMetadata]: "",
+                });
                 let deadline: number;
                 try {
                   deadline = await beginSend(
@@ -753,7 +785,7 @@ export async function runEvaluationWorker(
                     guard,
                     entry.ordinal,
                     entry.questions[0],
-                    Math.min(600, run.timeout_seconds * (entry.questions.length + (app.protocol === "session-http" ? 2 : 0))),
+                    Math.min(600, run.timeout_seconds * (entry.questions.length + controlRequestsPerItem)),
                     ids,
                   );
                 } catch (error) {
@@ -788,7 +820,13 @@ export async function runEvaluationWorker(
                         return openEvaluationSession(app, signal());
                       })() : undefined;
                   if (session) itemSecrets.push(session.token);
-                  let conversation: string | undefined = session?.sessionId, totalTokens = 0, hasUsage = false;
+                  let graphThread: Awaited<ReturnType<typeof openLangGraphThread>> | undefined;
+                  if (graphTarget) {
+                    await control();
+                    graphThread = await openLangGraphThread(graphTarget, signal());
+                  }
+                  const chat = graphThread?.chat ?? session?.chat;
+                  let conversation: string | undefined = graphThread?.threadId ?? session?.sessionId, totalTokens = 0, hasUsage = false;
                   let historyStatus: EvaluationTurn["historyStatus"];
                   async function readHistory() {
                     if (!session) return undefined;
@@ -832,8 +870,8 @@ export async function runEvaluationWorker(
                     turns.push(turn);
                     await persistTurns(true);
                     try {
-                      const result = session
-                        ? await session.chat(turn.question, requestSignal)
+                      const result = chat
+                        ? await chat(turn.question, requestSignal)
                         : await callDify({ ...app, mode }, turn.question, user, requestSignal, conversation);
                       const answer = redactEvaluationText(result.answer, itemSecrets);
                       if (Buffer.byteLength(answer) > evaluationAnswerBytes * 2)
@@ -903,6 +941,9 @@ export async function runEvaluationWorker(
                           : null,
                       ],
                     ),
+                  );
+                  if (marker) trace.getActiveSpan()?.setAttribute(
+                    "langfuse.observation.metadata." + selectedEvaluatorMetadata, marker,
                   );
                   return encodeLangfuseAnswer(answer);
                 } catch (error) {

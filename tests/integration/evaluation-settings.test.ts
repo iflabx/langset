@@ -13,6 +13,8 @@ const databaseUrl = new URL(baseUrl);
 databaseUrl.pathname = "/" + databaseName;
 const key = Buffer.alloc(32, 7).toString("base64");
 const secret = "synthetic-dify-secret";
+const graphAssistant = "a65da76c-7abd-47d8-a398-d8f69d260ae4";
+const otherAssistant = "0fc9ce71-9bca-4415-b3c4-eb7114b831b9";
 let app: LangSetApp;
 let target: Server;
 let endpoint: string;
@@ -82,6 +84,14 @@ beforeAll(async () => {
       return response.end(secret);
     }
     response.setHeader("content-type", "application/json");
+    if (request.url?.startsWith("/v1/assistants/")) {
+      const id = request.url.slice("/v1/assistants/".length);
+      if (id === otherAssistant && request.headers["x-api-key"] !== secret) {
+        response.writeHead(401);
+        return response.end("{}");
+      }
+      return response.end(JSON.stringify({ assistant_id: id, graph_id: "support", name: "合成助手" }));
+    }
     if (request.headers.authorization === "Bearer invalid") {
       response.writeHead(401);
       return response.end(
@@ -972,4 +982,35 @@ it("delegates Langfuse management to a member of just one project", async () => 
   expect(
     (await app.inject({ url: delegated, headers: editor })).statusCode,
   ).toBe(403);
+});
+
+it("verifies and runs a project-scoped Agent Server profile with or without a key", async () => {
+  const payload = {
+    kind: "application", protocol: "langgraph", assistantId: graphAssistant,
+    endpoint, credential: { action: "preserve" }, expectedRevision: 0,
+  };
+  const probe = await app.inject({ method: "POST", url: otherSettings + "/inspect", headers, payload });
+  expect(probe.statusCode, probe.body).toBe(200);
+  expect(probe.json().target).toEqual({ name: "合成助手", assistantId: graphAssistant });
+  const saved = await save(application({ ...payload, name: "合成助手" }), otherSettings);
+  expect(saved).toMatchObject({ assistantId: graphAssistant, hasCredential: false, check: { code: "langgraph_identity_verified" } });
+
+  const authenticated = await save(application({
+    ...payload, assistantId: otherAssistant, name: "合成助手", credential: { action: "replace", secret },
+    expectedRevision: saved.revision,
+  }), otherSettings, saved.id);
+  expect(authenticated.check.code).toBe("langgraph_identity_verified");
+  expect(JSON.stringify(authenticated)).not.toContain(secret);
+  const catalog = await app.inject({ url: "/api/projects/" + otherProjectId + "/evaluation/options", headers });
+  expect(catalog.json().applications).toContainEqual(expect.objectContaining({
+    id: saved.id, assistantId: otherAssistant, protocol: "langgraph", revision: authenticated.revision,
+  }));
+  expect(catalog.body).not.toContain(secret);
+  const attempts = outbound.length;
+  const changed = await app.inject({
+    method: "POST", url: otherSettings + "/inspect", headers,
+    payload: { ...payload, expectedRevision: authenticated.revision, profileId: saved.id },
+  });
+  expect(changed.json().error.code).toBe("evaluation_credentials_destination_changed");
+  expect(outbound).toHaveLength(attempts);
 });

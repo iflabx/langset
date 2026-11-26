@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   DialogContent,
@@ -69,6 +69,8 @@ const errors: Record<string, string> = {
 };
 const fieldLabel: Record<string, string> = {
   question: "问题",
+  "question.messages": "检测到按普通文本导入的 messages，请核对对话格式",
+  input: "提问内容",
   expectedOutput: "期望输出",
   history: "历史",
   metadata: "Metadata",
@@ -357,7 +359,8 @@ export function EvaluationSyncDialog({
                   {snapshot.synced} / {snapshot.total} 条
                 </span>
                 <p className="text-xs text-muted-foreground">
-                  {snapshot.mappingVersion?.includes("chat-messages-v1") ? "对话用例" : snapshot.mapping.questionMode === "text" ? "普通文本" : "JSON 对象"}
+                  {snapshot.mappingVersion === "langset-messages-answer-v1" || snapshot.mappingVersion?.includes("chat-messages-v1")
+                    ? "对话用例" : snapshot.mapping.questionMode === "text" ? "普通文本" : "JSON 对象"}
                   {snapshot.mapping.historyMetadataKey &&
                     " · 历史字段 " + snapshot.mapping.historyMetadataKey}
                 </p>
@@ -374,7 +377,7 @@ export function EvaluationSyncDialog({
               <div className="flex flex-wrap items-center gap-2">
                 {snapshot.status === "ready" && snapshot.datasetUrl && (
                   <a
-                    className="text-sm text-primary hover:underline"
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
                     href={snapshot.datasetUrl}
                     target="_blank"
                     rel="noreferrer"
