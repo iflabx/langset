@@ -4,7 +4,8 @@ import {
   Activity,
   ArrowLeft,
   BookOpen,
-  Cable,
+  GitCompareArrows,
+  RotateCcw,
   Check,
   ChevronRight,
   ClipboardList,
@@ -47,16 +48,16 @@ const startPoints = [
     icon: ClipboardList,
   },
   {
-    slug: "dify",
-    title: "接入 Dify",
-    detail: "用应用的 API 地址和密钥连接 Chatbot 或 Chatflow。",
-    icon: Cable,
+    slug: "agent-compare",
+    title: "比较两次评测",
+    detail: "选定基准，找出退步或缺分的题，导出逐题结果。",
+    icon: GitCompareArrows,
   },
   {
-    slug: "langchain-tools",
-    title: "接入 LangChain",
-    detail: "用 Assistant ID 连接 Agent Server，核对模型和工具节点。",
-    icon: Cable,
+    slug: "regression-guide",
+    title: "把未达标的题留给下次复测",
+    detail: "从报告收录原题和验收要求，下一版回来验证。",
+    icon: RotateCcw,
   },
 ];
 const homeSections = [
@@ -422,6 +423,9 @@ export function HelpCenter() {
                   </Link>
                 ))}
               </div>
+              <p className="help-intro">
+                还没有可作答的应用？按你的应用选择{topicLink({ slug: "dify" }, "接入 Dify")}或{topicLink({ slug: "langchain-tools" }, "接入 LangChain")}。
+              </p>
               <h2 id="questions">常见问题</h2>
               <ul className="help-questions">
                 {commonQuestions.slice(0, 6).map((q) => (
@@ -466,7 +470,7 @@ export function HelpCenter() {
                   <section key={guide.slug + ":" + s.id} className="help-section">
                     <h2 id={s.id}>{s.title}</h2>
                     <GuideBody className="help-prose" html={s.html} />
-                    {guide.slug === "rules" && s.id === "rule-values" && <ScoreRuleValues />}
+{guide.slug === "scoring-setup" && s.id === "rule-values" && <ScoreRuleValues />}
                   </section>
                 ))}
               </article>

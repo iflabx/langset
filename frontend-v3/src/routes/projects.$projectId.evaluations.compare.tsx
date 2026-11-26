@@ -1,3 +1,4 @@
+import { HelpLink } from "@/components/help-link";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -126,6 +127,7 @@ function ComparePage() {
         description="选择两份已结束的评测，逐题查看回答、评分和通过情况的变化。"
         actions={
           <>
+            <HelpLink article="agent-compare" section="compare-runs">如何比较两次评测</HelpLink>
             {compatible && (
               <Button
                 variant="outline"

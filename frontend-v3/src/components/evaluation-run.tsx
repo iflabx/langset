@@ -650,7 +650,7 @@ function RunForm({
                       {scoringCatalog.isPending && <p role="status">正在读取评估器…</p>}
                       {!scoringCatalog.isPending && !onDemand && <>
                         <p className="text-xs text-muted-foreground">Langfuse 按已有规则评分。当前无法指定只运行某个评分器。</p>
-                        <HelpLink article="rules" section="r-prepare">如何只运行一个评分器</HelpLink>
+<HelpLink article="scoring-setup" section="r-prepare">如何配置按需评分</HelpLink>
                       </>}
                       {data.scoreDefaultsStale && <p className="text-muted-foreground">Langfuse 连接已更新，请按需重新选择评分器。</p>}
                       {selectionUnavailable ? <>

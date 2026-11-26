@@ -5,51 +5,93 @@ export const guideGroups = [
     entries: [
       {
         slug: "permissions",
-        subtitle: "登录账号、加入项目、分配权限",
-        aliases: [
-          "加入项目，邀请成员并分配权限",
-          "账号、项目与成员权限",
-          "接受邀请，找到项目，并判断该找谁开权限",
-        ],
+        subtitle: "登录账号、接受邀请、查看自己的权限",
+        aliases: ["账号与项目权限", "登录账号", "加入项目", "账号、项目与成员权限", "接受邀请，找到项目，并判断该找谁开权限"],
       },
       {
         slug: "workspace",
-        subtitle: "找到资料、测试集、运行和回归结果",
-        aliases: ["项目工作区导航", "从哪里开始", "切换项目", "文件和题目在哪里", "数据血缘", "在线成员"],
+        subtitle: "找到当前项目里的资料、测试集和评测记录",
+        aliases: ["项目工作区", "项目工作区导航", "从哪里开始", "切换项目", "文件和题目在哪里", "数据血缘", "在线成员"],
       },
       {
         slug: "quick",
-        subtitle: "用已有测试集跑一道题，查看回答和评分",
-        aliases: ["用已有测试集评测一道题", "用现有测试集跑一题", "用现有测试集跑第一题"],
+        subtitle: "用已发布版本跑一道题，查看回答和评分",
+        aliases: ["首次评测", "开始评测", "用已有测试集评测一道题", "用现有测试集跑一题", "用现有测试集跑第一题"],
       },
     ],
   },
   {
-    title: "测试集管理",
+    title: "原始资料",
     entries: [
       {
-        slug: "material-library",
-        subtitle: "查找原始记录、移动文件、交给助手",
-        aliases: ["原始数据", "集合", "未整理", "文件详情", "整理资料", "全选跨页", "资料库"],
+        slug: "import-data",
+        subtitle: "上传文件，把原始列对应到问题和期望输出",
+        aliases: ["文件导入", "字段映射", "上传文件与字段映射", "把一份问答文件导入成可选取的记录"],
       },
       {
-        slug: "import-data",
-        subtitle: "把原始字段对应到问题和答案",
-        aliases: ["上传文件与字段映射", "把一份问答文件导入成可选取的记录"],
+        slug: "material-library",
+        subtitle: "查看解析记录，把文件移入集合或交给助手",
+        aliases: ["原始资料库", "原始数据", "集合", "未整理", "文件详情", "整理资料", "全选跨页", "资料库"],
       },
+    ],
+  },
+  {
+    title: "测试集制作",
+    entries: [
       {
         slug: "draft-selection",
-        subtitle: "从资料选题、添加追问、填写 Metadata",
-        aliases: [
-          "预览选题，核对实际加入的题数",
-          "选题与工作草稿",
-          "选几道题加入草稿，并确认保存成功",
-        ],
+        subtitle: "从资料选题，手动添加问题、追问和 Metadata",
+        aliases: ["工作草稿", "创建测试集", "编辑冲突", "预览选题，核对实际加入的题数", "选题与工作草稿", "选几道题加入草稿，并确认保存成功"],
       },
       {
         slug: "versions",
-        subtitle: "处理编辑冲突，发布或恢复版本",
-        aliases: ["协作、版本与恢复", "解决草稿冲突，发布 v1，再从 v1 改出新版"],
+        subtitle: "发布可评测的版本，查看历史或恢复误删版本",
+        aliases: ["测试集版本", "发布测试集", "协作、版本与恢复", "解决草稿冲突，发布 v1，再从 v1 改出新版"],
+      },
+      {
+        slug: "chat-csv",
+        subtitle: "下载版本 CSV，将单轮和多轮题目重新导入",
+        aliases: ["多轮 CSV", "对话 CSV", "混合测试集", "CSV 再导入"],
+      },
+    ],
+  },
+  {
+    title: "数据处理与项目助手",
+    entries: [
+      {
+        slug: "processing",
+        subtitle: "选择处理方式，审核候选并保存到草稿",
+        aliases: ["题目清洗与生成", "数据处理", "处理数据与采用候选", "选对处理方式，把好结果保存到草稿"],
+      },
+      {
+        slug: "assistant-trial",
+        subtitle: "用对话查资料、准备题目，确认后写入草稿",
+        aliases: ["项目助手（试用）", "项目助手", "在试用助手中预览候选并核对写入结果"],
+      },
+    ],
+  },
+  {
+    title: "评测、对比与回归",
+    entries: [
+      {
+        slug: "rules",
+        subtitle: "选择本次评分器，决定如何判定通过",
+        aliases: ["按需评分", "通过线", "通过条件", "只运行本次勾选的评分器", "只运行所选评分器", "只运行我选择的评分器"],
+      },
+      {
+        slug: "report-guide",
+        subtitle: "查看一次运行的回答和评分，排查缺分或下载明细",
+        aliases: ["评测报告", "单次评测报告", "查评分理由、补测或下载结果", "读报告、补测与下载", "分清作答、收分和通过，再决定要不要重跑"],
+      },
+      {
+        slug: "agent-compare",
+        subtitle: "逐题比较两次运行的分数，导出所选范围",
+        aliases: ["Agent 对比", "对比 Agent", "比较两次运行", "评分器筛选", "Agent 对比、评分器筛选和报告下载"],
+      },
+      {
+        slug: "regression-guide",
+        subtitle: "从报告收录题目，复测并追溯原题",
+        aliases: ["回归测试", "回归测试集", "复测", "加入回归", "待改进", "必须保持", "验证主题"],
       },
     ],
   },
@@ -74,67 +116,42 @@ export const guideGroups = [
     ],
   },
   {
-    title: "评分与报告",
-    entries: [
-      {
-        slug: "rules",
-        subtitle: "选择这次由哪些评分器打分",
-        aliases: ["只运行本次勾选的评分器", "只运行所选评分器", "只运行我选择的评分器"],
-      },
-      {
-        slug: "report-guide",
-        subtitle: "读单题评分、对比 Agent、导出报告",
-        aliases: [
-          "查评分理由、补测或下载结果",
-          "读报告、补测与下载",
-          "分清作答、收分和通过，再决定要不要重跑",
-          "Agent 对比、评分器筛选和报告下载",
-        ],
-      },
-      {
-        slug: "regression-guide",
-        subtitle: "收录问题、运行回归、追溯原题",
-        aliases: ["回归测试集", "复测", "加入回归", "待改进", "必须保持", "验证主题"],
-      },
-    ],
-  },
-  {
-    title: "数据处理",
-    entries: [
-      {
-        slug: "processing",
-        subtitle: "清洗、改写或扩充题目，保存结果",
-        aliases: ["处理数据与采用候选", "选对处理方式，把好结果保存到草稿"],
-      },
-      {
-        slug: "assistant-trial",
-        subtitle: "让助手选题，确认后写入草稿",
-        aliases: ["在试用助手中预览候选并核对写入结果"],
-      },
-    ],
-  },
-  {
-    title: "Langfuse 与模型服务",
+    title: "Langfuse 连接与评测",
     entries: [
       {
         slug: "langfuse-connection",
-        subtitle: "连接评分项目，检查和更换项目密钥",
+        subtitle: "绑定评分项目，检查或更换项目密钥",
         aliases: ["Langfuse", "Langfuse 连接", "Langfuse 接入", "Public Key", "Secret Key"],
       },
       {
+        slug: "scoring-setup",
+        subtitle: "为可选评分器配置触发规则，用一题验证",
+        aliases: ["配置按需规则", "规则填写值", "评分器配置", "变量映射", "Variable mapping"],
+      },
+      {
         slug: "external-data",
-        subtitle: "同步测试集版本或绑定外部数据集",
-        aliases: ["同步与绑定外部数据集", "同步本地版本，或绑定 Langfuse 已有的数据集"],
+        subtitle: "把本地版本同步出去，或绑定已有的外部数据集",
+        aliases: ["Langfuse 数据集", "同步数据集", "绑定数据集", "同步与绑定外部数据集", "同步本地版本，或绑定 Langfuse 已有的数据集"],
       },
       {
         slug: "remote-trigger",
-        subtitle: "从 Langfuse 实验发起评测",
-        aliases: ["从外部触发评测", "让 Langfuse 启动一次已绑定数据集的评测"],
+        subtitle: "配置远程触发，从外部实验查看对应运行",
+        aliases: ["远程触发评测", "Webhook", "从外部触发评测", "让 Langfuse 启动一次已绑定数据集的评测"],
+      },
+    ],
+  },
+  {
+    title: "团队管理",
+    entries: [
+      {
+        slug: "team-members",
+        subtitle: "创建项目、邀请同事、调整成员权限",
+        aliases: ["邀请成员", "创建项目", "成员管理", "加入项目，邀请成员并分配权限"],
       },
       {
         slug: "model-connections",
-        subtitle: "添加供应商，为助手和数据处理选默认模型",
-        aliases: ["模型连接", "配置团队共用模型", "多把 Key", "默认模型"],
+        subtitle: "管理供应商、密钥和团队可用的模型",
+        aliases: ["多模型连接", "模型连接", "配置团队共用模型", "多把 Key", "默认模型"],
       },
     ],
   },
@@ -174,7 +191,7 @@ export const commonQuestions: {
   },
   {
     label: "怎样导出两次 Agent 的逐题对比？",
-    slug: "report-guide",
+    slug: "agent-compare",
     section: "compare-export",
     keywords: ["导出对比", "对比文件", "对比 CSV", "离线报告"],
   },
@@ -182,7 +199,7 @@ export const commonQuestions: {
     label: "同事看得到的按钮，我为什么看不到？",
     slug: "permissions",
     section: "perm-roles",
-    keywords: ["权限", "没有按钮", "管理权限", "看不到项目"],
+    keywords: ["权限", "没有按钮", "管理权限"],
   },
   {
     label: "文件里的问题和答案反了怎么办？",
@@ -252,8 +269,44 @@ export const commonQuestions: {
   },
   {
     label: "如何收回项目权限或撤销发错的邀请？",
-    slug: "permissions",
+    slug: "team-members",
     section: "perm-manage",
     keywords: ["撤销邀请", "移除成员", "变更角色", "成员已移除"],
+  },
+  {
+    label: "怎么找出新版本答得更差的题？",
+    slug: "agent-compare",
+    section: "compare-runs",
+    keywords: ["退步题", "哪些题退步", "找退步", "比较两个 Agent"],
+  },
+  {
+    label: "已有单轮和多轮题，CSV 怎么导回来？",
+    slug: "chat-csv",
+    section: "chat-import",
+    keywords: ["CSV 格式", "重新导入 CSV", "多轮题文件", "导回测试集"],
+  },
+  {
+    label: "管理员在哪里配置评分器触发规则？",
+    slug: "scoring-setup",
+    section: "r-prepare",
+    keywords: ["按需规则", "触发条件", "配置评分器", "Attach evaluators"],
+  },
+  {
+    label: "在哪里邀请项目成员？",
+    slug: "team-members",
+    section: "team-invite",
+    keywords: ["邀请同事", "邀请链接", "添加成员"],
+  },
+  {
+    label: "外部数据集和本地版本应该从哪里开始？",
+    slug: "external-data",
+    section: "xd-choose",
+    keywords: ["外部绑定", "本地同步", "同步还是绑定"],
+  },
+  {
+    label: "登录后看不到项目怎么办？",
+    slug: "permissions",
+    section: "perm-troubleshoot",
+    keywords: ["看不到项目", "项目不见了"],
   },
 ];

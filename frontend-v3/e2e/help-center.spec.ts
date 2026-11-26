@@ -16,15 +16,16 @@ test("the scoring guide offers keyboard-accessible next steps and the practice C
     await expect(link).toHaveCSS("display", "inline");
     await expect(link).toHaveCSS("text-decoration-line", "underline");
     await expect(link).toHaveCSS("border-top-width", "0px");
-    await expect(link).toHaveAttribute("href", "/help/rules#" + anchor);
+    await expect(link).toHaveAttribute("href", "/help/scoring-setup#" + anchor);
     await link.focus();
     await page.keyboard.press("Enter");
     await expect(page.locator("h2#" + anchor)).toBeInViewport();
     await page.goBack();
     await expect(page).toHaveURL(/\/help\/rules$/);
   }
+  await page.goto("/help/scoring-setup#judge-create");
   const ruleSteps = page.locator("article li").getByRole("link", { name: "按需规则配置步骤" });
-  await expect(ruleSteps).toHaveAttribute("href", "/help/rules#r-prepare");
+  await expect(ruleSteps).toHaveAttribute("href", "/help/scoring-setup#r-prepare");
   expect(await ruleSteps.evaluate((a) => getComputedStyle(a, "::after").content)).toBe("none");
   await ruleSteps.click();
   await expect(page.locator("h2#r-prepare")).toBeInViewport();
@@ -76,7 +77,7 @@ test("the directory hierarchy and the zero-score example are readable at both wi
     await expect(title).toHaveCSS("font-size", "15px");
     await expect(title).toHaveCSS("font-weight", "400");
     await expect(subtitle).toHaveCSS("font-size", "13px");
-    await expect(subtitle).toHaveText("登录账号、加入项目、分配权限");
+    await expect(subtitle).toHaveText("登录账号、接受邀请、查看自己的权限");
     if (isMobile) await toggle.click();
     const table = page.locator("article section").filter({ has: page.locator("h2#rp-example") }).getByRole("table");
     await expect(table.getByRole("row")).toHaveCount(4);
@@ -117,7 +118,7 @@ test("public help works without project access and preserves article and image n
   await search.getByRole("searchbox").fill("回归记录");
   await expect(search.getByRole("link").first()).toHaveAttribute("href", "/help/regression-guide#run");
   await search.getByRole("searchbox").fill("导出对比");
-  await expect(search.getByRole("link").first()).toHaveAttribute("href", "/help/report-guide#compare-export");
+  await expect(search.getByRole("link").first()).toHaveAttribute("href", "/help/agent-compare#compare-export");
   await search.getByRole("searchbox").fill("没出分");
   await search.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/help\/report-guide#rp-action$/);
@@ -130,6 +131,7 @@ test("public help works without project access and preserves article and image n
   await expect(page.locator(".help-toc a[href='#rp-action']")).toHaveText("缺分排查与补测");
 
   await page.goto("/help/rules#rule-values");
+  await expect(page).toHaveURL(/scoring-setup#rule-values$/);
   await page.getByLabel("LangSet 项目 ID").fill("project-example");
   await page.getByLabel("Langfuse 评分器 ID").fill("judge-example");
   await page.getByRole("button", { name: "生成填写值" }).click();
@@ -160,7 +162,7 @@ test("every guide and frequently asked question resolves on a narrow screen", as
   await page.goto("/help");
   await page.getByRole("button", { name: "文档目录" }).click();
   await page
-    .getByRole("link", { name: "文件导入", exact: true })
+    .getByRole("link", { name: "上传文件与字段映射", exact: true })
     .filter({ visible: true })
     .first()
     .click();
@@ -177,7 +179,7 @@ test("every guide and frequently asked question resolves on a narrow screen", as
   const panel = page.locator(".help-nav-panel");
   const selected = panel.locator('a[aria-current="page"]');
   await expect(selected).toHaveCount(1);
-  await expect(selected).toHaveAccessibleName("远程触发评测");
+  await expect(selected).toHaveAccessibleName("从 Langfuse 发起评测");
   await expect(selected).toBeInViewport();
   for (const group of guideGroups) {
     for (const { slug } of group.entries) {
@@ -241,5 +243,43 @@ test("provider guides are peers in the directory and old bookmarks open the move
     await page.goto("/help/connections#" + old);
     await expect(page).toHaveURL((url) => url.pathname + url.hash === "/help/" + destination);
     await expect(page.locator("article " + destination.slice(destination.indexOf("#")))).toBeInViewport();
+  }
+});
+
+test("shared chapter links open the current guide at the corresponding heading", async ({ page }) => {
+  for (const [oldPath, newPath] of [
+    ["report-guide#compare-export", "agent-compare#compare-export"],
+    ["permissions#perm-manage", "team-members#perm-manage"],
+    ["import-data#chat-import", "chat-csv#chat-import"],
+    ["versions#version-csv", "chat-csv#version-csv"],
+    ["versions#version-conflict", "draft-selection#version-conflict"],
+    ["import-data#files", "material-library#library-collections"],
+  ] as const) {
+    await page.goto("/help/" + oldPath);
+    await expect(page).toHaveURL((url) => url.pathname + url.hash === "/help/" + newPath);
+    await expect(page.locator("article #" + newPath.split("#")[1])).toBeInViewport();
+  }
+});
+
+test("each topic has one directory entry and common tasks have direct starting points", async ({ page }) => {
+  await page.goto("/help");
+  const directory = page.locator(".help-sidebar .help-nav-group a");
+  const paths = await directory.evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  expect(new Set(paths).size).toBe(paths.length);
+  for (const [label, slug] of [
+    ["把文件做成测试集", "import-data"], ["用现有测试集跑一题", "quick"],
+    ["比较两次评测", "agent-compare"], ["把未达标的题留给下次复测", "regression-guide"],
+  ] as const) {
+    await expect(page.locator(".help-start").getByRole("link", { name: new RegExp(label) })).toHaveAttribute("href", "/help/" + slug);
+  }
+  for (const [query, path] of [
+    ["退步题", "agent-compare#compare-runs"], ["邀请同事", "team-members#team-invite"],
+    ["多轮题文件", "chat-csv#chat-import"], ["触发条件", "scoring-setup#r-prepare"],
+  ] as const) {
+    await page.keyboard.press("Control+k");
+    const search = page.getByRole("dialog", { name: "搜索帮助文档" });
+    await search.getByRole("searchbox").fill(query);
+    await expect(search.getByRole("link").first()).toHaveAttribute("href", "/help/" + path);
+    await page.keyboard.press("Escape");
   }
 });

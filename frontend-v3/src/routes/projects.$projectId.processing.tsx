@@ -1,3 +1,4 @@
+import { HelpLink } from "@/components/help-link";
 import { ProjectModelPicker, useProjectModelChoice } from "@/components/project-model-picker";
 import type { ChatCase } from "../../../src/evaluation/chat-format";
 import { RecordPreview, RecordSection } from "@/components/record-content";
@@ -429,6 +430,7 @@ function ProcessingPage() {
           title="数据处理"
           actions={
             <>
+              <HelpLink article="processing" section="pr-choose">如何选择处理方式</HelpLink>
               {access.canWrite && !source && !runId && (
                 <Button onClick={() => setCreating(true)}>
                   <Plus className="size-4" />

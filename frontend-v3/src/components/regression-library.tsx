@@ -1,3 +1,4 @@
+import { HelpLink } from "@/components/help-link";
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -88,19 +89,22 @@ export function RegressionLibrary({
         title="回归测试"
         description="查看需要改进或保持的能力，按验收要求复测。"
         actions={
-          write && (
-            <Button
-              onClick={() => {
-                setName("");
-                setError("");
-                setCreateKey(createRequestId());
-                show(true);
-              }}
-            >
-              <Plus />
-              新建回归集
-            </Button>
-          )
+          <>
+            <HelpLink article="regression-guide" section="collect">如何收录和复测题目</HelpLink>
+            {write && (
+              <Button
+                onClick={() => {
+                  setName("");
+                  setError("");
+                  setCreateKey(createRequestId());
+                  show(true);
+                }}
+              >
+                <Plus />
+                新建回归集
+              </Button>
+            )}
+          </>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
