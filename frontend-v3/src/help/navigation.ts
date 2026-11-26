@@ -99,7 +99,12 @@ export const guideGroups = [
       {
         slug: "connections",
         subtitle: "设置被测应用、评分平台和模型服务",
-        aliases: ["连接 Dify、Langfuse 与模型", "为项目接入 Dify 和 Langfuse"],
+        aliases: ["连接 Dify、Langfuse 与模型", "为项目接入 Dify 和 Langfuse", "Dify 接入", "Dify Chatbot", "Dify Chatflow"],
+      },
+      {
+        slug: "langchain-tools",
+        subtitle: "接入自己的智能体，逐节点核对工具调用",
+        aliases: ["LangGraph Agent Server", "LangChain 工具接入", "工具调用过程", "model tools model", "档案工具演示"],
       },
       {
         slug: "external-data",
@@ -218,6 +223,12 @@ export const commonQuestions: {
     slug: "connections",
     section: "cn-app-options",
     keywords: ["多轮跳过", "支持多轮", "追问被跳过", "并发数", "应用超时"],
+  },
+  {
+    label: "工具执行成功，为什么看不到输入或返回值？",
+    slug: "langchain-tools",
+    section: "lc-publish",
+    keywords: ["工具输入", "工具输出", "工具入参", "工具回执", "工具返回值", "公开字段"],
   },
   {
     label: "如何收回项目权限或撤销发错的邀请？",
