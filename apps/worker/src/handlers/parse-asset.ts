@@ -1,6 +1,6 @@
-import { type Database } from "../../../../src/db/pool.js";
-import { parseSourceRecords } from "../../../../src/parser/index.js";
-import type { ArtifactRepository } from "../../../../src/storage/artifacts.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
+import { parseSourceRecords } from "../../../../packages/domain/src/parser/index.js";
+import type { ArtifactRepository } from "../../../../packages/infrastructure/src/storage/artifacts.js";
 import { assertJobDeletionSafe } from "../runtime/guards.js";
 import {
   JobCancelledError,

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { createPool } from "../../src/db/pool.js";
-import { loadConfig } from "../../src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 let stdin = "";
 for await (const part of process.stdin) stdin += part;
 const input = JSON.parse(stdin) as {

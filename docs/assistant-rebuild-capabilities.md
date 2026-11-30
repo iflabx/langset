@@ -52,7 +52,7 @@
 | P04 | 切换项目、打开业务页面和设置 | 路由导航、项目选择器 | 按目标页面权限 | 页面切换不得静默改变执行中任务的项目 | 页面 |
 | P05 | 将当前对象和勾选范围交给助手 | assistant-input-context；sourceKind/sourceId/selectionToken；发送 context.inputSelection | 按对象权限 | 绑定记录 ID 与来源修订；失效时重选，不能默认全量 | 页面；已有范围交接 |
 
-证据：[项目入口](../apps/web/src/routes/index.tsx)、[权限钩子](../apps/web/src/hooks/use-project-access.ts)、[服务端授权](../src/security/project-access.ts)。
+证据：[项目入口](../apps/web/src/routes/index.tsx)、[权限钩子](../apps/web/src/hooks/use-project-access.ts)、[服务端授权](../packages/application/src/security/project-access.ts)。
 
 ### 2.2 原始数据：集合、上传、文件与字段整理
 
@@ -148,7 +148,7 @@
 
 清洗/改写是一条输入对应一条候选，扩充产生新增记录；字段策略不授予修改原始文件的权利。精确去重不等于语义去重。重建复用处理任务和轮次，不再维护同义业务状态机。
 
-证据：[处理页面](../apps/web/src/routes/projects.$projectId.processing.tsx)、[来源选择](../apps/web/src/components/processing-source-picker.tsx)、[来源展示](../apps/web/src/components/processing-review.tsx)、[处理路由](../apps/api/src/routes/processing.ts)、[任务业务](../src/processing/tasks.ts)、[采用业务](../src/processing/accept.ts)。
+证据：[处理页面](../apps/web/src/routes/projects.$projectId.processing.tsx)、[来源选择](../apps/web/src/components/processing-source-picker.tsx)、[来源展示](../apps/web/src/components/processing-review.tsx)、[处理路由](../apps/api/src/routes/processing.ts)、[任务业务](../packages/application/src/processing/tasks.ts)、[采用业务](../packages/application/src/processing/accept.ts)。
 
 ### 2.7 项目助手自身
 
@@ -170,7 +170,7 @@
 
 保留的是这些用户能力，不要求搬回旧 plan_task 大合同、多层自研修复或旧自动续步算法。新 Harness 可替换编排实现，但不能丢失暂停、恢复、历史证据与额度控制。
 
-证据：[助手组件](../apps/web/src/components/project-assistant.tsx)、[会话管理](../apps/web/src/components/assistant-session-actions.tsx)、[背景](../apps/web/src/components/assistant-background.tsx)、[额度](../apps/web/src/components/assistant-budget.tsx)、[任务历史](../apps/web/src/components/assistant-task-history.tsx)、[候选](../apps/web/src/components/assistant-candidates.tsx)、[路由](../apps/api/src/routes/assistant.ts)、[旧工具](../src/assistant/agent.ts)。
+证据：[助手组件](../apps/web/src/components/project-assistant.tsx)、[会话管理](../apps/web/src/components/assistant-session-actions.tsx)、[背景](../apps/web/src/components/assistant-background.tsx)、[额度](../apps/web/src/components/assistant-budget.tsx)、[任务历史](../apps/web/src/components/assistant-task-history.tsx)、[候选](../apps/web/src/components/assistant-candidates.tsx)、[路由](../apps/api/src/routes/assistant.ts)、[旧工具](../packages/application/src/assistant/agent.ts)。
 
 ### 2.8 设置、账号和成员
 

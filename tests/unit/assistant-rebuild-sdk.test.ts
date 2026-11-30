@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { ChatOpenAI } from "@langchain/openai";
 import { tool } from "langchain";
 import { z } from "zod";
-import { createHarness } from "../../src/assistant-rebuild/harness.js";
+import { createHarness } from "../../packages/application/src/assistant-rebuild/harness.js";
 const calls: Record<string, any>[] = [];
 let firstArguments: string | undefined;
 let allBad = false,

@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   resolveSpikeVersion,
   type VersionMember,
-} from "../../src/spikes/incremental-version-resolver.js";
-import { assertIsolatedSpikeEnvironment } from "../../src/spikes/incremental-version-storage-environment.js";
+} from "../../scripts/spikes/incremental-version-resolver.js";
+import { assertIsolatedSpikeEnvironment } from "../../scripts/spikes/incremental-version-storage-environment.js";
 
 const checkpoint: VersionMember[] = [
   { caseId: "case_a", revisionId: "revision_a1", position: 1 },

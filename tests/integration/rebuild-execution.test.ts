@@ -1,27 +1,27 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { changeAssistantMode } from "../../src/assistant-rebuild/cutover.js";
-import { processingCost } from "../../src/assistant-rebuild/budget.js";
+import { changeAssistantMode } from "../../packages/application/src/assistant-rebuild/cutover.js";
+import { processingCost } from "../../packages/application/src/assistant-rebuild/budget.js";
 import { chromium, expect as browserExpect } from "@playwright/test";
 import { sendFormalCompletion } from "../support/formal-completion.js";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 import {
   FormalSessionHost,
   type ModelAttempt,
   type ModelOutcome,
-} from "../../src/assistant-rebuild/session-host.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { createProcessingRun } from "../../src/processing/store.js";
-import { runProcessing } from "../../src/processing/execute.js";
-import * as acceptance from "../../src/processing/accept.js";
-import { rebuildSchema } from "../../src/assistant-rebuild/schema.js";
-vi.mock("../../src/assistant/agent.js", () => ({
+} from "../../packages/application/src/assistant-rebuild/session-host.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { createProcessingRun } from "../../packages/application/src/processing/store.js";
+import { runProcessing } from "../../packages/application/src/processing/execute.js";
+import * as acceptance from "../../packages/application/src/processing/accept.js";
+import { rebuildSchema } from "../../packages/application/src/assistant-rebuild/schema.js";
+vi.mock("../../packages/application/src/assistant/agent.js", () => ({
   executeAssistantTurn: () => {
     throw Error("legacy_dispatch_disabled");
   },
@@ -461,7 +461,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
       await completeRun(made.run.id);
       const sid = await fresh(),
         taskId = made.run.id;
-      const task = await import("../../src/processing/tasks.js").then((m) =>
+      const task = await import("../../packages/application/src/processing/tasks.js").then((m) =>
         m.readProcessingTask(db, artifacts, scope(), taskId),
       );
       const args =
@@ -481,7 +481,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
         [sid],
       );
       await db.query(
-        (await import("../../src/assistant-rebuild/lifecycle-schema.js"))
+        (await import("../../packages/application/src/assistant-rebuild/lifecycle-schema.js"))
           .lifecycleSchema,
       );
       const refs = (
@@ -654,7 +654,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
       [sid],
     );
     await db.query(
-      (await import("../../src/assistant-rebuild/lifecycle-schema.js"))
+      (await import("../../packages/application/src/assistant-rebuild/lifecycle-schema.js"))
         .lifecycleSchema,
     );
     expect(await refs()).toContainEqual({
@@ -1373,7 +1373,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
       [id, activity],
     );
     const { formalWorkerFetch } =
-      await import("../../src/assistant-rebuild/worker-fetch.js");
+      await import("../../packages/application/src/assistant-rebuild/worker-fetch.js");
     let invoked = 0;
     const rawRequest = formalWorkerFetch(
       db,
@@ -1781,7 +1781,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
       },
     ];
     const { formalWorkerFetch } =
-      await import("../../src/assistant-rebuild/worker-fetch.js");
+      await import("../../packages/application/src/assistant-rebuild/worker-fetch.js");
     const rawSend = formalWorkerFetch(db, p.runId)(fetch);
     const send: typeof fetch = (...args) =>
       processingCost.run({ rows: 3, generated: 0 }, () => rawSend(...args));
@@ -3019,7 +3019,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
         await db.query("SELECT task_id FROM processing_run WHERE id=$1", [runA])
       ).rows[0].task_id;
       const { previewTaskInput } =
-        await import("../../src/processing/tasks.js");
+        await import("../../packages/application/src/processing/tasks.js");
       const input = await previewTaskInput(db, artifacts, scope(), taskId, {
         mode: "saved",
         limit: 100,
@@ -3126,7 +3126,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
       ])
     ).rows[0].task_id;
     const { readProcessingTask } =
-      await import("../../src/processing/tasks.js");
+      await import("../../packages/application/src/processing/tasks.js");
     let task = await readProcessingTask(db, artifacts, scope(), taskId, {
       limit: "100",
     });
@@ -3262,7 +3262,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
       await db.query("SELECT task_id FROM processing_run WHERE id=$1", [first])
     ).rows[0].task_id;
     const { readProcessingTask } =
-      await import("../../src/processing/tasks.js");
+      await import("../../packages/application/src/processing/tasks.js");
     let task = await readProcessingTask(db, artifacts, scope(), taskId, {
       limit: "100",
     });
@@ -3534,7 +3534,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
       ])
     ).rows[0].task_id;
     const { readProcessingTask } =
-      await import("../../src/processing/tasks.js");
+      await import("../../packages/application/src/processing/tasks.js");
     const task = await readProcessingTask(db, artifacts, scope(), taskId, {
         limit: "100",
       }),
@@ -3595,7 +3595,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
       await db.query("SELECT task_id FROM processing_run WHERE id=$1", [rid])
     ).rows[0].task_id;
     const { readProcessingTask } =
-      await import("../../src/processing/tasks.js");
+      await import("../../packages/application/src/processing/tasks.js");
     let task = await readProcessingTask(db, artifacts, scope(), taskId, {
       limit: "100",
     });
@@ -3697,7 +3697,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
           assetIds: [r07RefundAsset!],
         }),
         sid = await fresh();
-      const preview = (await import("../../src/processing/store.js"))
+      const preview = (await import("../../packages/application/src/processing/store.js"))
         .previewProcessingInput;
       const records = (
         await preview(
@@ -8001,10 +8001,10 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
   });
 
   it("R09 branch impact excludes unrelated draft changes and restore identifies exact branch", async () => {
-    const { createSharedDraft } = await import("../../src/drafts/create.js"),
-      { draftOperations } = await import("../../src/drafts/operations.js"),
-      { recycleOperations } = await import("../../src/management/recycle.js"),
-      { managementSnapshot } = await import("../../src/management/snapshot.js");
+    const { createSharedDraft } = await import("../../packages/application/src/drafts/create.js"),
+      { draftOperations } = await import("../../packages/application/src/drafts/operations.js"),
+      { recycleOperations } = await import("../../packages/application/src/management/recycle.js"),
+      { managementSnapshot } = await import("../../packages/application/src/management/snapshot.js");
     const domain = draftOperations(db, new ArtifactRepository(config.minio));
     const create = async (args: any) => {
       const d = (
@@ -8733,7 +8733,7 @@ describe("REBUILD-03 formal session and Deep Agents host", () => {
             process.execPath,
             [
               "node_modules/tsx/dist/cli.mjs",
-              "src/scripts/assistant-mode.ts",
+              "scripts/assistant-mode.ts",
               mode,
             ],
             { env: { ...process.env, DATABASE_URL: databaseUrl } },

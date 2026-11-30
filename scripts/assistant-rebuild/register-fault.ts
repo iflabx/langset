@@ -1,5 +1,5 @@
-import { createPool } from "../../src/db/pool.js";
-import { loadConfig } from "../../src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 const [sessionId, caseId] = process.argv.slice(2);
 if (
   process.env.REBUILD_VALIDATION_ENABLED !== "true" ||

@@ -199,8 +199,10 @@ if (mode === "controlled") {
     process.env.BASELINE_MODEL_FILE,
     "real mode requires an isolated model configuration file",
   );
-  const moduleAt = async (file: string) =>
-    import(pathToFileURL(resolve(sourceRoot, file)).href);
+  const moduleAt = (current: string, historical: string) => {
+    const entry = resolve(sourceRoot, current);
+    return import(pathToFileURL(existsSync(entry) ? entry : resolve(sourceRoot, historical)).href);
+  };
   const [
     { createPool },
     { migrate },
@@ -209,16 +211,12 @@ if (mode === "controlled") {
     { runProcessing },
     { ArtifactRepository },
   ] = await Promise.all([
-    moduleAt("src/db/pool.ts"),
-    moduleAt("src/db/migrate.ts"),
-    moduleAt("src/config.ts"),
-    moduleAt(
-      existsSync(resolve(sourceRoot, "apps/api/src/app.ts"))
-        ? "apps/api/src/app.ts"
-        : "src/server/app.ts",
-    ),
-    moduleAt("src/processing/execute.ts"),
-    moduleAt("src/storage/artifacts.ts"),
+    moduleAt("packages/infrastructure/src/db/pool.ts", "src/db/pool.ts"),
+    moduleAt("packages/application/src/db/migrate.ts", "src/db/migrate.ts"),
+    moduleAt("packages/infrastructure/src/config.ts", "src/config.ts"),
+    moduleAt("apps/api/src/app.ts", "src/server/app.ts"),
+    moduleAt("packages/application/src/processing/execute.ts", "src/processing/execute.ts"),
+    moduleAt("packages/infrastructure/src/storage/artifacts.ts", "src/storage/artifacts.ts"),
   ]);
   const settings = loadConfig();
   const databaseName = `opt20_baseline_${randomUUID().replaceAll("-", "")}`;

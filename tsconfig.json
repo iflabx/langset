@@ -18,7 +18,7 @@
     "types": ["node", "vitest/globals"]
   },
   "include": [
-    "src",
+    "packages/*/src",
     "apps/api/src",
     "apps/worker/src",
     "tests",

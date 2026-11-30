@@ -1,7 +1,7 @@
-import { type Config } from "../../../../src/config.js";
-import { type Database } from "../../../../src/db/pool.js";
-import { scanConsistency } from "../../../../src/observability/consistency.js";
-import type { ArtifactRepository } from "../../../../src/storage/artifacts.js";
+import { type Config } from "../../../../packages/infrastructure/src/config.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
+import { scanConsistency } from "../../../../packages/infrastructure/src/observability/consistency.js";
+import type { ArtifactRepository } from "../../../../packages/infrastructure/src/storage/artifacts.js";
 
 async function collectOrphans(
   db: Database,

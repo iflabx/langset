@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { selectRecords } from "../../src/selection/index.js";
+import { selectRecords } from "../../packages/application/src/selection/index.js";
 
 const records = [
   {

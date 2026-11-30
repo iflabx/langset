@@ -5,12 +5,12 @@ import {
   processingPrompt,
   type ProcessingInput,
   type ProcessingOptions,
-} from "../../src/processing/protocol.js";
-import { contentKey, questionKey } from "../../src/processing/deduplication.js";
+} from "../../packages/application/src/processing/protocol.js";
+import { contentKey, questionKey } from "../../packages/application/src/processing/deduplication.js";
 import {
   mapMaterialRecord,
   normalizeDisplayMapping,
-} from "../../src/server/support.js";
+} from "../../packages/application/src/server/support.js";
 
 const chat = {
   input: {

@@ -3,17 +3,17 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { CAPACITY_LIMITS } from "../../src/capacity.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
+import { CAPACITY_LIMITS } from "../../packages/domain/src/capacity.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
 import {
   canonicalJson,
   createStandardPackage,
   sha256,
   type StandardPackageInput,
-} from "../../src/package/contract.js";
-import { hashPassword } from "../../src/security/password.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
+} from "../../packages/domain/src/package/contract.js";
+import { hashPassword } from "../../packages/infrastructure/src/security/password.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 async function waitFor(

@@ -5,13 +5,13 @@ import {
   isAllowedSourceAttribution,
   validateSourceAttribution,
   type SourceAttributionInput,
-} from "../../../../src/attribution.js";
+} from "../../../../packages/domain/src/attribution.js";
 import {
   CAPACITY_LIMITS,
   DRAFT_CAPACITY_SQL,
   draftCapacityExceeded,
   draftCapacityFromRow,
-} from "../../../../src/capacity.js";
+} from "../../../../packages/domain/src/capacity.js";
 import {
   collectDeletionClosure,
   DELETION_REASON_CODES,
@@ -20,7 +20,7 @@ import {
   lockDeletionBlob,
   type DeletionTarget,
   type DeletionTargetType,
-} from "../../../../src/deletion/index.js";
+} from "../../../../packages/application/src/deletion/index.js";
 import {
   canonicalSourcePath,
   mappedSourceFields,
@@ -30,21 +30,21 @@ import {
   sourcePathIsMapped,
   sourceValueAt,
   suggestFormalSchema,
-} from "../../../../src/mapping/index.js";
-import { canonicalJson, sha256 } from "../../../../src/package/contract.js";
+} from "../../../../packages/domain/src/mapping/index.js";
+import { canonicalJson, sha256 } from "../../../../packages/domain/src/package/contract.js";
 import {
   evaluateRecipe,
   recipeSteps,
   validateRecipe,
   type RecipeStep,
-} from "../../../../src/recipe/index.js";
+} from "../../../../packages/domain/src/recipe/index.js";
 import {
   assertFormalSchema,
   compareFormalSchemaBundles,
   isValidCaseMetadata,
   validateFormalItems,
-} from "../../../../src/schema/formal.js";
-import { hasProjectCapability } from "../../../../src/security/project-access.js";
+} from "../../../../packages/domain/src/schema/formal.js";
+import { hasProjectCapability } from "../../../../packages/application/src/security/project-access.js";
 import {
   AssetFormat,
   assetFormat,
@@ -67,17 +67,17 @@ import {
   sourceSnapshotFromRow,
   transformationRunResponse,
   verifiedPromptReference,
-} from "../../../../src/server/support.js";
+} from "../../../../packages/application/src/server/support.js";
 import {
   registerRun,
   trace as traceLineageGraph,
   transformationManifestHash,
   validateTransformationManifest,
-} from "../../../../src/transformation/index.js";
+} from "../../../../packages/domain/src/transformation/index.js";
 import {
   decodeUploadHeader,
   UPLOAD_HEADER_ENCODING,
-} from "../../../../src/upload-headers.js";
+} from "../../../../packages/domain/src/upload-headers.js";
 
 import type { ServerContext } from "../context.js";
 import { integrityBlocked, type createDeletionGuards } from "../request-guards.js";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   messageSubmissionSchema,
   requirementChangeSchema,
-} from "../../src/assistant-rebuild/session-contract.js";
+} from "../../packages/application/src/assistant-rebuild/session-contract.js";
 
 describe("formal assistant contracts", () => {
   it("requires a stable submission identity and rejects caller authority", () => {

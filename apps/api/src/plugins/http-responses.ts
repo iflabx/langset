@@ -1,9 +1,9 @@
 import type { FastifyError, FastifyInstance } from "fastify";
-import type { Database } from "../../../../src/db/pool.js";
-import { dependencyHealth } from "../../../../src/observability/health.js";
-import { BusinessError } from "../../../../src/operations/errors.js";
-import { requestIdentifiers } from "../../../../src/server/support.js";
-import type { ArtifactRepository } from "../../../../src/storage/artifacts.js";
+import type { Database } from "../../../../packages/infrastructure/src/db/pool.js";
+import { dependencyHealth } from "../../../../packages/infrastructure/src/observability/health.js";
+import { BusinessError } from "../../../../packages/application/src/operations/errors.js";
+import { requestIdentifiers } from "../../../../packages/application/src/server/support.js";
+import type { ArtifactRepository } from "../../../../packages/infrastructure/src/storage/artifacts.js";
 
 export function configureHttpResponses(
   app: FastifyInstance,

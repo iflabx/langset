@@ -1,11 +1,11 @@
-import { sentRequestCount } from "../../src/assistant/budget.js";
-import { requestFitsDeadline } from "../../src/assistant/budget.js";
+import { sentRequestCount } from "../../packages/application/src/assistant/budget.js";
+import { requestFitsDeadline } from "../../packages/application/src/assistant/budget.js";
 import { describe, expect, it } from "vitest";
 import {
   checkpointExecutionBudget,
   EXECUTION_BUDGET_LIMITS,
   executionBudgetExhausted,
-} from "../../src/assistant/budget.js";
+} from "../../packages/application/src/assistant/budget.js";
 
 const turn = {
   turnId: "turn-a",

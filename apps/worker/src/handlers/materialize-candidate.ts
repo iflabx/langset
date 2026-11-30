@@ -1,32 +1,32 @@
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
-import { isAllowedSourceAttribution } from "../../../../src/attribution.js";
+import { isAllowedSourceAttribution } from "../../../../packages/domain/src/attribution.js";
 import {
   CANDIDATE_CAPACITY_SQL,
   CAPACITY_LIMITS,
   draftCapacityExceeded,
   draftCapacityFromRow,
-} from "../../../../src/capacity.js";
-import { type Database } from "../../../../src/db/pool.js";
+} from "../../../../packages/domain/src/capacity.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
 import {
   normalizeDraftMapping,
   replayMapping,
-} from "../../../../src/mapping/index.js";
+} from "../../../../packages/domain/src/mapping/index.js";
 import {
   canonicalJson,
   createStandardEvidence,
   EVIDENCE_FILES,
   sha256,
   type PackageItem,
-} from "../../../../src/package/contract.js";
-import { evaluateRecipe, recipeSteps } from "../../../../src/recipe/index.js";
+} from "../../../../packages/domain/src/package/contract.js";
+import { evaluateRecipe, recipeSteps } from "../../../../packages/domain/src/recipe/index.js";
 import {
   isValidCaseMetadata,
   validateFormalItems,
-} from "../../../../src/schema/formal.js";
-import type { ArtifactRepository } from "../../../../src/storage/artifacts.js";
-import { validateForPublication } from "../../../../src/transformation/index.js";
+} from "../../../../packages/domain/src/schema/formal.js";
+import type { ArtifactRepository } from "../../../../packages/infrastructure/src/storage/artifacts.js";
+import { validateForPublication } from "../../../../packages/domain/src/transformation/index.js";
 import { assertJobDeletionSafe } from "../runtime/guards.js";
 import {
   CandidateValidationError,

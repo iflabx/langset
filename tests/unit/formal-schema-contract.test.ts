@@ -6,7 +6,7 @@ import {
   compareFormalSchemaBundles,
   compareFormalSchemas,
   validateFormalItems,
-} from "../../src/schema/formal.js";
+} from "../../packages/domain/src/schema/formal.js";
 
 const contract = JSON.parse(
   readFileSync(

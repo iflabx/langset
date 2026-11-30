@@ -1,7 +1,7 @@
 import { configEnv } from "../support/config-env.js";
 import { describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 
 describe("Ticket 18 solo Owner bootstrap configuration", () => {
   it("requires an explicit non-production environment and opt-in", () => {

@@ -1,4 +1,4 @@
-import { type Database } from "../../../../src/db/pool.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
 import { JobCancelledError, type Job } from "./job.js";
 
 export async function renewLease(

@@ -1,8 +1,8 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import type { Config } from "../../../src/config.js";
-import type { Database } from "../../../src/db/pool.js";
-import { hasProjectCapability } from "../../../src/security/project-access.js";
-import type { AuthenticatedRequest } from "../../../src/server/support.js";
+import type { Config } from "../../../packages/infrastructure/src/config.js";
+import type { Database } from "../../../packages/infrastructure/src/db/pool.js";
+import { hasProjectCapability } from "../../../packages/application/src/security/project-access.js";
+import type { AuthenticatedRequest } from "../../../packages/application/src/server/support.js";
 
 export function createWriteGuard(config: Config) {
   return function writeAllowed(

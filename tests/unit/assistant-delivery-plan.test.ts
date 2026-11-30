@@ -6,7 +6,7 @@ import {
   reviseDeliveryGoals,
   validateRequestedCategories,
   requestedDeliveryShape,
-} from "../../src/assistant/delivery-plan.js";
+} from "../../packages/application/src/assistant/delivery-plan.js";
 
 const single = (name = "GB A.1.a", count = 5) => ({
   name,

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import { buildApp } from "../../apps/api/src/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
-import { queueContinuation } from "../../src/assistant/tasks.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { queueContinuation } from "../../packages/application/src/assistant/tasks.js";
 const rootUrl = loadConfig().databaseUrl,
   name = "opt39_events_" + randomUUID().replaceAll("-", ""),
   databaseUrl = rootUrl.replace(/\/[^/]+$/, "/" + name);

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import { isAllowedSourceAttribution } from "../../../../src/attribution.js";
+import { isAllowedSourceAttribution } from "../../../../packages/domain/src/attribution.js";
 import {
   CANDIDATE_CAPACITY_SQL,
   CAPACITY_LIMITS,
   draftCapacityExceeded,
   draftCapacityFromRow,
-} from "../../../../src/capacity.js";
-import { type Database } from "../../../../src/db/pool.js";
+} from "../../../../packages/domain/src/capacity.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
 import {
   canonicalJson,
   createStandardEvidence,
@@ -16,8 +16,8 @@ import {
   EVIDENCE_FILES,
   sha256,
   type PackageItem,
-} from "../../../../src/package/contract.js";
-import type { ArtifactRepository } from "../../../../src/storage/artifacts.js";
+} from "../../../../packages/domain/src/package/contract.js";
+import type { ArtifactRepository } from "../../../../packages/infrastructure/src/storage/artifacts.js";
 import { assertJobDeletionSafe } from "../runtime/guards.js";
 import {
   JobCancelledError,

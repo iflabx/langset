@@ -1,9 +1,9 @@
-import { MaterialsStore } from "../../../../src/materials/store.js";
-import { capabilitiesForRole } from "../../../../src/security/project-access.js";
+import { MaterialsStore } from "../../../../packages/application/src/materials/store.js";
+import { capabilitiesForRole } from "../../../../packages/application/src/security/project-access.js";
 import {
   AuthenticatedRequest,
   projectResponse,
-} from "../../../../src/server/support.js";
+} from "../../../../packages/application/src/server/support.js";
 
 import type { ServerContext } from "../context.js";
 

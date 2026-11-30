@@ -2,14 +2,14 @@ import { Ajv } from "ajv";
 import {
   unwrapPlanningArguments,
   createPlanningProperties,
-} from "../../src/assistant/planning-contract.js";
-import { prepareTaskBoundary } from "../../src/assistant/task-boundary.js";
-import { planningQuestionFact } from "../../src/assistant/planning-contract.js";
-import { normalizePlanningInput } from "../../src/assistant/planning-contract.js";
-import { minimumPlanScenes } from "../../src/assistant/requirements.js";
+} from "../../packages/application/src/assistant/planning-contract.js";
+import { prepareTaskBoundary } from "../../packages/application/src/assistant/task-boundary.js";
+import { planningQuestionFact } from "../../packages/application/src/assistant/planning-contract.js";
+import { normalizePlanningInput } from "../../packages/application/src/assistant/planning-contract.js";
+import { minimumPlanScenes } from "../../packages/application/src/assistant/requirements.js";
 import { describe, it, expect } from "vitest";
-import { preparePlanAmendment } from "../../src/assistant/plan-request.js";
-import { planningContinuation } from "../../src/assistant/intent.js";
+import { preparePlanAmendment } from "../../packages/application/src/assistant/plan-request.js";
+import { planningContinuation } from "../../packages/application/src/assistant/intent.js";
 const task: any = {
   runId: "run",
   executionPlan: {

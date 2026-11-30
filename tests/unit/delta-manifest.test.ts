@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { encodeDeltaManifest } from "../../src/version/delta-manifest.js";
+import { encodeDeltaManifest } from "../../packages/application/src/version/delta-manifest.js";
 
 it("releases the encoder queue after an invalid request and preserves later bytes", async () => {
   const unsigned = { changes: [], new_revisions: [], item_count: 0 };

@@ -1,15 +1,15 @@
 import Fastify from "fastify";
-import { CAPACITY_LIMITS } from "../../../src/capacity.js";
-import { loadConfig, type Config } from "../../../src/config.js";
-import { createPool } from "../../../src/db/pool.js";
-import { MaterialsStore } from "../../../src/materials/store.js";
-import { RuntimeMetrics } from "../../../src/observability/runtime.js";
+import { CAPACITY_LIMITS } from "../../../packages/domain/src/capacity.js";
+import { loadConfig, type Config } from "../../../packages/infrastructure/src/config.js";
+import { createPool } from "../../../packages/infrastructure/src/db/pool.js";
+import { MaterialsStore } from "../../../packages/application/src/materials/store.js";
+import { RuntimeMetrics } from "../../../packages/infrastructure/src/observability/runtime.js";
 import {
   AppDependencies,
   bootstrapOwner,
   LangSetApp,
-} from "../../../src/server/support.js";
-import { ArtifactRepository } from "../../../src/storage/artifacts.js";
+} from "../../../packages/application/src/server/support.js";
+import { ArtifactRepository } from "../../../packages/infrastructure/src/storage/artifacts.js";
 import { registerHealthRoutes } from "./health/routes.js";
 import { configureHttpResponses } from "./plugins/http-responses.js";
 import { configureRequestTransport } from "./plugins/request-transport.js";
@@ -37,7 +37,7 @@ import { registerVersions } from "./routes/versions.js";
 export type {
   AppDependencies,
   LangSetApp,
-} from "../../../src/server/support.js";
+} from "../../../packages/application/src/server/support.js";
 
 export async function buildApp(
   overrides: Partial<Config> = {},

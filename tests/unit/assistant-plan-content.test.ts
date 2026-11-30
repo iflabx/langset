@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { preparePlanProposal } from "../../src/assistant/plan-preparation.js";
-import { generationSteps } from "../../src/assistant/delivery-plan.js";
+import { preparePlanProposal } from "../../packages/application/src/assistant/plan-preparation.js";
+import { generationSteps } from "../../packages/application/src/assistant/delivery-plan.js";
 import {
   assertPlanContent,
   normalizePlanContent,
-} from "../../src/assistant/plan-content.js";
-import { validateRules } from "../../src/assistant/requirements.js";
+} from "../../packages/application/src/assistant/plan-content.js";
+import { validateRules } from "../../packages/application/src/assistant/requirements.js";
 const fixture = () => ({
   requirements: [
     "Metadata的“类别”字段仅使用“退款进度”或“退款到账时间”，并分别各2条。",

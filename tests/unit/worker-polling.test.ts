@@ -1,6 +1,6 @@
 import { configEnv } from "../support/config-env.js";
 import { expect, it } from "vitest";
-import { loadConfig, workerIdleDelayMs } from "../../src/config.js";
+import { loadConfig, workerIdleDelayMs } from "../../packages/infrastructure/src/config.js";
 
 it("bounds idle polling to one second and returns to the initial delay after work", () => {
   expect([0, 1, 2, 3, 4, 5, 100_000].map(workerIdleDelayMs)).toEqual([

@@ -4,7 +4,10 @@ COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY apps/worker/package.json ./apps/worker/
+COPY packages/application/package.json ./packages/application/
 COPY packages/contracts/package.json ./packages/contracts/
+COPY packages/domain/package.json ./packages/domain/
+COPY packages/infrastructure/package.json ./packages/infrastructure/
 COPY packages/shared/package.json ./packages/shared/
 
 FROM workspace AS build

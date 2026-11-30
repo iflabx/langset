@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hashPassword, verifyPassword } from "../../src/security/password.js";
+import { hashPassword, verifyPassword } from "../../packages/infrastructure/src/security/password.js";
 
 describe("non-production Owner password storage", () => {
   it("stores a salted scrypt result rather than the credential", async () => {

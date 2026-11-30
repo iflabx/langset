@@ -1,22 +1,22 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer, request } from "node:http";
-import { cleanupProcessingObjects } from "../../src/processing/cleanup.js";
+import { cleanupProcessingObjects } from "../../packages/application/src/processing/cleanup.js";
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 
-import { runProcessing as executeProcessing } from "../../src/processing/execute.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { acceptProcessingResults } from "../../src/processing/accept.js";
-import { createRefinementRun } from "../../src/processing/refine.js";
+import { runProcessing as executeProcessing } from "../../packages/application/src/processing/execute.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { acceptProcessingResults } from "../../packages/application/src/processing/accept.js";
+import { createRefinementRun } from "../../packages/application/src/processing/refine.js";
 import {
   processingNameRepairs,
   applyProcessingNameRepairs,
-} from "../../src/processing/names.js";
+} from "../../packages/application/src/processing/names.js";
 
 const origin = "http://127.0.0.1:4217";
 const databaseName = `processing_${randomUUID().replaceAll("-", "")}`;
@@ -3085,7 +3085,7 @@ describe("durable data processing", () => {
           parent.id,
           "input",
         );
-        const { sha256 } = await import("../../src/package/contract.js");
+        const { sha256 } = await import("../../packages/domain/src/package/contract.js");
         await db.query(
           "UPDATE processing_run SET input_ref=$2,input_hash=$3 WHERE id=$1",
           [parent.id, oldRef.objectRef, sha256(oldBytes)],
@@ -3100,7 +3100,7 @@ describe("durable data processing", () => {
           ).rows[0].actor_id,
         };
         const { readProcessingRun } =
-          await import("../../src/processing/store.js");
+          await import("../../packages/application/src/processing/store.js");
         const before = await readProcessingRun(
           db,
           artifacts,
@@ -3125,7 +3125,7 @@ describe("durable data processing", () => {
               )
             : (
                 await (
-                  await import("../../src/processing/refine.js")
+                  await import("../../packages/application/src/processing/refine.js")
                 ).createRefinementGroups(
                   db,
                   artifacts,
@@ -3160,7 +3160,7 @@ describe("durable data processing", () => {
           ),
         ).toBe(true);
         const { selectedProcessingGroup } =
-          await import("../../src/processing/accept.js");
+          await import("../../packages/application/src/processing/accept.js");
         const selectedAgain = await selectedProcessingGroup(
           db,
           artifacts,
@@ -4090,7 +4090,7 @@ describe("durable data processing", () => {
         run.id,
         "input",
       );
-      const { sha256 } = await import("../../src/package/contract.js");
+      const { sha256 } = await import("../../packages/domain/src/package/contract.js");
       await db.query(
         "UPDATE processing_run SET input_ref=$2,input_hash=$3 WHERE id=$1",
         [run.id, legacyStored.objectRef, sha256(legacyBytes)],
@@ -4098,7 +4098,7 @@ describe("durable data processing", () => {
       if (["interrupted", "exhausted"].includes(scenario)) {
         const options = created.json().run.options;
         const { reviewRulesHash } =
-          await import("../../src/processing/content-review.js");
+          await import("../../packages/application/src/processing/content-review.js");
         const result = {
           records: ["正常问法", "错误问法", "边界问法"].map((question) => ({
             sourceId: seed.id,
@@ -4232,7 +4232,7 @@ describe("durable data processing", () => {
       ).rows[0];
       expect(persisted.model_attempts).toBe(3);
       const { generationBudget } =
-        await import("../../src/processing/generation.js");
+        await import("../../packages/application/src/processing/generation.js");
       const frozenRun = (
         await db.query(
           "SELECT options,execution_config FROM processing_run WHERE id=$1",

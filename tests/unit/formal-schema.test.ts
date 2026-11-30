@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   isValidCaseMetadata,
   validateFormalItems,
-} from "../../src/schema/formal.js";
+} from "../../packages/domain/src/schema/formal.js";
 
 describe("Formal Schema public module", () => {
   const inputSchema = {

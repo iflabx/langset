@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { observeModelStream } from "../../src/assistant-rebuild/model-stream.js";
+import { observeModelStream } from "../../packages/application/src/assistant-rebuild/model-stream.js";
 describe("R04 actual provider streaming", () => {
   it("passes bytes unchanged, joins split UTF-8/data frames and meters the terminal usage once", async () => {
     const chunks = [

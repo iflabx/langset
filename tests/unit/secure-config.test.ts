@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "../../src/config.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 import { configEnv } from "../support/config-env.js";
 
 describe("explicit deployment credentials", () => {

@@ -3,7 +3,7 @@ import {
   externalItem,
   triggerInput,
   webhookDeployment,
-} from "../../src/evaluation/external-source.js";
+} from "../../packages/application/src/evaluation/external-source.js";
 
 const input = {
   messages: [

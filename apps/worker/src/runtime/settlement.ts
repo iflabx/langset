@@ -1,18 +1,18 @@
 import type { PoolClient } from "pg";
-import { ProcessingError } from "../../../../src/processing/store.js";
+import { ProcessingError } from "../../../../packages/application/src/processing/store.js";
 
-import { jobRetryDelayMs, type Config } from "../../../../src/config.js";
-import { type Database } from "../../../../src/db/pool.js";
+import { jobRetryDelayMs, type Config } from "../../../../packages/infrastructure/src/config.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
 import {
   ControlledDeletionError,
   markDeletionFailure,
-} from "../../../../src/deletion/index.js";
+} from "../../../../packages/application/src/deletion/index.js";
 import {
   evaluationRepairJob,
   evaluationRunJob,
   settleEvaluationRun,
-} from "../../../../src/evaluation/runs.js";
-import { EvaluationSnapshotFailure } from "../../../../src/evaluation/snapshot-langfuse.js";
+} from "../../../../packages/application/src/evaluation/runs.js";
+import { EvaluationSnapshotFailure } from "../../../../packages/application/src/evaluation/snapshot-langfuse.js";
 import {
   CandidateValidationError,
   JobCancelledError,

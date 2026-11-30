@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { taskBoundaryIntent } from "../../src/assistant/task-boundary.js";
-import { bindTaskInput } from "../../src/assistant/plan.js";
-import { projectModelRequest } from "../../src/assistant/request-context.js";
+import { taskBoundaryIntent } from "../../packages/application/src/assistant/task-boundary.js";
+import { bindTaskInput } from "../../packages/application/src/assistant/plan.js";
+import { projectModelRequest } from "../../packages/application/src/assistant/request-context.js";
 describe("OPT48 task and request boundaries", () => {
   it("accepts only explicit affirmative switching, never quoted/negated controls", () => {
     expect(taskBoundaryIntent("另开一个任务，创建退款测试集")).toBe("new");

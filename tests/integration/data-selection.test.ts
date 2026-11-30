@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 
 const origin = "http://127.0.0.1:4217";
 const databaseName = `selection_${randomUUID().replaceAll("-", "")}`;

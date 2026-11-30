@@ -1,13 +1,13 @@
-import { canonicalJson, sha256 } from "../src/package/contract.js";
-import { loadConfig } from "../src/config.js";
-import { migrate } from "../src/db/migrate.js";
-import { createPool } from "../src/db/pool.js";
-import { ArtifactRepository } from "../src/storage/artifacts.js";
-import { publishSparseVersion } from "../src/version/publish-sparse.js";
+import { canonicalJson, sha256 } from "../packages/domain/src/package/contract.js";
+import { loadConfig } from "../packages/infrastructure/src/config.js";
+import { migrate } from "../packages/application/src/db/migrate.js";
+import { createPool } from "../packages/infrastructure/src/db/pool.js";
+import { ArtifactRepository } from "../packages/infrastructure/src/storage/artifacts.js";
+import { publishSparseVersion } from "../packages/application/src/version/publish-sparse.js";
 import {
   snapshotPayloadHash,
   type SparseRecord,
-} from "../src/version/snapshot-record.js";
+} from "../packages/domain/src/version/snapshot-record.js";
 
 const projectId = "ticket37_project";
 const testSetId = "ticket37_set";

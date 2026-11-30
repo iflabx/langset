@@ -6,7 +6,7 @@ import {
   sourceLeafPaths,
   sourcePathIsMapped,
   suggestFormalSchema,
-} from "../../src/mapping/index.js";
+} from "../../packages/domain/src/mapping/index.js";
 
 describe("Mapping public module", () => {
   it("uses RFC 6901 leaf paths for nested unmapped-field confirmation", () => {

@@ -4,17 +4,17 @@ import {
   requestsProcessingSave,
   savedSaveTarget,
   newDraftSaveTarget,
-} from "../../src/assistant/save-target.js";
-import { bindPlanProposal } from "../../src/assistant/plan-preparation.js";
+} from "../../packages/application/src/assistant/save-target.js";
+import { bindPlanProposal } from "../../packages/application/src/assistant/plan-preparation.js";
 import {
   bindTaskInput,
   planRequirementsKey,
-} from "../../src/assistant/plan.js";
+} from "../../packages/application/src/assistant/plan.js";
 import {
   refersToWholeSourceCount,
   prepareToolProposal,
   ruleCleanCommand,
-} from "../../src/assistant/processing-preparation.js";
+} from "../../packages/application/src/assistant/processing-preparation.js";
 
 describe("processing output save target", () => {
   it("distinguishes saving a clean plan from saving its results", () => {

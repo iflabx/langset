@@ -8,9 +8,9 @@ import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { hashPassword } from "../../src/security/password.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { hashPassword } from "../../packages/infrastructure/src/security/password.js";
 
 const allowedAttributions = [
   {
@@ -676,7 +676,7 @@ describe("Ticket 01 Scenario A tracer", () => {
         process.execPath,
         [
           "node_modules/tsx/dist/cli.mjs",
-          "src/validator/cli.ts",
+          "scripts/validate-package.ts",
           packagePath,
           "--json",
         ],

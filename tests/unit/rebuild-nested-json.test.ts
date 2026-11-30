@@ -2,9 +2,9 @@ import { it, expect } from "vitest";
 import {
   normalizeToolArguments,
   mergeToolCorrection,
-} from "../../src/assistant-rebuild/tool-arguments.js";
-import { sessionTools } from "../../src/assistant-rebuild/session-tools.js";
-import { sessionFeedback } from "../../src/assistant-rebuild/session-feedback.js";
+} from "../../packages/application/src/assistant-rebuild/tool-arguments.js";
+import { sessionTools } from "../../packages/application/src/assistant-rebuild/session-tools.js";
+import { sessionFeedback } from "../../packages/application/src/assistant-rebuild/session-feedback.js";
 const schema = sessionTools({} as any, {} as any, true).schemas.get(
   "create_requirements",
 )!;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { repairedDraftRevision } from "../../src/db/migrate.js";
+import { repairedDraftRevision } from "../../packages/application/src/db/migrate.js";
 
 const operation = {
   id: "op_1",

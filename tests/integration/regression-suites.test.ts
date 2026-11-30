@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, it, expect } from "vitest";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { freezeExternalChecklist } from "../../src/evaluation/score-checklist.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { freezeExternalChecklist } from "../../packages/application/src/evaluation/score-checklist.js";
 describe("versioned regression requirements through public routes", () => {
   let app: LangSetApp, cookie: string, csrf: string, p: string;
   const headers = () => ({

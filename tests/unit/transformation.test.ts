@@ -4,7 +4,7 @@ import {
   trace,
   validateTransformationManifest,
   type TransformationValidationReport,
-} from "../../src/transformation/index.js";
+} from "../../packages/domain/src/transformation/index.js";
 
 function manifest(overrides: Record<string, unknown> = {}) {
   return {

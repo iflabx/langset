@@ -6,7 +6,7 @@ import {
   hash,
   type Requirement,
   type Score,
-} from "../../src/regression/sources.js";
+} from "../../packages/application/src/regression/sources.js";
 const score = (
   state: Score["state"],
   value: number,

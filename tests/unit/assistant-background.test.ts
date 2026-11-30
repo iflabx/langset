@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
-import { canonicalJson, sha256 } from "../../src/package/contract.js";
-import { extractBackground } from "../../src/assistant/extract-background.js";
+import { canonicalJson, sha256 } from "../../packages/domain/src/package/contract.js";
+import { extractBackground } from "../../packages/application/src/assistant/extract-background.js";
 import {
   validateBackgroundRules,
   validateBackgroundRuleEvidence,
@@ -9,7 +9,7 @@ import {
   backgroundDefinitionReferences,
   resolveBackgroundDefinitions,
   documentDefinitionReferences,
-} from "../../src/assistant/background.js";
+} from "../../packages/application/src/assistant/background.js";
 
 describe("OPT-23 verified definition references", () => {
   const scope = { projectId: "project", actorId: "actor" },

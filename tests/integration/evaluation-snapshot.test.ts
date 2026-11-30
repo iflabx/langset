@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Readable } from "node:stream";
-import { parseSourceRecords } from "../../src/parser/index.js";
+import { parseSourceRecords } from "../../packages/domain/src/parser/index.js";
 import { chatCsv, chatFormat, type ChatCase } from "../../packages/contracts/src/chat-format.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -15,12 +15,12 @@ import { parse as parseCsv } from "csv-parse/sync";
 import { LangfuseClient } from "@langfuse/client";
 import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { loadConfig } from "../../src/config.js";
-import { migrate } from "../../src/db/migrate.js";
-import { evaluationExternalCopies } from "../../src/evaluation/snapshots.js";
-import { evaluationExternalAnswerMappingSchema } from "../../src/evaluation/profile-schema.js";
-import { createPool } from "../../src/db/pool.js";
-import { runTransaction } from "../../src/evaluation/run-transaction.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { evaluationExternalCopies } from "../../packages/application/src/evaluation/snapshots.js";
+import { evaluationExternalAnswerMappingSchema } from "../../packages/application/src/evaluation/profile-schema.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { runTransaction } from "../../packages/application/src/evaluation/run-transaction.js";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 const browserOrigin = process.env.EVAL05_BROWSER_ORIGIN;
@@ -4469,7 +4469,7 @@ it("lists the paginated scoring directory and verifies the chosen identity and t
   const settings = path + "/evaluation-runs/checklist";
   const initial = await runRead(settings);
   const input = { revision: 0, connection: initial.connection };
-  const { evaluatorAssignmentKey } = await import("../../src/evaluation/score-checklist.js");
+  const { evaluatorAssignmentKey } = await import("../../packages/application/src/evaluation/score-checklist.js");
   const ruleA = evaluatorAssignmentKey("rule-a", "judge-a");
   const ruleB = evaluatorAssignmentKey("rule-b", "judge-b");
   const sharedB = evaluatorAssignmentKey("rule-ambiguous", "judge-b");
@@ -4536,7 +4536,7 @@ it("freezes inline scoring choices without changing version defaults and brings 
   const path = await publish("本次评分配置", [record("同一题按本次设置评分")]);
   const endpoint = path + "/evaluation-runs";
   const settings = endpoint + "/checklist";
-  const { evaluatorAssignmentKey } = await import("../../src/evaluation/score-checklist.js");
+  const { evaluatorAssignmentKey } = await import("../../packages/application/src/evaluation/score-checklist.js");
   const configId = evaluatorAssignmentKey("rule-a", "judge-a");
   const booleanId = evaluatorAssignmentKey("rule-b", "judge-b");
   const numeric = { configId, label: "同名评估器", rule: "minimum" };
@@ -4591,9 +4591,9 @@ it("discovers on-demand scoring without a deployment switch and keeps ordinary r
   const path = await publish("按需评分自动检查", [record("核对按需评分和普通评测")]);
   const endpoint = path + "/evaluation-runs";
   const candidates = endpoint + "/checklist/candidates";
-  const { onDemandEnvironment, selectedEvaluatorMetadata } = await import("../../src/evaluation/on-demand-rules.js");
-  const { evaluatorAssignmentKey } = await import("../../src/evaluation/score-checklist.js");
-  const { sha256 } = await import("../../src/package/contract.js");
+  const { onDemandEnvironment, selectedEvaluatorMetadata } = await import("../../packages/application/src/evaluation/on-demand-rules.js");
+  const { evaluatorAssignmentKey } = await import("../../packages/application/src/evaluation/score-checklist.js");
+  const { sha256 } = await import("../../packages/domain/src/package/contract.js");
   const environment = onDemandEnvironment(projectId);
   const environmentFilter = (operator: string, value: string[]) => ({type:"stringOptions",column:"environment",operator,value});
   const ordinary = {id:"automatic",name:"自动规则",enabled:true,sampling:1,filter:[environmentFilter("none of", [environment])],
@@ -4657,8 +4657,8 @@ it("retires draft pilots and preserves idempotent replay and old details", async
   const url = getRun(id);
   // Model an already-accepted historical request without reopening the old admission route.
   const run = await runRead(url);
-  const { canonicalJson, sha256 } = await import("../../src/package/contract.js");
-  const { freezeChecklist } = await import("../../src/evaluation/score-checklist.js");
+  const { canonicalJson, sha256 } = await import("../../packages/domain/src/package/contract.js");
+  const { freezeChecklist } = await import("../../packages/application/src/evaluation/score-checklist.js");
   const { requestKey: _key, ...legacyIntent } = legacy;
   const hash = sha256(canonicalJson({
     projectId, testSetId: run.source.testSetId, versionId: run.source.versionId, ...legacyIntent,

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { evaluateRecipe, validateRecipe } from "../../src/recipe/index.js";
+import { evaluateRecipe, validateRecipe } from "../../packages/domain/src/recipe/index.js";
 
 const contract = JSON.parse(
   readFileSync(

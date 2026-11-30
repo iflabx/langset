@@ -4,9 +4,9 @@ import { readFile } from "node:fs/promises";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { CAPACITY_LIMITS } from "../../src/capacity.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
+import { CAPACITY_LIMITS } from "../../packages/domain/src/capacity.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 describe("Ticket 13 structured lists and audit", () => {

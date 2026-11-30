@@ -1,12 +1,12 @@
-import { projectModelRequest } from "../../src/assistant/request-context.js";
+import { projectModelRequest } from "../../packages/application/src/assistant/request-context.js";
 import { describe, expect, it } from "vitest";
 import {
   conversationHistory,
   currentTaskFacts,
   toolResultSummary,
-} from "../../src/assistant/context.js";
-import { canonicalJson } from "../../src/package/contract.js";
-import { advancePlan, type ExecutionPlan } from "../../src/assistant/plan.js";
+} from "../../packages/application/src/assistant/context.js";
+import { canonicalJson } from "../../packages/domain/src/package/contract.js";
+import { advancePlan, type ExecutionPlan } from "../../packages/application/src/assistant/plan.js";
 
 describe("OPT-23 bounded current facts", () => {
   it("bounds historical prose and serializes optional user rules without undefined values", () => {

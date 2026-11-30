@@ -1,17 +1,17 @@
-import { runProcessing } from "../../../../src/processing/execute.js";
+import { runProcessing } from "../../../../packages/application/src/processing/execute.js";
 
-import { type Config } from "../../../../src/config.js";
-import { type Database } from "../../../../src/db/pool.js";
-import { executeControlledDeletion } from "../../../../src/deletion/index.js";
-import { runEvaluationWorker } from "../../../../src/evaluation/run-worker.js";
+import { type Config } from "../../../../packages/infrastructure/src/config.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
+import { executeControlledDeletion } from "../../../../packages/application/src/deletion/index.js";
+import { runEvaluationWorker } from "../../../../packages/application/src/evaluation/run-worker.js";
 import {
   evaluationRepairJob,
   evaluationRunJob,
-} from "../../../../src/evaluation/runs.js";
-import { runEvaluationSnapshot } from "../../../../src/evaluation/snapshot-worker.js";
-import { snapshotJobKind } from "../../../../src/evaluation/snapshots.js";
-import type { ArtifactRepository } from "../../../../src/storage/artifacts.js";
-import { materializePeriodicCheckpoint } from "../../../../src/version/checkpoint.js";
+} from "../../../../packages/application/src/evaluation/runs.js";
+import { runEvaluationSnapshot } from "../../../../packages/application/src/evaluation/snapshot-worker.js";
+import { snapshotJobKind } from "../../../../packages/application/src/evaluation/snapshots.js";
+import type { ArtifactRepository } from "../../../../packages/infrastructure/src/storage/artifacts.js";
+import { materializePeriodicCheckpoint } from "../../../../packages/application/src/version/checkpoint.js";
 import { PermanentJobError, type Job } from "../runtime/job.js";
 import { updateJobProgress } from "../runtime/progress.js";
 import { materializeCandidate } from "./materialize-candidate.js";

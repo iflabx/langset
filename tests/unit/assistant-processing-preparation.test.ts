@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { bindTaskInput } from "../../src/assistant/plan.js";
-import { selectCandidateRun } from "../../src/assistant/candidates.js";
-import { hasNoEffect } from "../../src/assistant/receipts.js";
-import { selectRecords } from "../../src/selection/index.js";
-import type { readProcessingRun } from "../../src/processing/store.js";
+import { bindTaskInput } from "../../packages/application/src/assistant/plan.js";
+import { selectCandidateRun } from "../../packages/application/src/assistant/candidates.js";
+import { hasNoEffect } from "../../packages/application/src/assistant/receipts.js";
+import { selectRecords } from "../../packages/application/src/selection/index.js";
+import type { readProcessingRun } from "../../packages/application/src/processing/store.js";
 const picked = { scope: "task", runId: "run", resultIds: ["r0"] };
 const task = { runId: "run", target: { kind: "draft", id: "draft" } };
 describe("OPT47 shared processing contracts", () => {
@@ -116,7 +116,7 @@ import {
   prepareToolProposal,
   sourceScopeRequest,
   wholeSourceAuthorized,
-} from "../../src/assistant/processing-preparation.js";
+} from "../../packages/application/src/assistant/processing-preparation.js";
 const prepare = (
   name: string,
   input: Record<string, any>,
@@ -263,7 +263,7 @@ describe("OPT47 conditional preflight", () => {
   });
 });
 
-import { matchesSelection } from "../../src/selection/index.js";
+import { matchesSelection } from "../../packages/application/src/selection/index.js";
 describe("OPT47 selector parity and authorization boundaries", () => {
   it.each(["equals", "contains"])(
     "%s uses the same exact Metadata key and text normalization for selection and refinement",
@@ -399,7 +399,7 @@ describe("OPT47 selector parity and authorization boundaries", () => {
   );
 });
 
-import { recoveryProgressFacts } from "../../src/assistant/recovery.js";
+import { recoveryProgressFacts } from "../../packages/application/src/assistant/recovery.js";
 it("OPT47 catalogue ordering/counts are read facts, never new completion receipts", () => {
   const reads = (result: any) => ({
     id: "turn",
@@ -433,7 +433,7 @@ it("OPT47 catalogue ordering/counts are read facts, never new completion receipt
   ).toHaveLength(1);
 });
 
-import { selectCandidateCollection } from "../../src/assistant/candidates.js";
+import { selectCandidateCollection } from "../../packages/application/src/assistant/candidates.js";
 describe("OPT47 review authorization regressions", () => {
   it("does not allow a negated Metadata change", () => {
     const r = prepare(
@@ -504,7 +504,7 @@ it("OPT47 recognizes affirmative source scope and an authorized plan continuatio
   expect(wholeSourceAuthorized("执行方案", "清洗全部记录")).toBe(true);
 });
 
-import { processingRepairIssues } from "../../src/assistant/processing-preparation.js";
+import { processingRepairIssues } from "../../packages/application/src/assistant/processing-preparation.js";
 it("OPT47 both repair entrances preserve unrelated valid input while allowing cited fields to change", () => {
   const original = {
     operation: "clean",

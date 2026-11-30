@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   executionReadiness,
   type SessionRequirements,
-} from "../../src/assistant-rebuild/session-contract.js";
+} from "../../packages/application/src/assistant-rebuild/session-contract.js";
 const req = (): SessionRequirements => ({
   mode: "execute",
   objective: "不得包含个人信息",

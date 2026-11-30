@@ -3,9 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
 
 type Asset = {
   id: string;

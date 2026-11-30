@@ -1,11 +1,11 @@
 import type { PoolClient } from "pg";
 
-import { type Database } from "../../../../src/db/pool.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
 import {
   capabilitiesForRole,
   hasProjectCapability,
   type ProjectCapability,
-} from "../../../../src/security/project-access.js";
+} from "../../../../packages/application/src/security/project-access.js";
 import { PermanentJobError, type Job } from "./job.js";
 
 export async function assertJobCapability(

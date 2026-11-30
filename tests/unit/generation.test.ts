@@ -4,15 +4,15 @@ import {
   generationContext,
   remainingGenerationPositions,
   generationBudget,
-} from "../../src/processing/generation.js";
+} from "../../packages/application/src/processing/generation.js";
 import {
   processingPrompt,
   processingOptions,
   validateModelRows,
-} from "../../src/processing/protocol.js";
-import { modelRequest } from "../../src/processing/execute.js";
-import { newQuestionPolicy } from "../../src/processing/deduplication.js";
-import { deduplicate } from "../../src/processing/deduplication.js";
+} from "../../packages/application/src/processing/protocol.js";
+import { modelRequest } from "../../packages/application/src/processing/execute.js";
+import { newQuestionPolicy } from "../../packages/application/src/processing/deduplication.js";
+import { deduplicate } from "../../packages/application/src/processing/deduplication.js";
 
 const options = {
   operation: "generate",

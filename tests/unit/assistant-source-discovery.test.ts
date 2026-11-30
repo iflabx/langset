@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   discoverSources,
   sourceReply,
-} from "../../src/assistant/source-discovery.js";
+} from "../../packages/application/src/assistant/source-discovery.js";
 
-vi.mock("../../src/security/project-access.js", () => ({
+vi.mock("../../packages/application/src/security/project-access.js", () => ({
   hasProjectCapability: async () => true,
 }));
-vi.mock("../../src/assistant/store.js", () => ({
+vi.mock("../../packages/application/src/assistant/store.js", () => ({
   assistantAccess: async () => {},
 }));
 const items = [

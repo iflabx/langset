@@ -3,8 +3,8 @@ import { parse as parseCsv } from "csv-parse/sync";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 describe("Ticket 23 solo test set v1", () => {

@@ -1,16 +1,16 @@
 import {
   draftOperations,
   DraftOperationError,
-} from "../../../../src/drafts/operations.js";
-import type { AssistantGuard } from "../../../../src/operations/commit.js";
+} from "../../../../packages/application/src/drafts/operations.js";
+import type { AssistantGuard } from "../../../../packages/application/src/operations/commit.js";
 
-import { createSharedDraft, DraftCreateError } from "../../../../src/drafts/create.js";
+import { createSharedDraft, DraftCreateError } from "../../../../packages/application/src/drafts/create.js";
 
 import { type FastifyReply, type FastifyRequest } from "fastify";
-import { hasProjectCapability } from "../../../../src/security/project-access.js";
+import { hasProjectCapability } from "../../../../packages/application/src/security/project-access.js";
 
 import type { ServerContext } from "../context.js";
-import { AuthenticatedRequest, isPlainObject } from "../../../../src/server/support.js";
+import { AuthenticatedRequest, isPlainObject } from "../../../../packages/application/src/server/support.js";
 
 export function registerDrafts(
   context: Pick<

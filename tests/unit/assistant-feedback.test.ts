@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   assistantFeedback,
   progressMessage,
-} from "../../src/assistant/feedback.js";
+} from "../../packages/application/src/assistant/feedback.js";
 const ctx = { revision: 3, hasBackground: false };
 describe("OPT45 persistent feedback", () => {
   it("keeps the exact saved background question, including existing-material alternatives", () => {

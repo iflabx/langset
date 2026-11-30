@@ -31,7 +31,7 @@ function rejectReferences(options, paths, message) {
 }
 
 rejectReferences(
-  ["-nF", "src/web"],
+  ["-nE", "src/web(/|[^[:alnum:]_-]|$)"],
   [
     ".github",
     "src",
@@ -52,7 +52,7 @@ rejectReferences(
 rejectReferences(
   [
     "-nE",
-    `["']((\\.\\./){3,}(src|apps/api|apps/worker)/|@langset/(api|worker)(/|["']))`,
+    `["']((\\.\\./){3,}(src|apps/(api|worker)|packages/(application|domain|infrastructure))/|@langset/(api|worker|application|domain|infrastructure)(/|["']))`,
   ],
   [
     ":(glob)apps/web/src/**/*.ts",

@@ -1,4 +1,4 @@
-import { type Database } from "../../../../src/db/pool.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
 import { PermanentJobError } from "../runtime/job.js";
 import { publicationIntegrityError } from "./publication-errors.js";
 

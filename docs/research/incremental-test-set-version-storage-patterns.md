@@ -49,7 +49,7 @@ LangSet 当前确实存在写放大，但问题需要精确拆开：**未修改�
 4. 未变化记录复用旧 `case_revision`，但仍为新版本插入一条新的 `version_member`，[见 unchanged 分支](https://github.com/iflabx/langset/blob/f2ee74943bcaae2f80983f68d9f635fd928a7169/src/server/app.ts#L2338)；
 5. 只有变化记录才新增 `case_revision`，并通过 `parent_revision_id` 指向旧修订，[见修订写入](https://github.com/iflabx/langset/blob/f2ee74943bcaae2f80983f68d9f635fd928a7169/src/server/app.ts#L2371)。
 
-数据库模型也印证了这一点：`case_revision` 保存记录正文和修订父链，而 `version_member` 保存每个版本的完整成员清单，[见数据库定义](../../src/db/migrate.ts#L587)。
+数据库模型也印证了这一点：`case_revision` 保存记录正文和修订父链，而 `version_member` 保存每个版本的完整成员清单，[见数据库定义](../../packages/application/src/db/migrate.ts#L587)。
 
 ### 2.2 修改 1/10,000 条时的成本
 

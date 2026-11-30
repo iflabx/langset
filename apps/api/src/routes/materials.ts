@@ -1,5 +1,5 @@
-import { MaterialsStore } from "../../../../src/materials/store.js";
-import { hasProjectCapability } from "../../../../src/security/project-access.js";
+import { MaterialsStore } from "../../../../packages/application/src/materials/store.js";
+import { hasProjectCapability } from "../../../../packages/application/src/security/project-access.js";
 import {
   AuthenticatedRequest,
   collectionResponse,
@@ -8,7 +8,7 @@ import {
   mapMaterialRecord,
   normalizeDisplayMapping,
   utf8Prefix,
-} from "../../../../src/server/support.js";
+} from "../../../../packages/application/src/server/support.js";
 
 import type { ServerContext } from "../context.js";
 import { integrityBlocked } from "../request-guards.js";

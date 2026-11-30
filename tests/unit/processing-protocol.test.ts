@@ -4,7 +4,7 @@ import {
   validateModelRows,
   processingOptions,
   processingPrompt,
-} from "../../src/processing/protocol.js";
+} from "../../packages/application/src/processing/protocol.js";
 
 const inputs = [
   {

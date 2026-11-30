@@ -1,12 +1,12 @@
 import type { FastifyInstance } from "fastify";
-import type { Database } from "../../../../src/db/pool.js";
-import { dependencyHealth } from "../../../../src/observability/health.js";
+import type { Database } from "../../../../packages/infrastructure/src/db/pool.js";
+import { dependencyHealth } from "../../../../packages/infrastructure/src/observability/health.js";
 import {
   metricSnapshot,
   renderMetrics,
-} from "../../../../src/observability/metrics.js";
-import type { RuntimeMetrics } from "../../../../src/observability/runtime.js";
-import type { ArtifactRepository } from "../../../../src/storage/artifacts.js";
+} from "../../../../packages/infrastructure/src/observability/metrics.js";
+import type { RuntimeMetrics } from "../../../../packages/infrastructure/src/observability/runtime.js";
+import type { ArtifactRepository } from "../../../../packages/infrastructure/src/storage/artifacts.js";
 
 export function registerHealthRoutes(
   app: FastifyInstance,

@@ -4,23 +4,23 @@ import {
   repairIdentity,
   grantOffer,
   applyBudgetGrant,
-} from "../../src/assistant/budget-ledger.js";
+} from "../../packages/application/src/assistant/budget-ledger.js";
 import { describe, expect, it } from "vitest";
-import { sha256, canonicalJson } from "../../src/package/contract.js";
-import { assistantFailure } from "../../src/assistant/diagnostics.js";
+import { sha256, canonicalJson } from "../../packages/domain/src/package/contract.js";
+import { assistantFailure } from "../../packages/application/src/assistant/diagnostics.js";
 import {
   recoveryDecision,
   recoveryProgress,
   backgroundVersion,
-} from "../../src/assistant/recovery.js";
+} from "../../packages/application/src/assistant/recovery.js";
 import {
   startActiveBudget,
   settleActiveBudget,
   checkpointExecutionBudget,
   executionLimits,
-} from "../../src/assistant/budget.js";
+} from "../../packages/application/src/assistant/budget.js";
 const now = 100000;
-import { TIMEOUT_RETRY_REQUEST_MS } from "../../src/assistant/transport.js";
+import { TIMEOUT_RETRY_REQUEST_MS } from "../../packages/application/src/assistant/transport.js";
 function fixture(remaining = 20000) {
   const turn: any = {
     id: "turn-a",

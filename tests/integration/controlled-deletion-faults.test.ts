@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
 
 const baseConfig = loadConfig();
 const db = createPool(baseConfig.databaseUrl);

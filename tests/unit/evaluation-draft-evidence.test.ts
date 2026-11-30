@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compareDraftEvidence, type SelectionEvidence } from "../../src/evaluation/draft-evidence.js";
+import { compareDraftEvidence, type SelectionEvidence } from "../../packages/application/src/evaluation/draft-evidence.js";
 
 it("requires ordered confirmation and an independent exact readback", () => {
   const original = { id: "original", source: { assetId: "source", ordinal: 9 }, hash: "original" };

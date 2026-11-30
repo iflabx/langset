@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
-import { migrate } from "../../src/db/migrate.js";
-import { createPool } from "../../src/db/pool.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
 import {
   encodeDeltaManifest,
   publishSparseVersion,
-} from "../../src/version/publish-sparse.js";
+} from "../../packages/application/src/version/publish-sparse.js";
 
 const schema = `ticket35_${randomUUID().replaceAll("-", "")}`;
 const config = loadConfig();

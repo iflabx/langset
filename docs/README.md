@@ -11,6 +11,7 @@
 | 项目做什么、有哪些功能           | [中文介绍](../README.zh-CN.md)、[English](../README.md)                 |
 | 如何启动、初始化管理员、配置模型 | [启动与配置](getting-started.md)                                        |
 | 如何开发正式前端                 | [apps/web](../apps/web/README.md)                                 |
+| 源码、测试和运行入口在哪里 | [当前仓库结构](architecture/repository-layout.md) |
 | 如何贡献、选择检查、提交改动     | [中文贡献指南](../CONTRIBUTING.zh-CN.md)、[English](../CONTRIBUTING.md) |
 | 如何从旧单人实例升级账号         | [账号升级运行说明](runbooks/v2-account-upgrade.md)                      |
 | 如何发起评测、查看执行过程及评分     | [评测使用说明](runbooks/evaluation-langfuse-scores.md)                  |

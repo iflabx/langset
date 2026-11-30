@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { reconcileExecutionConfirmations } from "../../src/assistant/receipts.js";
+import { reconcileExecutionConfirmations } from "../../packages/application/src/assistant/receipts.js";
 import {
   currentDeliveryId,
   continuationEventCount,
   generationSteps,
-} from "../../src/assistant/delivery-plan.js";
+} from "../../packages/application/src/assistant/delivery-plan.js";
 import {
   deliverySharedRequirementsKey,
   completeDocumentDeliveries,
-} from "../../src/assistant/plan.js";
+} from "../../packages/application/src/assistant/plan.js";
 import {
   canResumeAssistantTurn,
   taskPresentation,
-} from "../../src/assistant/store.js";
+} from "../../packages/application/src/assistant/store.js";
 
 function fixture() {
   const task: any = {
@@ -250,7 +250,7 @@ it("compares shared constraints independently from each delivery and its bound d
 import {
   planningContinuation,
   requestsBusinessAmendment,
-} from "../../src/assistant/intent.js";
+} from "../../packages/application/src/assistant/intent.js";
 it("OPT45 recognizes planning-only continuation without treating a new amendment as recovery", () => {
   for (const text of [
     "继续规划",

@@ -1,16 +1,16 @@
-import { legacyOperationScope } from "../../../../src/assistant/fence.js";
-import { withOperationScope } from "../../../../src/operations/commit.js";
+import { legacyOperationScope } from "../../../../packages/application/src/assistant/fence.js";
+import { withOperationScope } from "../../../../packages/application/src/operations/commit.js";
 import { isPauseRequest } from "../../../../packages/shared/src/assistant-control.js";
-import { recoveryReason } from "../../../../src/assistant/feedback.js";
+import { recoveryReason } from "../../../../packages/application/src/assistant/feedback.js";
 import type { registerDrafts } from "./drafts.js";
-import { createSharedDraft } from "../../../../src/drafts/create.js";
+import { createSharedDraft } from "../../../../packages/application/src/drafts/create.js";
 import {
   claimAssistantTurn,
   collectProcessingEvents,
   controlAssistantTask,
   queueContinuation,
-} from "../../../../src/assistant/tasks.js";
-import { readProcessingRun } from "../../../../src/processing/store.js";
+} from "../../../../packages/application/src/assistant/tasks.js";
+import { readProcessingRun } from "../../../../packages/application/src/processing/store.js";
 import {
   reviewTask,
   taskCompatibilityProblem,
@@ -19,32 +19,32 @@ import {
   presentTaskCandidates,
   reviewGoal,
   taskCandidateCollection,
-} from "../../../../src/assistant/review.js";
-import { presentProcessingReview } from "../../../../src/processing/presentation.js";
-import { reviewCandidates } from "../../../../src/processing/review.js";
+} from "../../../../packages/application/src/assistant/review.js";
+import { presentProcessingReview } from "../../../../packages/application/src/processing/presentation.js";
+import { reviewCandidates } from "../../../../packages/application/src/processing/review.js";
 import {
   scopeCandidateRun,
   candidateScopeForRun,
-} from "../../../../src/assistant/candidates.js";
+} from "../../../../packages/application/src/assistant/candidates.js";
 import type { FastifyRequest, FastifyReply } from "fastify";
 import type { ServerContext } from "../context.js";
 import {
   isPlainObject,
   opaqueId,
   type AuthenticatedRequest,
-} from "../../../../src/server/support.js";
-import { canonicalJson, sha256 } from "../../../../src/package/contract.js";
-import { applySelectionPreview } from "../../../../src/selection/store.js";
-import { acceptProcessingResults } from "../../../../src/processing/accept.js";
-import { executeAssistantTurn } from "../../../../src/assistant/agent.js";
-import { assistantContext } from "../../../../src/assistant/context.js";
+} from "../../../../packages/application/src/server/support.js";
+import { canonicalJson, sha256 } from "../../../../packages/domain/src/package/contract.js";
+import { applySelectionPreview } from "../../../../packages/application/src/selection/store.js";
+import { acceptProcessingResults } from "../../../../packages/application/src/processing/accept.js";
+import { executeAssistantTurn } from "../../../../packages/application/src/assistant/agent.js";
+import { assistantContext } from "../../../../packages/application/src/assistant/context.js";
 import {
   uploadBackground,
   readBackground,
   removeBackground,
-} from "../../../../src/assistant/background.js";
-import { BACKGROUND_LIMITS } from "../../../../src/assistant/extract-background.js";
-import { cleanupProcessingObjects } from "../../../../src/processing/cleanup.js";
+} from "../../../../packages/application/src/assistant/background.js";
+import { BACKGROUND_LIMITS } from "../../../../packages/application/src/assistant/extract-background.js";
+import { cleanupProcessingObjects } from "../../../../packages/application/src/processing/cleanup.js";
 import {
   assistantAccess,
   AssistantError,
@@ -59,7 +59,7 @@ import {
   startTurn,
   turnFence,
   type AssistantScope,
-} from "../../../../src/assistant/store.js";
+} from "../../../../packages/application/src/assistant/store.js";
 
 export function registerAssistant({
   app,

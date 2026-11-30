@@ -22,18 +22,19 @@ const output = resolve(
   process.env.LANGSET_BENCH_OUTPUT ??
     `local-acceptance-evidence/architecture-performance/${variant}.json`,
 );
-const apiEntry = resolve(source, "apps/api/src/app.ts");
+function sourceFile(current: string, historical: string) {
+  const entry = resolve(source, current);
+  return existsSync(entry) ? entry : resolve(source, historical);
+}
 const { buildApp } = (await import(
-  pathToFileURL(
-    existsSync(apiEntry) ? apiEntry : resolve(source, "src/server/app.ts"),
-  ).href
+  pathToFileURL(sourceFile("apps/api/src/app.ts", "src/server/app.ts")).href
 )) as typeof import("../apps/api/src/app.js");
 const { migrate } = (await import(
-  pathToFileURL(`${source}/src/db/migrate.ts`).href
-)) as typeof import("../src/db/migrate.js");
+  pathToFileURL(sourceFile("packages/application/src/db/migrate.ts", "src/db/migrate.ts")).href
+)) as typeof import("../packages/application/src/db/migrate.js");
 const { loadConfig } = (await import(
-  pathToFileURL(`${source}/src/config.ts`).href
-)) as typeof import("../src/config.js");
+  pathToFileURL(sourceFile("packages/infrastructure/src/config.ts", "src/config.ts")).href
+)) as typeof import("../packages/infrastructure/src/config.js");
 const config = loadConfig();
 assert(
   config.databaseUrl.includes("@postgres:5432/langset"),
@@ -540,13 +541,12 @@ try {
     WORKER_HEALTH_PORT: "0",
     GIT_SHA: variant,
   };
-  const workerEntry = resolve(source, "apps/worker/src/main.ts");
   worker = spawn(
     process.execPath,
     [
       "--import",
       "tsx",
-      existsSync(workerEntry) ? workerEntry : resolve(source, "src/worker/main.ts"),
+      sourceFile("apps/worker/src/main.ts", "src/worker/main.ts"),
     ],
     { env: workerEnv, stdio: ["ignore", "ignore", "ignore"] },
   );

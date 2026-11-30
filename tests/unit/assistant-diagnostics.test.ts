@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assistantFailure } from "../../src/assistant/diagnostics.js";
-import { taskPresentation } from "../../src/assistant/store.js";
+import { assistantFailure } from "../../packages/application/src/assistant/diagnostics.js";
+import { taskPresentation } from "../../packages/application/src/assistant/store.js";
 
 describe("assistant diagnostic metadata", () => {
   it("OPT-26 treats untyped historical hints as diagnostics and retains typed business feedback", () => {

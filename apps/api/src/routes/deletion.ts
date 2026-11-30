@@ -1,17 +1,17 @@
-import { evaluationExternalCopies } from "../../../../src/evaluation/snapshots.js";
-import { recycleOperations } from "../../../../src/management/recycle.js";
-import { BusinessError } from "../../../../src/operations/errors.js";
-import { cleanupProcessingObjects } from "../../../../src/processing/cleanup.js";
+import { evaluationExternalCopies } from "../../../../packages/application/src/evaluation/snapshots.js";
+import { recycleOperations } from "../../../../packages/application/src/management/recycle.js";
+import { BusinessError } from "../../../../packages/application/src/operations/errors.js";
+import { cleanupProcessingObjects } from "../../../../packages/application/src/processing/cleanup.js";
 import type { PoolClient } from "pg";
-import { canonicalJson, sha256 } from "../../../../src/package/contract.js";
-import { hasProjectCapability } from "../../../../src/security/project-access.js";
-import { createCheckpoint } from "../../../../src/version/checkpoint.js";
+import { canonicalJson, sha256 } from "../../../../packages/domain/src/package/contract.js";
+import { hasProjectCapability } from "../../../../packages/application/src/security/project-access.js";
+import { createCheckpoint } from "../../../../packages/application/src/version/checkpoint.js";
 import type { ServerContext } from "../context.js";
 import {
   AuthenticatedRequest,
   isPlainObject,
   projectResponse,
-} from "../../../../src/server/support.js";
+} from "../../../../packages/application/src/server/support.js";
 
 export function registerDeletion(
   context: Pick<

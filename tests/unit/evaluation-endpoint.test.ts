@@ -1,12 +1,12 @@
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { loadConfig } from "../../src/config.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 import {
   allowedEvaluationEndpoint,
   probeEvaluationTarget,
   requestEvaluationResponse,
-} from "../../src/evaluation/profile-check.js";
+} from "../../packages/application/src/evaluation/profile-check.js";
 
 const { lookup, httpsRequest } = vi.hoisted(() => ({
   lookup: vi.fn(),

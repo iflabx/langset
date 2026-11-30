@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isOnDemandRule, onDemandRules, selectedEvaluatorMetadata } from "../../src/evaluation/on-demand-rules.js";
-import { evaluatorAssignmentKey } from "../../src/evaluation/score-checklist.js";
-import { sha256 } from "../../src/package/contract.js";
+import { isOnDemandRule, onDemandRules, selectedEvaluatorMetadata } from "../../packages/application/src/evaluation/on-demand-rules.js";
+import { evaluatorAssignmentKey } from "../../packages/application/src/evaluation/score-checklist.js";
+import { sha256 } from "../../packages/domain/src/package/contract.js";
 
 const environment = "langset-scoring-acceptance";
 const environmentFilter = (operator: string) => ({ type: "stringOptions", column: "environment", operator, value: [environment] });

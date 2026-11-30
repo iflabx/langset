@@ -3,7 +3,7 @@ import {
   deliveryProgress,
   confirmationStatus,
   type WorkspaceFacts,
-} from "../../src/assistant/workspace.js";
+} from "../../packages/application/src/assistant/workspace.js";
 
 function task() {
   return {

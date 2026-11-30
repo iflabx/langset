@@ -8,7 +8,7 @@ import {
 import {
   prepareExternalInputs,
   externalInputMapping,
-} from "../../src/evaluation/external-input.js";
+} from "../../packages/application/src/evaluation/external-input.js";
 const rows = (inputs: unknown[]) =>
   inputs.map((input, i) => ({ id: String(i), input, metadata: {} }));
 const prepare = (inputs: unknown[], rules: any[] = []) =>

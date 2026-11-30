@@ -6,7 +6,7 @@ import {
   matchesDifyTrace,
   readDifyProcess,
   sanitizeProcessValue,
-} from "../../src/evaluation/run-process.js";
+} from "../../packages/application/src/evaluation/run-process.js";
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
   for (const server of servers.splice(0)) {

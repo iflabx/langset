@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sameRepairMeaning } from "../../src/assistant/tool-repair.js";
+import { sameRepairMeaning } from "../../packages/application/src/assistant/tool-repair.js";
 
 const schema = {
   type: "object",

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SessionDispatcher } from "../../src/assistant-rebuild/session-dispatcher.js";
+import { SessionDispatcher } from "../../packages/application/src/assistant-rebuild/session-dispatcher.js";
 
 const deferred = () => {
   let resolve!: () => void;

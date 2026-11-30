@@ -55,7 +55,7 @@ test("Scenario F stops at locally validated Langfuse CSV and user attestation", 
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         fullPackagePath,
         "--json",
       ],

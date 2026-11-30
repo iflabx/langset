@@ -1,7 +1,7 @@
 import cookie from "@fastify/cookie";
 import type { FastifyInstance } from "fastify";
-import { CAPACITY_LIMITS } from "../../../../src/capacity.js";
-import type { RuntimeMetrics } from "../../../../src/observability/runtime.js";
+import { CAPACITY_LIMITS } from "../../../../packages/domain/src/capacity.js";
+import type { RuntimeMetrics } from "../../../../packages/infrastructure/src/observability/runtime.js";
 
 export async function configureRequestTransport(
   app: FastifyInstance,

@@ -2,20 +2,20 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
-import { canonicalJson, sha256 } from "../../src/package/contract.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
+import { canonicalJson, sha256 } from "../../packages/domain/src/package/contract.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
 import {
   dependencyHealth,
   startHealthServer,
-} from "../../src/observability/health.js";
+} from "../../packages/infrastructure/src/observability/health.js";
 import {
   metricSnapshot,
   renderMetrics,
-} from "../../src/observability/metrics.js";
-import { scanConsistency } from "../../src/observability/consistency.js";
+} from "../../packages/infrastructure/src/observability/metrics.js";
+import { scanConsistency } from "../../packages/infrastructure/src/observability/consistency.js";
 
 describe("Ticket 16 observability and local persistence", () => {
   let app: LangSetApp;

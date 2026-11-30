@@ -4,10 +4,10 @@ import {
   scopeRunToTask,
   effectiveTaskRuns,
   resolveCandidateGoal,
-} from "../../src/assistant/review.js";
-import { planRequirementsKey } from "../../src/assistant/plan.js";
-import { requirementSummary } from "../../src/assistant/requirements.js";
-import { canonicalJson } from "../../src/package/contract.js";
+} from "../../packages/application/src/assistant/review.js";
+import { planRequirementsKey } from "../../packages/application/src/assistant/plan.js";
+import { requirementSummary } from "../../packages/application/src/assistant/requirements.js";
+import { canonicalJson } from "../../packages/domain/src/package/contract.js";
 
 describe("current task result compatibility", () => {
   it("OPT-31 distinguishes a bound background output draft from a changed input source", () => {

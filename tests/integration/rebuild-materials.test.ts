@@ -1,20 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
 import {
   MaterialsStore,
   materialRecordRows,
-} from "../../src/materials/store.js";
-import { materialsTools } from "../../src/assistant-rebuild/materials-tools.js";
+} from "../../packages/application/src/materials/store.js";
+import { materialsTools } from "../../packages/application/src/assistant-rebuild/materials-tools.js";
 import {
   SessionStore,
   type TurnProof,
-} from "../../src/assistant-rebuild/session-store.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { processingSourceAvailable } from "../../src/processing/store.js";
+} from "../../packages/application/src/assistant-rebuild/session-store.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { processingSourceAvailable } from "../../packages/application/src/processing/store.js";
 const base = loadConfig(),
   origin = "http://127.0.0.1:4217";
 const databaseName = "r05_materials_" + randomUUID().replaceAll("-", ""),

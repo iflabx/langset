@@ -1,25 +1,25 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { hasProjectCapability } from "../../../../src/security/project-access.js";
-import { EvaluationProfileError } from "../../../../src/evaluation/profile-types.js";
+import { hasProjectCapability } from "../../../../packages/application/src/security/project-access.js";
+import { EvaluationProfileError } from "../../../../packages/application/src/evaluation/profile-types.js";
 import {
   evaluationMapping,
   EvaluationMappingError,
   evaluationMapper,
-} from "../../../../src/evaluation/snapshot-mapping.js";
+} from "../../../../packages/application/src/evaluation/snapshot-mapping.js";
 import {
   evaluationVersionPage,
   evaluationVersionSource,
   versionMappingContract,
   type EvaluationVersion,
-} from "../../../../src/evaluation/snapshot-source.js";
+} from "../../../../packages/application/src/evaluation/snapshot-source.js";
 import {
   enqueueEvaluationSnapshot,
   enqueueSnapshotVerification,
   listEvaluationSnapshots,
-} from "../../../../src/evaluation/snapshots.js";
+} from "../../../../packages/application/src/evaluation/snapshots.js";
 import type { ServerContext } from "../context.js";
-import type { AuthenticatedRequest } from "../../../../src/server/support.js";
+import type { AuthenticatedRequest } from "../../../../packages/application/src/server/support.js";
 
 type Params = EvaluationVersion & { snapshotId: string };
 const previewInput = z.strictObject({

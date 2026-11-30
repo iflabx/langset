@@ -6,8 +6,8 @@ import {
   createLangfuseCsv,
   type PackageItem,
   sha256,
-} from "../../src/package/contract.js";
-import { validateLangfuseCsv } from "../../src/package/langfuse.js";
+} from "../../packages/domain/src/package/contract.js";
+import { validateLangfuseCsv } from "../../packages/domain/src/package/langfuse.js";
 
 const schema = {
   mode: "gold_required" as const,

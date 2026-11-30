@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 
 import { strFromU8, unzipSync } from "fflate";
-import { CAPACITY_LIMITS } from "../../../../src/capacity.js";
-import { type Database } from "../../../../src/db/pool.js";
+import { CAPACITY_LIMITS } from "../../../../packages/domain/src/capacity.js";
+import { type Database } from "../../../../packages/infrastructure/src/db/pool.js";
 import {
   createFullProvenancePackage,
   createLangfuseCsv,
   sha256,
   type PackageItem,
-} from "../../../../src/package/contract.js";
-import { validateLangfuseCsv } from "../../../../src/package/langfuse.js";
-import type { ArtifactRepository } from "../../../../src/storage/artifacts.js";
-import { validatePackageBytes } from "../../../../src/validator/validate.js";
+} from "../../../../packages/domain/src/package/contract.js";
+import { validateLangfuseCsv } from "../../../../packages/domain/src/package/langfuse.js";
+import type { ArtifactRepository } from "../../../../packages/infrastructure/src/storage/artifacts.js";
+import { validatePackageBytes } from "../../../../packages/domain/src/validator/validate.js";
 import {
   assertJobCapability,
   assertJobDeletionSafe,

@@ -1,11 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { createPool } from "../src/db/pool.js";
-import { loadConfig } from "../src/config.js";
+import { createPool } from "../packages/infrastructure/src/db/pool.js";
+import { loadConfig } from "../packages/infrastructure/src/config.js";
 import {
   processingNameRepairs,
   applyProcessingNameRepairs,
   type NameRepair,
-} from "../src/processing/names.js";
+} from "../packages/application/src/processing/names.js";
 
 const [mode = "preview", backup] = process.argv.slice(2);
 if (

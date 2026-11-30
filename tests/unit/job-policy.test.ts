@@ -1,7 +1,7 @@
 import { configEnv } from "../support/config-env.js";
 import { describe, expect, it } from "vitest";
 
-import { jobRetrySchedule, loadConfig } from "../../src/config.js";
+import { jobRetrySchedule, loadConfig } from "../../packages/infrastructure/src/config.js";
 
 describe("Ticket 09 job policy configuration", () => {
   it("freezes bounded defaults and an orphan grace longer than retry and lease windows", () => {

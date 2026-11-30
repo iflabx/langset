@@ -1,17 +1,17 @@
 import { ChatOpenAI } from "@langchain/openai";
 import { tool } from "langchain";
 import { z } from "zod";
-import { createPool } from "../../src/db/pool.js";
-import { loadConfig } from "../../src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 import {
   configuredChatConnection,
   modelFetch,
-} from "../../src/model/connection.js";
-import { previewProcessingInput } from "../../src/processing/store.js";
+} from "../../packages/application/src/model/connection.js";
+import { previewProcessingInput } from "../../packages/application/src/processing/store.js";
 import {
   validationFetch,
   processingCost,
-} from "../../src/assistant-rebuild/budget.js";
+} from "../../packages/application/src/assistant-rebuild/budget.js";
 const [projectId, actorId, assetId] = process.argv.slice(2);
 if (
   !projectId ||

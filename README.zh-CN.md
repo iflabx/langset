@@ -52,8 +52,7 @@ LangSet 是团队制作测试集、评测智能体和验证回归的工作区。
 | `apps/web/` | 正式前端，开发命令见[前端说明](apps/web/README.md)。         |
 | `apps/api/` | Fastify 启动、HTTP 插件和路由。                              |
 | `apps/worker/` | 任务领取、执行与结算。 |
-| `src/` | 共享业务模块和存储适配。 |
-| `packages/` | 前后端共享的合同和工具。 |
+| `packages/` | [业务用例、领域规则、基础设施适配和共享代码](docs/architecture/repository-layout.md)。 |
 | `tests/`    | 单元、集成与浏览器测试。                                     |
 | `docs/`     | [文档导航](docs/README.md)、产品合同、架构、运行说明和调研。 |
 | `.scratch/` | 功能规格、tickets 与开发证据，仅本地保存，不随公开源码分发。 |

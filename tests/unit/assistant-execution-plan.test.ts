@@ -5,7 +5,7 @@ import {
   resolvedStepInput,
   settleExecutionPlan,
   type ExecutionPlan,
-} from "../../src/assistant/plan.js";
+} from "../../packages/application/src/assistant/plan.js";
 
 function plan(current = 3): ExecutionPlan {
   return {

@@ -1,19 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { RuntimeMetrics } from "../../../src/observability/runtime.js";
-import { cleanupProcessingObjects } from "../../../src/processing/cleanup.js";
+import { RuntimeMetrics } from "../../../packages/infrastructure/src/observability/runtime.js";
+import { cleanupProcessingObjects } from "../../../packages/application/src/processing/cleanup.js";
 
-import { loadConfig, workerIdleDelayMs } from "../../../src/config.js";
-import { createPool } from "../../../src/db/pool.js";
+import { loadConfig, workerIdleDelayMs } from "../../../packages/infrastructure/src/config.js";
+import { createPool } from "../../../packages/infrastructure/src/db/pool.js";
 import {
   dependencyHealth,
   startHealthServer,
-} from "../../../src/observability/health.js";
+} from "../../../packages/infrastructure/src/observability/health.js";
 import {
   metricSnapshot,
   renderMetrics,
-} from "../../../src/observability/metrics.js";
-import { ArtifactRepository } from "../../../src/storage/artifacts.js";
+} from "../../../packages/infrastructure/src/observability/metrics.js";
+import { ArtifactRepository } from "../../../packages/infrastructure/src/storage/artifacts.js";
 import { runJob } from "./handlers/run-job.js";
 import { claim } from "./runtime/claim.js";
 import { renewLease } from "./runtime/lease.js";
