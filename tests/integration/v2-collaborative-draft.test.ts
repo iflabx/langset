@@ -588,11 +588,48 @@ describe("V2-03 shared draft and publication", () => {
     const csv = await app.inject({
       method: "GET",
       url: `/api/projects/${projectId}/solo-test-sets/${publishedRoot.testSetId}/versions/${publishedRoot.versionId}/data.csv`,
-      headers: { cookie: admin.cookie },
+      headers: { cookie: viewer.cookie },
     });
     expect(csv.statusCode, csv.body).toBe(200);
     expect(csv.body).toContain("可空");
   });
+
+  it("requires a session for project reads and CSRF for draft edits", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: base(),
+      headers: headers(editor),
+      payload: {},
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const draft = created.json().draft;
+    const draftUrl = `${base()}/${draft.id}`;
+    const project = `/api/projects/${projectId}`;
+    const version = `${project}/solo-test-sets/${publishedRoot.testSetId}/versions/${publishedRoot.versionId}`;
+    for (const url of [
+      `${project}/collections`,
+      draftUrl,
+      `${draftUrl}/events?after=0`,
+      `${version}/data.csv`,
+      `${project}/processing-runs`,
+    ]) {
+      const response = await app.inject({ method: "GET", url });
+      expect(response.statusCode, url).toBe(401);
+    }
+
+    const edit = await app.inject({
+      method: "PATCH",
+      url: draftUrl,
+      headers: { origin, cookie: editor.cookie },
+      payload: { field: "name", value: "Unauthorized edit", expectedFieldRevision: 0 },
+    });
+    expect(edit.statusCode, edit.body).toBe(403);
+    expect(edit.json().error.code).toBe("csrf_rejected");
+    const verified = await app.inject({ method: "GET", url: draftUrl, headers: headers(editor) });
+    expect(verified.statusCode, verified.body).toBe(200);
+    expect(verified.json().draft).toMatchObject({ name: draft.name, revision: draft.revision });
+  });
+
 
   it("uses row revisions to reject a stale delete after another editor saves", async () => {
     const created = await app.inject({
@@ -1097,6 +1134,16 @@ describe("V2-03 shared draft and publication", () => {
     expect(retry.json().version.label).toBe("v3");
     publishedThirdVersionId = retry.json().version.id;
     publishedThirdDraftId = draftId;
+    await app.close();
+    app = await buildApp(
+      {
+        databaseUrl: testUrl,
+        appOrigin: origin,
+        soloOwnerMode: false,
+        allowTestIdentity: false,
+      },
+      { disableLegacyTestBootstrap: true },
+    );
     const replay = await app.inject({
       method: "POST",
       url: `${base()}/${draftId}/publish`,
@@ -1105,6 +1152,14 @@ describe("V2-03 shared draft and publication", () => {
     });
     expect(replay.statusCode, replay.body).toBe(200);
     expect(replay.json().version.id).toBe(retry.json().version.id);
+    expect(
+      (
+        await db.query(
+          "SELECT count(*)::int AS count FROM test_set_version WHERE test_set_id=$1",
+          [publishedRoot.testSetId],
+        )
+      ).rows[0].count,
+    ).toBe(versionCount.rows[0].count + 1);
   });
 
   it("terminates a leaf-parent draft after permanent version deletion without harming its parent", async () => {

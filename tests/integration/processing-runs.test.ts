@@ -2296,9 +2296,13 @@ describe("durable data processing", () => {
     }
   });
 
-  it.each(["recover", "cancel"] as const)(
-    "handles %s after a model Worker loses its lease",
-    async (action) => {
+  it.each([
+    { action: "recover", terminal: "succeeded", attempts: 2, total: 1 },
+    { action: "cancel", terminal: "cancelled", attempts: 1, total: 0 },
+    { action: "exhaust", terminal: "failed", attempts: 1, total: 0 },
+  ])(
+    "handles $action after a model Worker loses its lease",
+    async ({ action, terminal, attempts, total }) => {
       const project = `/api/projects/${projectId}`;
       const draft = await app.inject({
         method: "POST",
@@ -2329,9 +2333,11 @@ describe("durable data processing", () => {
       expect(created.statusCode, created.body).toBe(201);
       const { id, jobId } = created.json().run;
       const runPath = runs + "/" + id;
+      if (action === "exhaust")
+        await fixtureDb.query("UPDATE job SET max_attempts=1 WHERE id=$1", [jobId]);
       const status = async () => (
         await fixtureDb.query(
-          "SELECT status,attempt,lease_owner,lease_expires_at,next_run_at FROM job WHERE id=$1", [jobId],
+          "SELECT status,attempt,lease_owner,lease_expires_at,next_run_at,error_code FROM job WHERE id=$1", [jobId],
         )
       ).rows[0];
       const workers: ReturnType<typeof spawn>[] = [];
@@ -2380,17 +2386,18 @@ describe("durable data processing", () => {
           expect(response.statusCode, response.body).toBe(200);
         }
         startWorker();
-        const terminal = action === "recover" ? "succeeded" : "cancelled";
+        if (action === "recover") startWorker();
         await expect.poll(status, { timeout: 15_000 }).toMatchObject({
           status: terminal,
-          attempt: action === "recover" ? 2 : 1,
+          attempt: attempts,
           lease_owner: null,
           lease_expires_at: null,
           next_run_at: null,
+          error_code: action === "exhaust" ? "job_lease_expired" : null,
         });
         const read = await app.inject({ method: "GET", url: runPath, headers });
         expect(read.statusCode, read.body).toBe(200);
-        expect(read.json()).toMatchObject({ run: { status: terminal }, total: action === "recover" ? 1 : 0 });
+        expect(read.json()).toMatchObject({ run: { status: terminal }, total });
       } finally {
         await lock.query("ROLLBACK").catch(() => undefined);
         lock.release();
