@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { createServer } from "node:http";
 import { cleanupProcessingObjects } from "../../src/processing/cleanup.js";
 import { randomUUID } from "node:crypto";
@@ -2294,6 +2295,110 @@ describe("durable data processing", () => {
       await db.end();
     }
   });
+
+  it.each(["recover", "cancel"] as const)(
+    "handles %s after a model Worker loses its lease",
+    async (action) => {
+      const project = `/api/projects/${projectId}`;
+      const draft = await app.inject({
+        method: "POST",
+        url: project + "/collaborative-drafts",
+        headers,
+        payload: { name: "Synthetic lease recovery" },
+      });
+      expect(draft.statusCode, draft.body).toBe(201);
+      const draftId = draft.json().draft.id;
+      const record = await app.inject({
+        method: "POST",
+        url: project + "/collaborative-drafts/" + draftId + "/records",
+        headers,
+        payload: { question: "  Synthetic question  ", expectedOutput: "Answer", metadata: [] },
+      });
+      expect(record.statusCode, record.body).toBe(201);
+      const runs = project + "/processing-runs";
+      opt31Recipe = true;
+      const created = await app.inject({
+        method: "POST",
+        url: runs,
+        headers: { ...headers, "idempotency-key": randomUUID() },
+        payload: {
+          source: { kind: "draft", id: draftId, recordIds: [record.json().record.id] },
+          options: { operation: "clean", instructions: "", allowedFields: ["question"] },
+        },
+      }).finally(() => { opt31Recipe = false; });
+      expect(created.statusCode, created.body).toBe(201);
+      const { id, jobId } = created.json().run;
+      const runPath = runs + "/" + id;
+      const status = async () => (
+        await fixtureDb.query(
+          "SELECT status,attempt,lease_owner,lease_expires_at,next_run_at FROM job WHERE id=$1", [jobId],
+        )
+      ).rows[0];
+      const workers: ReturnType<typeof spawn>[] = [];
+      function startWorker() {
+        const worker = spawn(
+          process.execPath,
+          ["--import", import.meta.resolve("tsx"), "src/worker/main.ts"],
+          {
+            env: {
+              ...process.env,
+              DATABASE_URL: databaseUrl,
+              WORKER_TASK_GROUP: "model",
+              WORKER_HEALTH_PORT: "0",
+              JOB_LEASE_DURATION_MS: "2500",
+              JOB_HEARTBEAT_INTERVAL_MS: "500",
+            },
+            stdio: "inherit",
+          },
+        );
+        workers.push(worker);
+        return worker;
+      }
+      async function stopWorker(worker: ReturnType<typeof spawn>, signal: NodeJS.Signals) {
+        if (worker.exitCode !== null || worker.signalCode !== null) return;
+        const stopped = once(worker, "exit");
+        worker.kill(signal);
+        await stopped;
+      }
+      const lock = await fixtureDb.connect();
+      try {
+        // Keep the first Worker from persisting batch output before it is interrupted.
+        await lock.query("BEGIN");
+        await lock.query("LOCK TABLE processing_batch IN SHARE MODE");
+        const first = startWorker();
+        await expect.poll(status, { timeout: 15_000 }).toMatchObject({ status: "running", attempt: 1 });
+        const firstLease = (await status()).lease_owner;
+        await stopWorker(first, "SIGKILL");
+        await lock.query("ROLLBACK");
+        await expect.poll(async () =>
+          (await fixtureDb.query(
+            "SELECT lease_expires_at < now() AS expired FROM job WHERE id=$1", [jobId],
+          )).rows[0].expired, { timeout: 10_000 }).toBe(true);
+        expect((await status()).lease_owner).toBe(firstLease);
+        if (action === "cancel") {
+          const response = await app.inject({ method: "POST", url: runPath + "/cancel", headers });
+          expect(response.statusCode, response.body).toBe(200);
+        }
+        startWorker();
+        const terminal = action === "recover" ? "succeeded" : "cancelled";
+        await expect.poll(status, { timeout: 15_000 }).toMatchObject({
+          status: terminal,
+          attempt: action === "recover" ? 2 : 1,
+          lease_owner: null,
+          lease_expires_at: null,
+          next_run_at: null,
+        });
+        const read = await app.inject({ method: "GET", url: runPath, headers });
+        expect(read.statusCode, read.body).toBe(200);
+        expect(read.json()).toMatchObject({ run: { status: terminal }, total: action === "recover" ? 1 : 0 });
+      } finally {
+        await lock.query("ROLLBACK").catch(() => undefined);
+        lock.release();
+        await Promise.all(workers.map((worker) => stopWorker(worker, "SIGTERM")));
+      }
+    },
+    40_000,
+  );
 
   it("isolates run bodies and preserves per-record Metadata through adoption, publication and receipt replay", async () => {
     const base = `/api/projects/${projectId}/collaborative-drafts`,
