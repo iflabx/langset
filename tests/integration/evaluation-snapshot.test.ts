@@ -4335,6 +4335,12 @@ async function putChecklist(path: string, payload: object, actor = headers, stat
   return response.json();
 }
 
+async function downloadRunCsv(url: string, actor = headers) {
+  const response = await app.inject({ url: url + "/results.csv", headers: actor });
+  expect(response.statusCode, response.body).toBe(200);
+  return parseCsv<Record<string, string>>(response.body, { columns: true, bom: true });
+}
+
 it("freezes the score checklist and reconciles required scores without resending the application request", async () => {
   const row = record("EV-01 合成问题", "评测参考答案");
   const path = await publish("外部评测必评项", [row]);
@@ -4344,6 +4350,8 @@ it("freezes the score checklist and reconciles required scores without resending
   expect(await runRead(settings + "/candidates", viewer, 404)).toHaveProperty("error");
   const history = await post(path + "/evaluation-runs", { ...await intent(path, 1), scoreMode: "langfuse" });
   const historyRun = await done(history.id);
+  const [unconfigured] = await downloadRunCsv(getRun(history.id), viewer);
+  expect(unconfigured).toMatchObject({ "评分规则": "", "整题判定": "未设置评分规则" });
   const historyLink = links.find(value => value.runName === historyRun.runName)!;
   for (const [id, name] of [["ev01-answer", "答案质量"], ["ev01-process", "回答格式"]]) {
     remoteScores.push({ id, name, traceId: historyLink.traceId, observationId: historyLink.observationId,
@@ -4375,6 +4383,12 @@ it("freezes the score checklist and reconciles required scores without resending
   expect(run).toMatchObject({ status: "completed", reported: 1, checklist: { version: "external-scores-v1" } });
   const link = links.find((value) => value.runName === run.runName)!;
   const url = getRun(id);
+  const [waiting] = await downloadRunCsv(url, viewer);
+  expect(waiting).toMatchObject({ "评分": "[]", "整题判定": "仍缺评分" });
+  expect(JSON.parse(waiting["评分规则"])).toMatchObject({
+    version: "external-scores-v1",
+    checks,
+  });
   expect(await runRead(url + "/items/1")).toMatchObject({ reference: "评测参考答案" });
   expect((await runRead(url + "/items/1")).answer).not.toBe("评测参考答案");
   const root = observations.get(String(link.observationId));
@@ -4408,6 +4422,10 @@ it("freezes the score checklist and reconciles required scores without resending
   expect(await runRead(url + "/items?scoring=complete&limit=1")).toMatchObject({ total: 1, items: [{ ordinal: 1 }] });
   const updated = await putChecklist(settings, { ...input, revision: 1, checks: [checks[1]] });
   expect(updated).toMatchObject({ revision: 2, checks: [checks[1]] });
+  const [failed] = await downloadRunCsv(url, viewer);
+  expect(failed["整题判定"]).toBe("未通过");
+  expect(failed["评分规则"]).toBe(waiting["评分规则"]);
+  expect(JSON.parse(failed["评分"])).toContainEqual(expect.objectContaining({ id: "ev01-first", value: 0 }));
   await putChecklist(settings, { ...input, revision: 1 }, headers, 409);
   expect(await post(path + "/evaluation-runs", intentBody)).toMatchObject({ id });
   await post(path + "/evaluation-runs", { ...intentBody, checklist: { ...checklist, revision: 2 } }, headers, 409);
