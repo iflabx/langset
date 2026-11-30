@@ -2382,6 +2382,25 @@ describe("durable data processing", () => {
           )).rows[0].expired, { timeout: 10_000 }).toBe(true);
         expect((await status()).lease_owner).toBe(firstLease);
         if (action === "cancel") {
+          const other = await app.inject({
+            method: "POST",
+            url: "/api/projects",
+            headers,
+            payload: { name: "Synthetic queue isolation" },
+          });
+          expect(other.statusCode, other.body).toBe(201);
+          const foreign = `/api/projects/${other.json().project.id}/processing-runs/${id}`;
+          const foreignRead = await app.inject({ method: "GET", url: foreign, headers });
+          expect(foreignRead.statusCode, foreignRead.body).toBe(404);
+          const foreignCancel = await app.inject({
+            method: "POST",
+            url: foreign + "/cancel",
+            headers,
+          });
+          expect(foreignCancel.statusCode, foreignCancel.body).toBe(404);
+          expect(await status()).toMatchObject({
+            status: "running", attempt: 1, lease_owner: firstLease,
+          });
           const response = await app.inject({ method: "POST", url: runPath + "/cancel", headers });
           expect(response.statusCode, response.body).toBe(200);
         }
