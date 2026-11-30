@@ -62,7 +62,7 @@ SDK 返回标准 `responseMessages`，含累积的 assistant/tool 消息，可�
 
 - [agent.ts](../../src/assistant/agent.ts) 已实现 `ToolLoopAgent`、10 步/12 工具/80 秒预算、协议纠错共享计数、业务工具串行队列、参数摘要操作键、回执恢复与处理提交后的让出。最后一步强制不调用工具；尚未完成的 `nextAction` 会触发未执行错误。
 - [tasks.ts](../../src/assistant/tasks.ts) 已持久保存任务、修订和后续回合，以 `processing_completed`/`confirmed` 事件幂等安排续做，检查权限与依赖，并限制每段 12 个自动回合及会话总回合数。当前没有专门的预算让出事件。
-- [Worker](../../src/worker/main.ts) 已有 `FOR UPDATE SKIP LOCKED`、租约、attempt 与失效执行保护；[processing](../../src/processing/execute.ts) 保存批次结果并复用成功产物。处理配方当前只有清洗、改写、扩写；字段白名单由 [protocol.ts](../../src/processing/protocol.ts) 校验。
+- [Worker 领取](../../apps/worker/src/runtime/claim.ts) 已有 `FOR UPDATE SKIP LOCKED`、租约、attempt 与失效执行保护；[processing](../../src/processing/execute.ts) 保存批次结果并复用成功产物。处理配方当前只有清洗、改写、扩写；字段白名单由 [protocol.ts](../../src/processing/protocol.ts) 校验。
 
 这些事实是代码读取结果，不是本次运行测试结论。当前基线与已完成历史功能应按 [验收文档](../assistant-optimization.md) 继续核对。
 

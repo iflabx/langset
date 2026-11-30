@@ -540,9 +540,14 @@ try {
     WORKER_HEALTH_PORT: "0",
     GIT_SHA: variant,
   };
+  const workerEntry = resolve(source, "apps/worker/src/main.ts");
   worker = spawn(
     process.execPath,
-    ["--import", "tsx", `${source}/src/worker/main.ts`],
+    [
+      "--import",
+      "tsx",
+      existsSync(workerEntry) ? workerEntry : resolve(source, "src/worker/main.ts"),
+    ],
     { env: workerEnv, stdio: ["ignore", "ignore", "ignore"] },
   );
   await delay(3000);

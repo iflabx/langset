@@ -32,7 +32,7 @@ describe("Ticket 07 multi-asset v2", () => {
     db = createPool(loadConfig().databaseUrl);
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
     const login = await app.inject({
@@ -753,12 +753,12 @@ describe("Ticket 07 multi-asset v2", () => {
       );
       worker = spawn(
         process.execPath,
-        ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+        ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
         { stdio: "inherit" },
       );
       extraWorker = spawn(
         process.execPath,
-        ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+        ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
         { stdio: "inherit" },
       );
       const candidate = await waitFor(

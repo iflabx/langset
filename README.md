@@ -51,7 +51,8 @@ The assistant uses AI SDK with an OpenAI-compatible provider. The application pe
 | ----------- | ----------------------------------------------------------------------------------------------- |
 | `apps/web/` | Formal frontend; its [README](apps/web/README.md) explains local commands.                      |
 | `apps/api/` | Fastify startup, HTTP plugins, and routes.                                                      |
-| `src/`      | Shared business modules, storage adapters, and worker.                                          |
+| `apps/worker/` | Queue coordination and background task handlers. |
+| `src/` | Shared business modules and storage adapters. |
 | `tests/`    | Unit, integration, and browser tests.                                                           |
 | `docs/`     | [Documentation index](docs/README.md), product contracts, architecture, runbooks, and research. |
 | `.scratch/` | Local-only specifications, tickets, and acceptance evidence; excluded from public source.       |

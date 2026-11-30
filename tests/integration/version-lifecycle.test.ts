@@ -32,7 +32,7 @@ describe("Ticket 08 version lifecycle", () => {
     db = createPool(loadConfig().databaseUrl);
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
     const login = await app.inject({

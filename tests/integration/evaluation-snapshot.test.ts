@@ -634,7 +634,7 @@ beforeAll(async () => {
 });
 
 function startWorker() {
-  return spawn(process.execPath, ["--import", "tsx", "src/worker/main.ts"], {
+  return spawn(process.execPath, ["--import", "tsx", "apps/worker/src/main.ts"], {
     stdio: "inherit",
     env: {
       ...process.env,

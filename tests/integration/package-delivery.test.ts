@@ -47,7 +47,7 @@ describe("Ticket 11 package delivery", () => {
     artifacts = new ArtifactRepository(loadConfig().minio);
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
     tempDirectory = await mkdtemp(join(tmpdir(), "langset-ticket11-"));

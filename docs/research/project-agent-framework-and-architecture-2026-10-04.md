@@ -40,7 +40,7 @@
 | CSV/JSON/JSONL 解析保留原字段、记录位置和哈希 | 可以保存确定的输入范围及来源，支持生成结果追溯 |
 | 当前没有可确认的正式助手会话、模型连接管理、Agent 运行模块 | 选框架不等于已有功能只需打开开关 |
 
-依据：[后端依赖](../../package.json)、[前端依赖](../../apps/web/package.json)、[权限](../../src/security/project-access.ts)、[草稿接口](../../apps/api/src/routes/drafts.ts)、[版本发布](../../apps/api/src/routes/versions.ts)、[增量发布](../../src/version/publish-sparse.ts)、[解析器](../../src/parser/index.ts)、[Worker](../../src/worker/main.ts)、[产物存储](../../src/storage/artifacts.ts)。
+依据：[后端依赖](../../package.json)、[前端依赖](../../apps/web/package.json)、[权限](../../src/security/project-access.ts)、[草稿接口](../../apps/api/src/routes/drafts.ts)、[版本发布](../../apps/api/src/routes/versions.ts)、[增量发布](../../src/version/publish-sparse.ts)、[解析器](../../src/parser/index.ts)、[Worker](../../apps/worker/src/main.ts)、[产物存储](../../src/storage/artifacts.ts)。
 
 接入前有四个具体问题要处理：
 

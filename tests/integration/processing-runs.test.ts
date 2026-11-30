@@ -2247,7 +2247,7 @@ describe("durable data processing", () => {
       let logs = "";
       worker = spawn(
         process.execPath,
-        ["--import", import.meta.resolve("tsx"), "src/worker/main.ts"],
+        ["--import", import.meta.resolve("tsx"), "apps/worker/src/main.ts"],
         {
           env: {
             ...process.env,
@@ -2361,7 +2361,7 @@ describe("durable data processing", () => {
     await once(storageProxy, "listening");
     const worker = spawn(
       process.execPath,
-      ["--import", import.meta.resolve("tsx"), "src/worker/main.ts"],
+      ["--import", import.meta.resolve("tsx"), "apps/worker/src/main.ts"],
       {
         env: {
           ...process.env,
@@ -2430,7 +2430,7 @@ describe("durable data processing", () => {
       function startWorker() {
         const worker = spawn(
           process.execPath,
-          ["--import", import.meta.resolve("tsx"), "src/worker/main.ts"],
+          ["--import", import.meta.resolve("tsx"), "apps/worker/src/main.ts"],
           {
             env: {
               ...process.env,

@@ -55,7 +55,7 @@ describe("Ticket 06 S-HTTP capacity boundaries", () => {
     const separator = databaseUrl.includes("?") ? "&" : "?";
     return spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       {
         stdio: "inherit",
         env: {

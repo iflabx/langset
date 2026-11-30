@@ -7,7 +7,7 @@
 - **产品行为**以当前获批需求、适用 PRD 和 Owner 已确认的修订为准。账号、项目权限和共享草稿见 [v2 PRD](docs/PRD-langset-v2.md)，选取、数据处理和项目助手见[处理与助手 PRD](docs/PRD-data-selection-and-assistant.md)，继承的单人流程见 [Phase 1A PRD](docs/PRD-langset-v1.md)。后续修订只覆盖明确变更的行为。
 - **技术设计**按[文档导航](docs/README.md)选择对应架构、测试计划和 [ADR](docs/adr/)。评测执行与评分可从[评测说明](docs/runbooks/evaluation-langfuse-scores.md)进入，改 Langfuse 集成时核对 [SDK 合同](docs/architecture/langfuse-sdk-contract.md)，涉及该合同时运行 `npm run test:evaluation-sdk`。术语以 [CONTEXT.md](CONTEXT.md) 为准，新增架构决策按[领域文档约定](docs/agents/domain.md)记录。
 - **任务范围**以已批准的 Issue、请求或 Ticket 为准。有 Ticket 时通读该票，核对授权、依赖、暂停条件和验收标准，再读所涉合同章节。公开检出可直接使用获批请求和公开合同。私有 Spec 随任务提供时才引用。冻结原型只在 Owner 明确要求时修改。更新调研结论须核对一手来源，报告整改进展须有对应代码和验证证据。
-- **实现入口**在 `apps/api/` 查找 Fastify 启动、HTTP 插件和路由，在 `src/` 查找 Worker 与共享业务模块，正式前端在 `apps/web/`。启动服务见[启动与配置](docs/getting-started.md)，前端开发另读[前端说明](apps/web/README.md)和[前端目录规则](apps/web/AGENTS.md)。修改页面时复用已有组件、样式令牌和交互方式。
+- **实现入口**在 `apps/api/` 查找 Fastify 启动、HTTP 插件和路由，在 `apps/worker/` 查找任务领取、执行和结算，在 `src/` 查找共享业务模块，正式前端在 `apps/web/`。启动服务见[启动与配置](docs/getting-started.md)，前端开发另读[前端说明](apps/web/README.md)和[前端目录规则](apps/web/AGENTS.md)。修改页面时复用已有组件、样式令牌和交互方式。
 
 ## Proportional changes
 

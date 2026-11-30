@@ -200,7 +200,7 @@ describe("Ticket 15 security hardening", () => {
     const workerOutput: Buffer[] = [];
     const child = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       {
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, JOB_CLAIM_DELAY_MS: "1" },

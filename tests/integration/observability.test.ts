@@ -237,7 +237,7 @@ describe("Ticket 16 observability and local persistence", () => {
       try {
         const child = spawn(
           process.execPath,
-          ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+          ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
           {
             stdio: ["ignore", "ignore", "ignore"],
             env: {

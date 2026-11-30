@@ -327,7 +327,7 @@ describe("Ticket 14 deletion fault convergence at public seams", () => {
     });
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       {
         stdio: "inherit",
         env: {

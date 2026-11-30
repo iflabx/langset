@@ -272,7 +272,7 @@ describe("Ticket 09 PostgreSQL-backed job coordination", () => {
   function startWorker(name: string, environment: Record<string, string> = {}) {
     const databaseUrl = loadConfig().databaseUrl;
     const separator = databaseUrl.includes("?") ? "&" : "?";
-    const worker = spawn(process.execPath, ["dist/server/src/worker/main.js"], {
+    const worker = spawn(process.execPath, ["dist/server/apps/worker/src/main.js"], {
       stdio: "inherit",
       env: {
         ...process.env,

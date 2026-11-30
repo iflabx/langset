@@ -34,7 +34,7 @@ describe("S-HTTP Curation Recipe contract", () => {
     app = await buildApp();
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: ["ignore", "inherit", "inherit"] },
     );
   });

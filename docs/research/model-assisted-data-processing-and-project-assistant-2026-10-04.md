@@ -40,7 +40,7 @@
 | 存在旧 `transformation` 清单校验代码和 `agent_rewrite` 等内部类型；公开 `transformation-runs` 路由已退役 | 它们不是现成可用的模型功能；后续只能评估可复用的内部校验，不直接恢复旧公开接口 |
 | 当前数据选取原型已移除模型抽样，只保留全部选取、随机抽取及筛选 | 本研究是模型处理/扩充能力，不代表恢复已删除的模型抽样策略 |
 
-依据：[当前领域词汇](../../CONTEXT.md)、[v1 PRD FR-03/04](../PRD-langset-v1.md)、[v2 PRD](../PRD-langset-v2.md)、[v2 架构](../architecture/langset-v2-architecture.md)、[上传模块](../../apps/api/src/routes/uploads.ts)、[解析器](../../src/parser/index.ts)、[Worker](../../src/worker/main.ts)、[旧处理清单](../../src/transformation/index.ts)、[公开路由退役判断](../../apps/api/src/plugins/request-transport.ts)。部分设计文档页首仍保留 Draft 描述，完成情况交叉核对了 v2 实施台账（内部记录，不随公开源码分发），未单靠旧状态标题判断实现情况。
+依据：[当前领域词汇](../../CONTEXT.md)、[v1 PRD FR-03/04](../PRD-langset-v1.md)、[v2 PRD](../PRD-langset-v2.md)、[v2 架构](../architecture/langset-v2-architecture.md)、[上传模块](../../apps/api/src/routes/uploads.ts)、[解析器](../../src/parser/index.ts)、[Worker](../../apps/worker/src/main.ts)、[旧处理清单](../../src/transformation/index.ts)、[公开路由退役判断](../../apps/api/src/plugins/request-transport.ts)。部分设计文档页首仍保留 Draft 描述，完成情况交叉核对了 v2 实施台账（内部记录，不随公开源码分发），未单靠旧状态标题判断实现情况。
 
 ## 3. 模型接入：已有服务可作为第一个接入对象
 

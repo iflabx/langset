@@ -627,7 +627,7 @@ describe("Ticket 12 permissions and project isolation", () => {
     viewer = await loginSession(viewerName, "viewer-test-password");
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
   });
