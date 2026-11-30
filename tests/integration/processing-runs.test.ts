@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { createServer } from "node:http";
+import { once } from "node:events";
+import { createServer, request } from "node:http";
 import { cleanupProcessingObjects } from "../../src/processing/cleanup.js";
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
@@ -2294,6 +2295,222 @@ describe("durable data processing", () => {
       await db.end();
     }
   });
+
+  async function queueCleaningRun() {
+    const project = `/api/projects/${projectId}`;
+    const draft = await app.inject({
+      method: "POST",
+      url: project + "/collaborative-drafts",
+      headers,
+      payload: { name: "Synthetic lease recovery" },
+    });
+    expect(draft.statusCode, draft.body).toBe(201);
+    const draftId = draft.json().draft.id;
+    const record = await app.inject({
+      method: "POST",
+      url: project + "/collaborative-drafts/" + draftId + "/records",
+      headers,
+      payload: { question: "  Synthetic question  ", expectedOutput: "Answer", metadata: [] },
+    });
+    expect(record.statusCode, record.body).toBe(201);
+    const runs = project + "/processing-runs";
+    opt31Recipe = true;
+    const created = await app.inject({
+      method: "POST",
+      url: runs,
+      headers: { ...headers, "idempotency-key": randomUUID() },
+      payload: {
+        source: { kind: "draft", id: draftId, recordIds: [record.json().record.id] },
+        options: { operation: "clean", instructions: "", allowedFields: ["question"] },
+      },
+    }).finally(() => { opt31Recipe = false; });
+    expect(created.statusCode, created.body).toBe(201);
+    return { run: created.json().run, runs };
+  }
+
+  it("recovers the same processing job after a temporary object-store write outage", async () => {
+    const { run, runs } = await queueCleaningRun();
+    const { minio } = loadConfig();
+    const artifacts = new ArtifactRepository(minio);
+    const prefix = `processing/${run.id}/batch-`;
+    let unavailable = true;
+    let rejectedWrites = 0;
+    const storageProxy = createServer((incoming, response) => {
+      if (unavailable && incoming.method === "PUT" &&
+          incoming.url?.startsWith(`/${minio.bucket}/${prefix}`)) {
+        rejectedWrites++;
+        incoming.resume();
+        response.writeHead(503, { "content-type": "application/xml" });
+        response.end("<Error><Code>ServiceUnavailable</Code></Error>");
+        return;
+      }
+      const upstream = request({
+        hostname: minio.endPoint,
+        port: minio.port,
+        path: incoming.url,
+        method: incoming.method,
+        headers: incoming.headers,
+      }, (reply) => {
+        response.writeHead(reply.statusCode ?? 502, reply.headers);
+        reply.pipe(response);
+      });
+      upstream.on("error", (error) => response.destroy(error));
+      incoming.pipe(upstream);
+    });
+    storageProxy.listen(0, "127.0.0.1");
+    await once(storageProxy, "listening");
+    const worker = spawn(
+      process.execPath,
+      ["--import", import.meta.resolve("tsx"), "src/worker/main.ts"],
+      {
+        env: {
+          ...process.env,
+          DATABASE_URL: databaseUrl,
+          MINIO_ENDPOINT: "127.0.0.1",
+          MINIO_PORT: String((storageProxy.address() as { port: number }).port),
+          WORKER_TASK_GROUP: "model",
+          WORKER_HEALTH_PORT: "0",
+          JOB_INITIAL_BACKOFF_MS: "3000",
+        },
+        stdio: "inherit",
+      },
+    );
+    const status = async () => (await fixtureDb.query(
+      "SELECT id,status,attempt,error_code FROM job WHERE id=$1",
+      [run.jobId],
+    )).rows[0];
+    try {
+      await expect.poll(status, { timeout: 15_000 }).toMatchObject({
+        id: run.jobId, status: "retry_wait", attempt: 1, error_code: "infrastructure_unavailable",
+      });
+      expect(rejectedWrites).toBeGreaterThan(0);
+      expect(await artifacts.list(prefix)).toEqual([]);
+      expect((await fixtureDb.query(
+        "SELECT result_ref FROM processing_batch WHERE run_id=$1 AND result_ref IS NOT NULL",
+        [run.id],
+      )).rows).toEqual([]);
+      unavailable = false;
+      await expect.poll(status, { timeout: 15_000 }).toMatchObject({
+        id: run.jobId, status: "succeeded", attempt: 2, error_code: null,
+      });
+      const completed = await app.inject({ method: "GET", url: runs + "/" + run.id, headers });
+      expect(completed.statusCode, completed.body).toBe(200);
+      expect(completed.json()).toMatchObject({
+        run: { id: run.id, status: "succeeded" }, total: 1, allIds: ["0:0"],
+      });
+      expect(await artifacts.list(prefix)).toHaveLength(1);
+    } finally {
+      if (worker.exitCode === null && worker.signalCode === null) {
+        const stopped = once(worker, "exit");
+        worker.kill("SIGTERM");
+        await stopped;
+      }
+      storageProxy.closeAllConnections();
+      await new Promise<void>((resolve) => storageProxy.close(() => resolve()));
+    }
+  }, 40_000);
+
+  it.each([
+    { action: "recover", terminal: "succeeded", attempts: 2, total: 1 },
+    { action: "cancel", terminal: "cancelled", attempts: 1, total: 0 },
+    { action: "exhaust", terminal: "failed", attempts: 1, total: 0 },
+  ])(
+    "handles $action after a model Worker loses its lease",
+    async ({ action, terminal, attempts, total }) => {
+      const { run: { id, jobId }, runs } = await queueCleaningRun();
+      const runPath = runs + "/" + id;
+      if (action === "exhaust")
+        await fixtureDb.query("UPDATE job SET max_attempts=1 WHERE id=$1", [jobId]);
+      const status = async () => (
+        await fixtureDb.query(
+          "SELECT status,attempt,lease_owner,lease_expires_at,next_run_at,error_code FROM job WHERE id=$1", [jobId],
+        )
+      ).rows[0];
+      const workers: ReturnType<typeof spawn>[] = [];
+      function startWorker() {
+        const worker = spawn(
+          process.execPath,
+          ["--import", import.meta.resolve("tsx"), "src/worker/main.ts"],
+          {
+            env: {
+              ...process.env,
+              DATABASE_URL: databaseUrl,
+              WORKER_TASK_GROUP: "model",
+              WORKER_HEALTH_PORT: "0",
+              JOB_LEASE_DURATION_MS: "2500",
+              JOB_HEARTBEAT_INTERVAL_MS: "500",
+            },
+            stdio: "inherit",
+          },
+        );
+        workers.push(worker);
+        return worker;
+      }
+      async function stopWorker(worker: ReturnType<typeof spawn>, signal: NodeJS.Signals) {
+        if (worker.exitCode !== null || worker.signalCode !== null) return;
+        const stopped = once(worker, "exit");
+        worker.kill(signal);
+        await stopped;
+      }
+      const lock = await fixtureDb.connect();
+      try {
+        // Keep the first Worker from persisting batch output before it is interrupted.
+        await lock.query("BEGIN");
+        await lock.query("LOCK TABLE processing_batch IN SHARE MODE");
+        const first = startWorker();
+        await expect.poll(status, { timeout: 15_000 }).toMatchObject({ status: "running", attempt: 1 });
+        const firstLease = (await status()).lease_owner;
+        await stopWorker(first, "SIGKILL");
+        await lock.query("ROLLBACK");
+        await expect.poll(async () =>
+          (await fixtureDb.query(
+            "SELECT lease_expires_at < now() AS expired FROM job WHERE id=$1", [jobId],
+          )).rows[0].expired, { timeout: 10_000 }).toBe(true);
+        expect((await status()).lease_owner).toBe(firstLease);
+        if (action === "cancel") {
+          const other = await app.inject({
+            method: "POST",
+            url: "/api/projects",
+            headers,
+            payload: { name: "Synthetic queue isolation" },
+          });
+          expect(other.statusCode, other.body).toBe(201);
+          const foreign = `/api/projects/${other.json().project.id}/processing-runs/${id}`;
+          const foreignRead = await app.inject({ method: "GET", url: foreign, headers });
+          expect(foreignRead.statusCode, foreignRead.body).toBe(404);
+          const foreignCancel = await app.inject({
+            method: "POST",
+            url: foreign + "/cancel",
+            headers,
+          });
+          expect(foreignCancel.statusCode, foreignCancel.body).toBe(404);
+          expect(await status()).toMatchObject({
+            status: "running", attempt: 1, lease_owner: firstLease,
+          });
+          const response = await app.inject({ method: "POST", url: runPath + "/cancel", headers });
+          expect(response.statusCode, response.body).toBe(200);
+        }
+        startWorker();
+        if (action === "recover") startWorker();
+        await expect.poll(status, { timeout: 15_000 }).toMatchObject({
+          status: terminal,
+          attempt: attempts,
+          lease_owner: null,
+          lease_expires_at: null,
+          next_run_at: null,
+          error_code: action === "exhaust" ? "job_lease_expired" : null,
+        });
+        const read = await app.inject({ method: "GET", url: runPath, headers });
+        expect(read.statusCode, read.body).toBe(200);
+        expect(read.json()).toMatchObject({ run: { status: terminal }, total });
+      } finally {
+        await lock.query("ROLLBACK").catch(() => undefined);
+        lock.release();
+        await Promise.all(workers.map((worker) => stopWorker(worker, "SIGTERM")));
+      }
+    },
+    40_000,
+  );
 
   it("isolates run bodies and preserves per-record Metadata through adoption, publication and receipt replay", async () => {
     const base = `/api/projects/${projectId}/collaborative-drafts`,

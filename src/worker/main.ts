@@ -254,7 +254,8 @@ async function claim(
          ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
        )
        UPDATE job job SET status = 'cancelled', stage = 'cancelled',
-         progress = 100, updated_at = now()
+         progress = 100, lease_owner = NULL, lease_expires_at = NULL,
+         next_run_at = NULL, updated_at = now()
        FROM selected WHERE job.id = selected.id
       RETURNING job.id, job.kind, job.project_id, job.actor_id,
                 job.payload, job.status, job.attempt`,

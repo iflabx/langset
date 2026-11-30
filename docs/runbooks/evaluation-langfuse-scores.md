@@ -64,6 +64,8 @@ Langfuse v3.162 的远程实验将项目、数据集和启动配置发给 LangSe
 
 收到 HTTP 202 后，到项目评测查看状态。外部条目读取、格式和能力核对完成后才发送给被测应用。如果条目有变化，重新预览并生成配置。超过 1000 个源条目或读取上限时，可在 Langfuse 另建较小的专用数据集。
 
+远程触发返回 HTTP 503（`evaluation_trigger_busy`）时，按 `Retry-After` 等待后使用原配置重试。若接收端已接受运行但投递端未收到响应，同样使用原配置重试，以复用已接受的运行。
+
 协议依据见 [Langfuse v3.162 触发实现](https://github.com/langfuse/langfuse/blob/37598017a687e4e1a0be258bfd41a1716538f13f/web/src/features/datasets/server/dataset-router.ts#L1703-L1797) 和 [数据集条目 API](https://github.com/langfuse/langfuse/blob/37598017a687e4e1a0be258bfd41a1716538f13f/web/src/pages/api/public/dataset-items/index.ts#L90-L147)。
 
 ## 查看应用执行过程

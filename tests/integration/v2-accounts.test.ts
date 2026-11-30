@@ -15,6 +15,15 @@ const testUrl = baseUrl.replace(/\/[^/]+$/, `/${databaseName}`);
 
 describe("v2 account bootstrap", () => {
   let app: LangSetApp;
+  const openApp = () => buildApp(
+    {
+      databaseUrl: testUrl,
+      appOrigin: "http://127.0.0.1:4215",
+      soloOwnerMode: false,
+      allowTestIdentity: false,
+    },
+    { disableLegacyTestBootstrap: true },
+  );
   beforeAll(async () => {
     const admin = createPool(baseUrl);
     try {
@@ -23,15 +32,7 @@ describe("v2 account bootstrap", () => {
       await admin.end();
     }
     await migrate(testUrl);
-    app = await buildApp(
-      {
-        databaseUrl: testUrl,
-        appOrigin: "http://127.0.0.1:4215",
-        soloOwnerMode: false,
-        allowTestIdentity: false,
-      },
-      { disableLegacyTestBootstrap: true },
-    );
+    app = await openApp();
   });
   afterAll(async () => {
     await app?.close();
@@ -544,6 +545,18 @@ describe("v2 account bootstrap", () => {
           })
         ).statusCode,
       ).toBe(200);
+      await app.close();
+      app = await openApp();
+      const downgraded = await app.inject({
+        method: "GET",
+        url: `/api/projects/${projectId}/access`,
+        headers: { cookie: editor.cookie },
+      });
+      expect(downgraded.statusCode, downgraded.body).toBe(200);
+      expect(downgraded.json().access).toMatchObject({
+        role: "viewer",
+        capabilities: { write: false },
+      });
       expect(
         (
           await app.inject({
@@ -563,6 +576,14 @@ describe("v2 account bootstrap", () => {
           })
         ).statusCode,
       ).toBe(204);
+      await app.close();
+      app = await openApp();
+      const currentSession = await app.inject({
+        method: "GET",
+        url: "/api/session",
+        headers: { cookie: editor.cookie },
+      });
+      expect(currentSession.statusCode, currentSession.body).toBe(200);
       expect(
         (
           await app.inject({

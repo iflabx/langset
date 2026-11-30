@@ -1822,12 +1822,15 @@ describe("REBUILD-02 formal session and Deep Agents host", () => {
   it("revocation during a provider request prevents late requirement writes and terminates the turn", async () => {
     const id = await fresh("editor"),
       accepted = await submit(id, "给我方案", {}, "editor");
+    expect(accepted.statusCode, accepted.body).toBe(202);
+    const before = await effects();
     outputs = [
       async () => {
-        await db.query(
-          "DELETE FROM project_member WHERE project_id=$1 AND user_id=$2",
-          [projectId, actors.get("editor")],
+        const removal = await api(
+          "DELETE",
+          `/api/projects/${projectId}/members/${actors.get("editor")}`,
         );
+        expect(removal.statusCode, removal.body).toBe(204);
         return call("update_requirements", plan());
       },
     ];
@@ -1850,6 +1853,20 @@ describe("REBUILD-02 formal session and Deep Agents host", () => {
           )
         ).rows[0].requirements.deliveries,
       ).toEqual([]);
+      const sessionPath = route(id);
+      for (const response of [
+        await api("GET", sessionPath, undefined, "editor"),
+        await api("GET", route(), undefined, "editor"),
+        await api("POST", sessionPath + "/messages", {
+          submissionId: "submission_" + randomUUID(),
+          expectedRevision: 0,
+          text: "提交新的要求",
+        }, "editor"),
+      ]) {
+        expect(response.statusCode, response.body).toBe(404);
+        expect(response.json().error.code).toBe("project_not_found");
+      }
+      expect(await effects()).toEqual(before);
     } finally {
       await db.query(
         "INSERT INTO project_member(project_id,user_id,role) VALUES($1,$2,'editor') ON CONFLICT DO NOTHING",

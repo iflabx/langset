@@ -13,12 +13,14 @@ import { gunzipSync } from "node:zlib";
 import { createServer, type Server } from "node:http";
 import { parse as parseCsv } from "csv-parse/sync";
 import { LangfuseClient } from "@langfuse/client";
+import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { migrate } from "../../src/db/migrate.js";
 import { evaluationExternalCopies } from "../../src/evaluation/snapshots.js";
 import { evaluationExternalAnswerMappingSchema } from "../../src/evaluation/profile-schema.js";
 import { createPool } from "../../src/db/pool.js";
+import { runTransaction } from "../../src/evaluation/run-transaction.js";
 import { buildApp, type LangSetApp } from "../../src/server/app.js";
 
 const browserOrigin = process.env.EVAL05_BROWSER_ORIGIN;
@@ -3026,6 +3028,50 @@ async function webhook(dataset: ReturnType<typeof externalDataset>, payload: unk
   });
 }
 
+it("EVAL-07 bounds connection checkout and releases a client delivered after expiry", async () => {
+  const pool = new pg.Pool({ connectionString: database.href, max: 1 });
+  try {
+    const held = await pool.connect();
+    let entered = false;
+    try {
+      await expect(runTransaction(pool, async () => { entered = true; }, {
+        boundedAdmission: true,
+      })).rejects.toMatchObject({ status: 503, code: "evaluation_trigger_busy" });
+      expect(entered).toBe(false);
+    } finally {
+      held.release();
+    }
+    await expect(runTransaction(pool, (tx) => tx.query("SELECT 1"), {
+      boundedAdmission: true,
+    })).resolves.toMatchObject({ rowCount: 1 });
+  } finally {
+    await pool.end();
+  }
+}, 10_000);
+
+it("EVAL-07 bounds admission across multiple statements and rolls back unfinished writes", async () => {
+  await db.query("CREATE TABLE admission_deadline_probe (id integer PRIMARY KEY)");
+  const before = performance.now();
+  try {
+    await expect(runTransaction(db, async (tx) => {
+      await tx.query("INSERT INTO admission_deadline_probe VALUES (1)");
+      for (let index = 0; index < 3; index++)
+        await tx.query("SELECT pg_sleep(3)");
+    }, { boundedAdmission: true })).rejects.toMatchObject({
+      status: 503,
+      code: "evaluation_trigger_busy",
+    });
+    expect(performance.now() - before).toBeLessThan(8_750);
+    expect((await db.query("SELECT id FROM admission_deadline_probe")).rows).toEqual([]);
+    await runTransaction(db, (tx) => tx.query("INSERT INTO admission_deadline_probe VALUES (2)"), {
+      boundedAdmission: true,
+    });
+    expect((await db.query("SELECT id FROM admission_deadline_probe")).rows).toEqual([{ id: 2 }]);
+  } finally {
+    await db.query("DROP TABLE admission_deadline_probe");
+  }
+}, 20_000);
+
 it("EVAL-07 uses the same frozen chat scripts and actual SDK runner from UI and the official Webhook", async () => {
   const dataset = externalDataset();
   dataset.items.set("archived-example", {
@@ -3117,6 +3163,7 @@ it("EVAL-07 uses the same frozen chat scripts and actual SDK runner from UI and 
     const busy = await webhook(dataset, { ...trigger, requestKey: blockedKey });
     expect(busy.statusCode, busy.body).toBe(503);
     expect(busy.json().error.code).toBe("evaluation_trigger_busy");
+    expect(busy.headers["retry-after"]).toBe("2");
     expect(performance.now() - before).toBeLessThan(5_000);
   } finally {
     await lock.query("ROLLBACK");
@@ -4288,6 +4335,12 @@ async function putChecklist(path: string, payload: object, actor = headers, stat
   return response.json();
 }
 
+async function downloadRunCsv(url: string, actor = headers) {
+  const response = await app.inject({ url: url + "/results.csv", headers: actor });
+  expect(response.statusCode, response.body).toBe(200);
+  return parseCsv<Record<string, string>>(response.body, { columns: true, bom: true });
+}
+
 it("freezes the score checklist and reconciles required scores without resending the application request", async () => {
   const row = record("EV-01 合成问题", "评测参考答案");
   const path = await publish("外部评测必评项", [row]);
@@ -4297,6 +4350,8 @@ it("freezes the score checklist and reconciles required scores without resending
   expect(await runRead(settings + "/candidates", viewer, 404)).toHaveProperty("error");
   const history = await post(path + "/evaluation-runs", { ...await intent(path, 1), scoreMode: "langfuse" });
   const historyRun = await done(history.id);
+  const [unconfigured] = await downloadRunCsv(getRun(history.id), viewer);
+  expect(unconfigured).toMatchObject({ "评分规则": "", "整题判定": "未设置评分规则" });
   const historyLink = links.find(value => value.runName === historyRun.runName)!;
   for (const [id, name] of [["ev01-answer", "答案质量"], ["ev01-process", "回答格式"]]) {
     remoteScores.push({ id, name, traceId: historyLink.traceId, observationId: historyLink.observationId,
@@ -4328,6 +4383,12 @@ it("freezes the score checklist and reconciles required scores without resending
   expect(run).toMatchObject({ status: "completed", reported: 1, checklist: { version: "external-scores-v1" } });
   const link = links.find((value) => value.runName === run.runName)!;
   const url = getRun(id);
+  const [waiting] = await downloadRunCsv(url, viewer);
+  expect(waiting).toMatchObject({ "评分": "[]", "整题判定": "仍缺评分" });
+  expect(JSON.parse(waiting["评分规则"])).toMatchObject({
+    version: "external-scores-v1",
+    checks,
+  });
   expect(await runRead(url + "/items/1")).toMatchObject({ reference: "评测参考答案" });
   expect((await runRead(url + "/items/1")).answer).not.toBe("评测参考答案");
   const root = observations.get(String(link.observationId));
@@ -4361,6 +4422,10 @@ it("freezes the score checklist and reconciles required scores without resending
   expect(await runRead(url + "/items?scoring=complete&limit=1")).toMatchObject({ total: 1, items: [{ ordinal: 1 }] });
   const updated = await putChecklist(settings, { ...input, revision: 1, checks: [checks[1]] });
   expect(updated).toMatchObject({ revision: 2, checks: [checks[1]] });
+  const [failed] = await downloadRunCsv(url, viewer);
+  expect(failed["整题判定"]).toBe("未通过");
+  expect(failed["评分规则"]).toBe(waiting["评分规则"]);
+  expect(JSON.parse(failed["评分"])).toContainEqual(expect.objectContaining({ id: "ev01-first", value: 0 }));
   await putChecklist(settings, { ...input, revision: 1 }, headers, 409);
   expect(await post(path + "/evaluation-runs", intentBody)).toMatchObject({ id });
   await post(path + "/evaluation-runs", { ...intentBody, checklist: { ...checklist, revision: 2 } }, headers, 409);

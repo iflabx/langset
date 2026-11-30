@@ -159,9 +159,9 @@ export function registerEvaluationRuns({
       allowed(
         request,
         reply,
-        async () => {
+        async (actorId) => {
           const { projectId, runId } = request.params;
-          const csv = await evaluationRunCsv(db, artifacts, projectId, runId);
+          const csv = await evaluationRunCsv(db, artifacts, projectId, runId, actorId);
           return reply
             .type("text/csv; charset=utf-8")
             .header(

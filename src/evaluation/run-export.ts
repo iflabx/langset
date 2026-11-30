@@ -1,5 +1,5 @@
 import { resultFilename, runTimeSuffix } from "../download-names.js";
-import { readChecklistResults } from "./score-checklist.js";
+import { readChecklistResults, type ChecklistResult } from "./score-checklist.js";
 import type { EvaluationTurn } from "./run-script.js";
 import { storedReferenceText } from "./result-presentation.js";
 import { Readable } from "node:stream";
@@ -14,6 +14,16 @@ import { messagesVersionFormat } from "./chat-format.js";
 import { evaluationAnswerBytes } from "./dify.js";
 import { getRun, runVersion } from "./runs.js";
 import { evaluationVersionSource } from "./snapshot-source.js";
+import { runTransaction } from "./run-transaction.js";
+
+const verdictLabels: Record<ChecklistResult["verdict"], string> = {
+  passed: "通过",
+  failed: "未通过",
+  collected: "评分已收齐",
+  waiting: "仍缺评分",
+  insufficient: "需要核对",
+  not_applicable: "不适用",
+};
 
 function csvRow(values: unknown[]) {
   return (
@@ -29,7 +39,7 @@ function csvRow(values: unknown[]) {
 }
 
 function exportPage(
-  db: Database,
+  db: Pick<Database, "query">,
   runId: string,
   after: number,
   ordinals?: number[],
@@ -152,12 +162,20 @@ export async function evaluationRunCsv(
   artifacts: ArtifactRepository,
   projectId: string,
   runId: string,
+  actorId: string,
 ) {
   const run = await getRun(db, projectId, runId);
   const version = runVersion(run);
   const source = version
     ? await evaluationVersionSource(db, version)
     : undefined;
+  const checklist = run.score_checklist;
+  const rules = checklist && JSON.stringify({
+    version: checklist.version,
+    checks: checklist.checks,
+    ...("rule" in checklist && { rule: checklist.rule }),
+    ...("scope" in checklist && { scope: checklist.scope }),
+  });
   async function* rows() {
     yield "\uFEFF" +
       csvRow([
@@ -177,13 +195,28 @@ export async function evaluationRunCsv(
         "逐轮执行记录",
         "会话控制请求数",
         ...(version ? [] : ["参考答案", "Metadata"]),
+        "评分规则",
+        "整题判定",
       ]);
     let last = 0;
     for (;;) {
-      const page = await exportPage(db, run.id, last);
-      if (!page.rows.length) return;
-      for (const item of page.rows) {
+      const { items, results } = checklist
+        ? await runTransaction(db, async (tx) => {
+            // A score refresh between the two reads must not change the row's verdict.
+            await tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+            const { rows: items } = await exportPage(tx, run.id, last);
+            const results = items.length
+              ? await readChecklistResults(
+                  tx, run.id, checklist, items.map((item) => item.ordinal), false, { projectId, actorId },
+                )
+              : undefined;
+            return { items, results };
+          })
+        : { items: (await exportPage(db, run.id, last)).rows, results: undefined };
+      if (!items.length) return;
+      for (const item of items) {
         const answer = await readAnswer(artifacts, item.answer_ref);
+        const result = results?.get(item.ordinal);
         yield csvRow([
           run.version_name,
           run.version_label,
@@ -213,6 +246,8 @@ export async function evaluationRunCsv(
                 item.external_item?.reference,
                 JSON.stringify(item.external_item?.metadata ?? {}),
               ]),
+          result ? rules : "",
+          result ? verdictLabels[result.verdict] : checklist ? "评分规则不可用" : "未设置评分规则",
         ]);
         last = item.ordinal;
       }

@@ -12,7 +12,7 @@ import { RegressionCases } from "./regression-panels";
 import { RegressionPublishActions } from "./regression-run-actions";
 import { RegressionCollectInto } from "./regression-collect";
 import { useRegressionCatalog } from "./regression-library";
-import { VersionPicker } from "./evaluations-page";
+import { VersionPicker } from "./version-picker";
 import { ComparePicker } from "./evaluation-compare-picker";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";

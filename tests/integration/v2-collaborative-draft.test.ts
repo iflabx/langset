@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { parse as parseCsv } from "csv-parse/sync";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp, type LangSetApp } from "../../src/server/app.js";
 import { createPool } from "../../src/db/pool.js";
 import { migrate } from "../../src/db/migrate.js";
 import { loadConfig } from "../../src/config.js";
+import { ArtifactRepository } from "../../src/storage/artifacts.js";
 
 const origin = "http://127.0.0.1:4217";
 const databaseName = `langset_v2b_${randomUUID().replaceAll("-", "")}`;
@@ -24,6 +25,17 @@ describe("V2-03 shared draft and publication", () => {
   let publishedThirdVersionId: string;
   let publishedThirdDraftId: string;
   const db = createPool(testUrl);
+  const artifacts = new ArtifactRepository(loadConfig().minio);
+  const openApp = () =>
+    buildApp(
+      {
+        databaseUrl: testUrl,
+        appOrigin: origin,
+        soloOwnerMode: false,
+        allowTestIdentity: false,
+      },
+      { disableLegacyTestBootstrap: true, artifacts },
+    );
   const headers = (session: Session = admin) => ({
     cookie: session.cookie,
     origin,
@@ -38,15 +50,7 @@ describe("V2-03 shared draft and publication", () => {
       await root.end();
     }
     await migrate(testUrl);
-    app = await buildApp(
-      {
-        databaseUrl: testUrl,
-        appOrigin: origin,
-        soloOwnerMode: false,
-        allowTestIdentity: false,
-      },
-      { disableLegacyTestBootstrap: true },
-    );
+    app = await openApp();
     const createdAdmin = await app.inject({
       method: "POST",
       url: "/api/installation/administrator",
@@ -588,11 +592,48 @@ describe("V2-03 shared draft and publication", () => {
     const csv = await app.inject({
       method: "GET",
       url: `/api/projects/${projectId}/solo-test-sets/${publishedRoot.testSetId}/versions/${publishedRoot.versionId}/data.csv`,
-      headers: { cookie: admin.cookie },
+      headers: { cookie: viewer.cookie },
     });
     expect(csv.statusCode, csv.body).toBe(200);
     expect(csv.body).toContain("可空");
   });
+
+  it("requires a session for project reads and CSRF for draft edits", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: base(),
+      headers: headers(editor),
+      payload: {},
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const draft = created.json().draft;
+    const draftUrl = `${base()}/${draft.id}`;
+    const project = `/api/projects/${projectId}`;
+    const version = `${project}/solo-test-sets/${publishedRoot.testSetId}/versions/${publishedRoot.versionId}`;
+    for (const url of [
+      `${project}/collections`,
+      draftUrl,
+      `${draftUrl}/events?after=0`,
+      `${version}/data.csv`,
+      `${project}/processing-runs`,
+    ]) {
+      const response = await app.inject({ method: "GET", url });
+      expect(response.statusCode, url).toBe(401);
+    }
+
+    const edit = await app.inject({
+      method: "PATCH",
+      url: draftUrl,
+      headers: { origin, cookie: editor.cookie },
+      payload: { field: "name", value: "Unauthorized edit", expectedFieldRevision: 0 },
+    });
+    expect(edit.statusCode, edit.body).toBe(403);
+    expect(edit.json().error.code).toBe("csrf_rejected");
+    const verified = await app.inject({ method: "GET", url: draftUrl, headers: headers(editor) });
+    expect(verified.statusCode, verified.body).toBe(200);
+    expect(verified.json().draft).toMatchObject({ name: draft.name, revision: draft.revision });
+  });
+
 
   it("uses row revisions to reject a stale delete after another editor saves", async () => {
     const created = await app.inject({
@@ -983,15 +1024,7 @@ describe("V2-03 shared draft and publication", () => {
     });
     expect(name.statusCode, name.body).toBe(200);
     await app.close();
-    app = await buildApp(
-      {
-        databaseUrl: testUrl,
-        appOrigin: origin,
-        soloOwnerMode: false,
-        allowTestIdentity: false,
-      },
-      { disableLegacyTestBootstrap: true },
-    );
+    app = await openApp();
     const loaded = await app.inject({
       method: "GET",
       url: `${base()}/${draftId}`,
@@ -1044,19 +1077,34 @@ describe("V2-03 shared draft and publication", () => {
       "SELECT count(*)::int AS count FROM test_set_version WHERE test_set_id=$1",
       [publishedRoot.testSetId],
     );
+    const publish = () => app.inject({
+      method: "POST",
+      url: `${base()}/${draftId}/publish`,
+      headers: headers(editor),
+      payload: { revision: ready.json().draft.revision },
+    });
+    const temporarilyUnavailable = vi.spyOn(artifacts, "storeImmutable")
+      .mockRejectedValueOnce(new Error("Synthetic object store outage"));
+    try {
+      const failed = await publish();
+      expect(failed.statusCode).toBe(500);
+      expect(temporarilyUnavailable).toHaveBeenCalledTimes(1);
+    } finally {
+      temporarilyUnavailable.mockRestore();
+    }
     await db.query(`CREATE FUNCTION v2b_fail_version_insert() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN RAISE EXCEPTION 'V2-03 injected publication failure'; END $$`);
     await db.query(`CREATE TRIGGER v2b_fail_version BEFORE INSERT ON test_set_version
       FOR EACH ROW EXECUTE FUNCTION v2b_fail_version_insert()`);
+    const store = vi.spyOn(artifacts, "storeImmutable");
     try {
-      const failed = await app.inject({
-        method: "POST",
-        url: `${base()}/${draftId}/publish`,
-        headers: headers(editor),
-        payload: { revision: ready.json().draft.revision },
-      });
+      const failed = await publish();
       expect(failed.statusCode).toBe(500);
+      expect(store).toHaveBeenCalledTimes(1);
+      const { objectRef } = await store.mock.results[0].value;
+      await expect(artifacts.size(objectRef)).rejects.toThrow();
     } finally {
+      store.mockRestore();
       await db.query(
         "DROP TRIGGER IF EXISTS v2b_fail_version ON test_set_version",
       );
@@ -1078,15 +1126,7 @@ describe("V2-03 shared draft and publication", () => {
       ).rows[0].status,
     ).toBe("editing");
     await app.close();
-    app = await buildApp(
-      {
-        databaseUrl: testUrl,
-        appOrigin: origin,
-        soloOwnerMode: false,
-        allowTestIdentity: false,
-      },
-      { disableLegacyTestBootstrap: true },
-    );
+    app = await openApp();
     const retry = await app.inject({
       method: "POST",
       url: `${base()}/${draftId}/publish`,
@@ -1097,6 +1137,8 @@ describe("V2-03 shared draft and publication", () => {
     expect(retry.json().version.label).toBe("v3");
     publishedThirdVersionId = retry.json().version.id;
     publishedThirdDraftId = draftId;
+    await app.close();
+    app = await openApp();
     const replay = await app.inject({
       method: "POST",
       url: `${base()}/${draftId}/publish`,
@@ -1105,6 +1147,14 @@ describe("V2-03 shared draft and publication", () => {
     });
     expect(replay.statusCode, replay.body).toBe(200);
     expect(replay.json().version.id).toBe(retry.json().version.id);
+    expect(
+      (
+        await db.query(
+          "SELECT count(*)::int AS count FROM test_set_version WHERE test_set_id=$1",
+          [publishedRoot.testSetId],
+        )
+      ).rows[0].count,
+    ).toBe(versionCount.rows[0].count + 1);
   });
 
   it("terminates a leaf-parent draft after permanent version deletion without harming its parent", async () => {

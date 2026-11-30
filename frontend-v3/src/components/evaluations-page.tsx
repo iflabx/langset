@@ -1,11 +1,3 @@
-import {
-  Command,
-  CommandInput,
-  CommandList,
-  CommandItem,
-  CommandEmpty,
-} from "@/components/ui/command";
-import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
@@ -37,15 +29,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useListSearch, useListSearchInput } from "@/hooks/use-list-search";
+import { useListSearchInput } from "@/hooks/use-list-search";
 import type { EvaluationListSearch, EvaluationRunSearch } from "@/lib/evaluation-navigation";
 import { useProjectAccess } from "@/hooks/use-project-access";
 import { currentSession } from "@/services/account";
 import { request } from "@/services/workspace";
 import { Pagination } from "@/routes/index";
+import { VersionPicker, type PublishedVersionOption } from "./version-picker";
 
 const pageSize = 10;
-const versionPageSize = 20;
 const columnWidths = ["23%", "17%", "12%", "14%", "10%", "14%", "10%"];
 const executionBadgeStyles: Record<string, string> = {
   completed: "border-chart-2/30 bg-chart-2/10 text-chart-2",
@@ -74,7 +66,6 @@ type Run = {
   author: string;
   createdAt: string;
 };
-type Version = { testSetId: string; versionId: string; name: string; label: string; count: number };
 
 function useEvaluationRuns(
   actorId: string | undefined,
@@ -516,7 +507,7 @@ function NewEvaluation({
     fixedProject ??
       (projects.some((project) => project.id === initialProject) ? initialProject : ""),
   );
-  const [version, setVersion] = useState<Version>();
+  const [version, setVersion] = useState<PublishedVersionOption>();
   const [binding, setBinding] = useState("");
   const bindings = useQuery({
     queryKey: ["evaluation-external-bindings", projectId],
@@ -596,127 +587,5 @@ function NewEvaluation({
         </div>
       }
     />
-  );
-}
-
-export function VersionPicker({
-  projectId,
-  value,
-  onChange,
-  ordinaryOnly = false,
-}: {
-  projectId: string;
-  value: Version | undefined;
-  onChange: (version: Version | undefined) => void;
-  ordinaryOnly?: boolean;
-}) {
-  const [page, setPage] = useState(1);
-  const [open, setOpen] = useState(false);
-  const search = useListSearch(setPage);
-  const versions = useQuery({
-    queryKey: ["evaluation-versions", projectId, search.committedSearch, page, ordinaryOnly],
-    queryFn: ({ signal }) => {
-      const query = new URLSearchParams({
-        search: search.committedSearch,
-        offset: String((page - 1) * versionPageSize),
-      });
-      if (ordinaryOnly) query.set("kind", "ordinary");
-      return request<{ items: Version[]; total: number }>(
-        "/api/projects/" + encodeURIComponent(projectId) + "/evaluation-versions?" + query,
-        { signal },
-      );
-    },
-    retry: false,
-  });
-  const choices = versions.data?.items ?? [];
-  return (
-    <div className="space-y-2 text-sm">
-      <span id="new-evaluation-version">已发布版本</span>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            role="combobox"
-            aria-expanded={open}
-            aria-labelledby="new-evaluation-version"
-            className="w-full justify-between font-normal"
-          >
-            {value
-              ? value.name + " · " + value.label + " · " + value.count + " 条"
-              : "搜索并选择测试集版本"}
-            <span aria-hidden>⌄</span>
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
-          <Command shouldFilter={false}>
-            <CommandInput
-              placeholder="搜索测试集或版本"
-              value={search.search}
-              onValueChange={search.setSearch}
-              maxLength={200}
-              onCompositionStart={search.inputProps.onCompositionStart}
-              onCompositionEnd={search.inputProps.onCompositionEnd}
-            />
-            <CommandList>
-              <CommandEmpty>
-                {versions.isPending
-                  ? "正在读取版本…"
-                  : versions.isError
-                    ? "版本读取失败，请重试"
-                    : "没有匹配的已发布版本"}
-              </CommandEmpty>
-              {choices.map((item) => (
-                <CommandItem
-                  key={item.versionId}
-                  value={item.versionId}
-                  onSelect={() => {
-                    onChange(item);
-                    setOpen(false);
-                  }}
-                >
-                  {item.name} · {item.label} · {item.count} 条
-                </CommandItem>
-              ))}
-            </CommandList>
-          </Command>
-          {(versions.data?.total ?? 0) > versionPageSize && (
-            <div className="flex justify-between p-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={page === 1}
-                onClick={() => setPage(page - 1)}
-              >
-                上一页
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={page * versionPageSize >= (versions.data?.total ?? 0)}
-                onClick={() => setPage(page + 1)}
-              >
-                下一页
-              </Button>
-            </div>
-          )}
-        </PopoverContent>
-      </Popover>
-      {versions.isPending && (
-        <p role="status" className="text-muted-foreground">
-          正在读取已发布版本…
-        </p>
-      )}
-      {versions.isSuccess && !choices.length && (
-        <p className="text-muted-foreground">
-          {search.committedSearch ? "没有符合条件的已发布版本。" : "暂无可用的已发布版本。"}
-        </p>
-      )}
-      {versions.isError && (
-        <ErrorBlock message="已发布版本暂时无法读取" onRetry={() => void versions.refetch()} />
-      )}
-    </div>
   );
 }
