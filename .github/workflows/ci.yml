@@ -38,6 +38,7 @@ jobs:
         run: |
           npm run security:check
           npm run docs:check
+          npm run frontend:boundary:check
       - name: Type check
         run: |
           npm run typecheck

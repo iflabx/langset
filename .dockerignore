@@ -1,7 +1,6 @@
 .git
 node_modules
 dist
-src/web
 playwright-report
 test-results
 

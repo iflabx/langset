@@ -7,7 +7,7 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["src/web/**/*.{ts,tsx}", "tests/e2e/**/*.ts"],
+    files: ["tests/e2e/**/*.ts"],
     languageOptions: { globals: globals.browser },
   },
   {
