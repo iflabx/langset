@@ -1,9 +1,10 @@
-# LangSet v2 架构草案
+# LangSet v2 账号与协作架构
 
 - 日期：2026-09-28
-- 状态：Draft；产品范围以 [v2 PRD](../PRD-langset-v2.md) 为准。
 - 基线：main 70c2272f43927d7bb4e1ac632091a39d7b2cd955；延续 [Phase 1A 架构](phase1a-architecture.md) 与既有 ADR。
-- 本文描述待实现方案，不表示当前服务已具备登录与实时协作能力。
+- 下文保留 2026-09-28 的设计。产品范围以 [v2 PRD](../PRD-langset-v2.md) 为准。
+
+当前源码已接入账号、项目权限和协作草稿。实现入口在 [账号路由](../../apps/api/src/routes/accounts.ts) 和 [草稿路由](../../apps/api/src/routes/drafts.ts)。回归覆盖见 [账号测试](../../tests/integration/v2-accounts.test.ts) 和 [协作草稿测试](../../tests/integration/v2-collaborative-draft.test.ts)。
 
 ## 1. 边界与复用
 

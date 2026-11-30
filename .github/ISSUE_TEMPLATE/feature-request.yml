@@ -1,0 +1,26 @@
+name: Feature request / 功能建议
+description: Suggest a change to LangSet.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first and use synthetic examples. 请先搜索已有问题，并使用合成示例。
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and workflow / 问题与使用流程
+      description: Describe what you are trying to do and where you are blocked. 说明任务目标、当前步骤和遇到的困难。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome / 预期结果
+      description: Describe what a user should be able to do after the change. 描述改动后使用者应当能够完成的操作。
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example or workaround / 示例或现有做法
+      description: Share a minimal example or describe the workaround you use today. 可附合成示例或说明目前的处理方式。

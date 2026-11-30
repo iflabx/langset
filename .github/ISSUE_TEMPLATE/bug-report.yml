@@ -1,0 +1,39 @@
+name: Bug report / 缺陷报告
+description: Report a reproducible, non-security problem in LangSet.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. Report vulnerabilities privately using the [security policy](https://github.com/iflabx/langset/blob/main/SECURITY.md).
+        请先搜索已有问题。安全漏洞请按[安全政策](https://github.com/iflabx/langset/blob/main/SECURITY.zh-CN.md)私下报告。
+  - type: input
+    id: version
+    attributes:
+      label: Version / 版本
+      description: Tag, commit SHA, or git_sha from /health. 填写 Tag、提交 SHA 或 /health 返回的 git_sha。
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment / 环境
+      description: How you run LangSet and the affected area. 说明运行方式及受影响的功能，例如导入、助手或评测。
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: List the shortest steps using synthetic data. 使用合成数据给出最短复现步骤。
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior / 预期与实际行为
+      description: Include the first error and any retry or manual intervention. 如有重试或人工干预，请说明第一次错误及后续结果。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Redacted evidence / 脱敏证据
+      description: Share only relevant log lines or screenshots. Remove secrets, internal addresses and private data. 只附相关片段，去除凭据、内部地址和私有数据。

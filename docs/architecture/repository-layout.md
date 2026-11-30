@@ -30,4 +30,4 @@ contracts ----> shared
 
 领域模块在包内表达规则。事务协调和鉴权调用留在 `application` 或入口层。基础设施适配复用 `domain` 的容量和规范编码。CI 检查包的依赖方向以及前端从共享包导入的边界。
 
-从仓库根目录执行 `npm ci`。`npm run build` 生成 `dist/web` 以及 `dist/server`，后者保存编译后的 API、Worker 和服务端包。`npm run start:web`、`npm run start:worker`、`npm run db:migrate` 继续作为容器入口。需要显式指定 Compose 文件时，通过 `docker compose --project-directory . -f infra/docker/compose.yaml` 固定仓库根目录。详细启动方式见[启动与配置](../getting-started.md)。目录迁移顺序见[原方案](langset-directory-structure-plan.md)。
+从仓库根目录执行 `npm ci`。`npm run build` 生成 `dist/web` 以及 `dist/server`，后者保存编译后的 API、Worker 和服务端包。`npm run start:web`、`npm run start:worker`、`npm run db:migrate` 继续作为容器入口。需要显式指定 Compose 文件时，通过 `docker compose --project-directory . -f infra/docker/compose.yaml` 固定仓库根目录。 [启动与配置](../getting-started.md) · [测试与 CI](../testing.md) · [目录迁移方案](langset-directory-structure-plan.md)

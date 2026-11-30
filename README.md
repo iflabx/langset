@@ -1,6 +1,6 @@
 # LangSet
 
-[中文](README.zh-CN.md) · [Documentation](docs/README.md) · [Setup guide](docs/getting-started.md)
+[中文](README.zh-CN.md) · [Quick start](docs/quickstart.en.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
 LangSet is a workspace for building test datasets, evaluating agents, and running regression tests. Teams can turn source files into versioned test cases, compare two runs on the same cases, and keep cases that need improvement or protection for the next acceptance run. Evaluation and regression reports let you trace a result back to the dataset version and source case.
 
@@ -28,9 +28,9 @@ Open **Help** above **Settings** in the application sidebar, or go to `/help` on
 
 ## Getting started
 
-The [setup guide](docs/getting-started.md) covers Docker Compose installation, first-administrator setup, model worker configuration, and source development with Node.js 24. The default Compose configuration requires explicit credentials and disables test identities.
+Use the [English quick start](docs/quickstart.en.md) to launch LangSet with Docker Compose and create the first administrator. The [full setup guide](docs/getting-started.md) covers the model Worker, evaluation connections, and source development with Node.js 24.
 
-A new account-enabled instance opens administrator setup on first access. Existing instances use their existing accounts. For upgrades from a single-owner instance, follow the [account migration runbook](docs/runbooks/v2-account-upgrade.md).
+For an existing instance, see the [upgrade and troubleshooting guide](docs/runbooks/upgrade-and-troubleshooting.md).
 
 ## Architecture
 
@@ -43,7 +43,7 @@ A new account-enabled instance opens administrator setup on first access. Existi
 | PostgreSQL          | Accounts, project state, drafts, versions, jobs, assistant progress, and evaluation results.    |
 | MinIO               | Original files, processing artifacts, and exports.                                              |
 
-The assistant uses AI SDK with an OpenAI-compatible provider. The application persists requirements, execution progress, budgets, and business receipts; models propose business operations within the current user's permissions. Details are in the [architecture](docs/architecture/data-selection-and-assistant.md) and [ADR](docs/adr/0014-project-agent-and-processing-runtime.md).
+The project assistant uses Deep Agents TypeScript, LangGraph, and LangChain with OpenAI-compatible models. Data processing and model connection checks use AI SDK. LangSet persists execution progress, budgets, and operation receipts and enforces user permissions for business operations. [Assistant runtime](docs/architecture/assistant-rebuild.md) · [Runtime decision](docs/adr/0015-assistant-rebuild-boundaries.md)
 
 ## Repository map
 
@@ -54,16 +54,17 @@ The assistant uses AI SDK with an OpenAI-compatible provider. The application pe
 | `apps/worker/` | Queue coordination and background task handlers. |
 | `packages/` | [Application use cases, domain rules, adapters and shared code](docs/architecture/repository-layout.md). |
 | `tests/`    | Unit, integration, and browser tests.                                                           |
+| `infra/docker/` | Dockerfiles and Compose configuration. |
 | `docs/`     | [Documentation index](docs/README.md), product contracts, architecture, runbooks, and research. |
 | `.scratch/` | Local-only specifications, tickets, and acceptance evidence; excluded from public source.       |
 
 ## Status and validation
 
-This overview describes the checked-out revision. Use repository tags and Releases to identify published versions. The project assistant is available as a trial.
+This overview describes the checked-out revision. See the [changelog](CHANGELOG.md) for tagged versions and changes on `main` after the latest tag. The project assistant is available as a trial.
 
 ## Contributing and security
 
-See [Contributing](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md), and [Security Policy](SECURITY.md). Keep model keys, session cookies, deployment secrets, and private datasets out of commits. Run `npm run security:check` before publishing. Raw acceptance evidence stays in private storage.
+See [Contributing](CONTRIBUTING.md), [Testing and CI](docs/testing.md), and the [Code of Conduct](CODE_OF_CONDUCT.md). Use [Support](SUPPORT.md) for usage questions and bug reports, and the [Security Policy](SECURITY.md) for private vulnerability reports.
 
 Licensed under [Apache-2.0](LICENSE).
 

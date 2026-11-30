@@ -1,5 +1,7 @@
 # 项目助手独立重建：运行时与业务边界
 
+当前源码的正式助手由 [Fastify 助手路由](../../apps/api/src/routes/assistant-runtime.ts) 接入 [Deep Agents 工具循环](../../packages/application/src/assistant-rebuild/harness.ts)、[LangGraph 检查点](../../packages/application/src/assistant-rebuild/session-host.ts) 和 [LangChain 模型适配](../../packages/application/src/assistant-rebuild/session-model.ts)。已覆盖的能力可查看 [重建集成测试](../../tests/integration/assistant-rebuild-validation.test.ts)。以下日期与状态记录当时的选型、验证和切换要求，与当前部署需对照各自的代码提交。
+
 - 日期：2026-10-26；2026-10-27 更新：技术栈正式采用，最小适配已执行，完整重建与切换待实施验收。
 - 工作分支：`codex/assistant-rebuild`；业务基线 `0b296e67`，能力清单基线提交 `bd7d520`。
 - 产品权威：[助手 PRD §7.14](../PRD-data-selection-and-assistant.md#assistant-rebuild-product)；操作覆盖：[85 项能力清单](../assistant-rebuild-capabilities.md)；取舍：[ADR 0015](../adr/0015-assistant-rebuild-boundaries.md)。
