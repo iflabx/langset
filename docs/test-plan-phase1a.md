@@ -5,7 +5,7 @@
 | 状态        | Approved                                |
 | 修订日期    | 2026-09-27                               |
 | 用户 oracle | `92cb8a5` / `prototype/solo-workflow-v5.3` |
-| 正式前端    | `frontend-v3/`                           |
+| 正式前端    | `apps/web/`                              |
 | 原则        | 只测试当前 Ticket 必须证明的行为         |
 
 ## 0. 文档职责与边界
@@ -63,7 +63,7 @@
 | Provenance       | 父版本、新资料、四类变化、前值和来源           |
 | CSV              | 当前 version ID、两份独立 CSV、安全单元格      |
 | Trash/Delete     | 回收、恢复、整支范围、永久删除和墓碑           |
-| Deployment       | `frontend-v3` 唯一 build/runtime 和 Owner 闭环 |
+| Deployment       | `apps/web` 唯一构建来源和 Owner 闭环 |
 
 ## C. Fixture
 
@@ -191,7 +191,7 @@ Owner 使用正常浏览器和当前预览地址完成 Ticket 中的一条 check
 
 - `frontend-v1/` 无 diff；
 - `frontend-v2/` 不参与 build/runtime；
-- 正式静态内容来自 `frontend-v3/`；
+- 正式静态内容由 `apps/web/` 构建；
 - `/health.git_sha` 等于固定 HEAD；
 - Web 只绑定批准地址；内部服务无宿主机端口；
 - 正常重启保留已确认文件和版本。

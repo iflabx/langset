@@ -7,9 +7,9 @@
 
 ## 1. 边界与复用
 
-继续使用现有 Fastify、PostgreSQL、MinIO、frontend-v3 和 Web/Worker 结构。复用密码 scrypt、服务端会话、Origin/CSRF 检查、统一版本读取层及 Sparse Delta/Checkpoint 发布器。遵守 [ADR 0011](../adr/0011-incremental-test-set-version-storage.md) 的版本存储协议。
+继续使用现有 Fastify、PostgreSQL、MinIO、apps/web 和 Web/Worker 结构。复用密码 scrypt、服务端会话、Origin/CSRF 检查、统一版本读取层及 Sparse Delta/Checkpoint 发布器。遵守 [ADR 0011](../adr/0011-incremental-test-set-version-storage.md) 的版本存储协议。
 
-正式前端在 `frontend-v3/` 复用已迁移的视觉令牌和组件。来源及历史迁移见[前端复用说明](phase1a-frontend-reuse.md)。登录、设置、全页草稿使用相同按钮、输入框、间距、表格和侧栏体系。冻结原型仅约束确认的交互，localStorage 身份、BroadcastChannel 和模拟在线状态不能移入正式实现。
+正式前端在 `apps/web/` 复用已迁移的视觉令牌和组件。来源及历史迁移见[前端复用说明](phase1a-frontend-reuse.md)。登录、设置、全页草稿使用相同按钮、输入框、间距、表格和侧栏体系。冻结原型仅约束确认的交互，localStorage 身份、BroadcastChannel 和模拟在线状态不能移入正式实现。
 
 不恢复已退役的完整 drafts/candidates API。新增明确的协作草稿接口；旧内部 working_draft 的独占租约和每测试集一个草稿约束不适合作为新共享草稿合同。
 

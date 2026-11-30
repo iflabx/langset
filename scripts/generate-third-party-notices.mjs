@@ -5,7 +5,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const output = `${root}/THIRD_PARTY_NOTICES.md`;
 const packages = new Map();
 
-for (const path of ["package-lock.json", "frontend-v3/package-lock.json"]) {
+for (const path of ["package-lock.json", "apps/web/package-lock.json"]) {
   const lock = JSON.parse(await readFile(`${root}/${path}`, "utf8"));
   for (const [key, value] of Object.entries(lock.packages ?? {})) {
     if (!key.includes("node_modules/")) continue;

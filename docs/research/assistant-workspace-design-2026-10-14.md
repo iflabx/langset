@@ -12,7 +12,7 @@
 
 ## 2. 当前实现与体验问题
 
-依据 [项目助手组件](../../frontend-v3/src/components/project-assistant.tsx)、[候选组件](../../frontend-v3/src/components/assistant-candidates.tsx)、[背景组件](../../frontend-v3/src/components/assistant-background.tsx)、[根布局](../../frontend-v3/src/routes/__root.tsx) 及 [PRD §7](../PRD-data-selection-and-assistant.md#7-ai-04-项目助手)：
+依据 [项目助手组件](../../apps/web/src/components/project-assistant.tsx)、[候选组件](../../apps/web/src/components/assistant-candidates.tsx)、[背景组件](../../apps/web/src/components/assistant-background.tsx)、[根布局](../../apps/web/src/routes/__root.tsx) 及 [PRD §7](../PRD-data-selection-and-assistant.md#7-ai-04-项目助手)：
 
 | 当前事实 | 对用户的影响 | 建议调整 |
 | --- | --- | --- |

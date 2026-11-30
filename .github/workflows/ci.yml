@@ -29,11 +29,11 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            frontend-v3/package-lock.json
+            apps/web/package-lock.json
       - name: Install locked dependencies
         run: |
           npm ci
-          npm ci --prefix frontend-v3
+          npm ci --prefix apps/web
       - name: Validate public repository and documentation
         run: |
           npm run security:check
@@ -42,11 +42,11 @@ jobs:
       - name: Type check
         run: |
           npm run typecheck
-          npm --prefix frontend-v3 run typecheck
+          npm --prefix apps/web run typecheck
       - name: Unit tests
         run: |
           npm test
-          npm --prefix frontend-v3 test
+          npm --prefix apps/web test
       - name: Build application
         run: npm run build
 

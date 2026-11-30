@@ -25,7 +25,7 @@ const references = spawnSync(
     ".github",
     "src",
     "tests",
-    "frontend-v3",
+    "apps/web",
     "scripts",
     "*.json",
     "*.js",

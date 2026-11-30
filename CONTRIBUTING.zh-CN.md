@@ -18,10 +18,10 @@
 
 ```bash
 npm ci
-npm --prefix frontend-v3 ci
+npm --prefix apps/web ci
 ```
 
-配置相应环境变量后，`npm run dev` 启动源码 Web 和普通 Worker；模型处理还需 `WORKER_TASK_GROUP=model npm run dev:worker`。Vite 热更新和 API 代理见[前端说明](frontend-v3/README.md)。
+配置相应环境变量后，`npm run dev` 启动源码 Web 和普通 Worker；模型处理还需 `WORKER_TASK_GROUP=model npm run dev:worker`。Vite 热更新和 API 代理见[前端说明](apps/web/README.md)。
 
 `npm run build` 构建正式前端和编译后的服务端；`start:web`、`start:worker`、`db:migrate` 使用编译产物。源码开发使用对应的 `dev:*` 和 `db:migrate:dev`。
 
@@ -33,7 +33,7 @@ npm --prefix frontend-v3 ci
 | -------------- | ----------------------------------------------------------------------------------------- |
 | 文档           | 检查最终差异、链接、表格、代码围栏及示例；运行 `npm run docs:check`。                     |
 | 后端逻辑或 API | 受影响单元/集成回归、`npm run typecheck`、`npm run lint` 及相应构建检查。                 |
-| 前端           | `npm --prefix frontend-v3 run typecheck`、正式前端构建及可用的定向浏览器验证。            |
+| 前端           | `npm --prefix apps/web run typecheck`、正式前端构建及可用的定向浏览器验证。            |
 | 评测 | 针对变更检查请求映射、运行回执或评分和追踪读取。Langfuse SDK 合同变更运行 `npm run test:evaluation-sdk`。 |
 | 助手或模型处理 | 受影响的准备、执行、纠错、保存、恢复真实 SDK 链路回归；在约定预算内进行有界真实模型验证。 |
 
@@ -44,7 +44,7 @@ npm --prefix frontend-v3 ci
 - 聚焦当前问题，保留无关工作。
 - 说明用户可见结果、验证证据和仍有的限制。
 - 行为变化补充有意义的回归；启动方式或行为变化同步更新文档。
-- 前端改动集中在 `frontend-v3/`，复用其中的组件和样式令牌。历史设计出处见[前端说明](frontend-v3/README.md)。
+- 前端改动集中在 `apps/web/`，复用其中的组件和样式令牌。历史设计出处见[前端说明](apps/web/README.md)。
 - 保留冻结原型和历史证据的原义。
 - 不提交凭据、私有数据集、数据库卷或生成的构建产物。
 

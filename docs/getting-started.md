@@ -116,7 +116,7 @@ PostgreSQL 和 MinIO 数据保存在各自卷中。升级与备份应保留二�
 
 ```bash
 npm ci
-npm --prefix frontend-v3 ci
+npm --prefix apps/web ci
 ```
 
 为本地进程配置可访问的 `DATABASE_URL`、`MINIO_ENDPOINT`、`MINIO_PORT`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY` 和 `MINIO_BUCKET`。Compose 内部服务名不能直接当作宿主机地址使用。Node/npm 的这些开发命令不会自动读取 Compose 的 `.env`，需显式传入环境变量。
@@ -133,4 +133,4 @@ npm run dev
 WORKER_TASK_GROUP=model npm run dev:worker
 ```
 
-Web 默认提供已构建的 `dist/web`。前端热更新与 API 代理见[正式前端说明](../frontend-v3/README.md)。按改动选择检查，命令及贡献要求见[贡献指南](../CONTRIBUTING.zh-CN.md)。
+Web 默认提供已构建的 `dist/web`。前端热更新与 API 代理见[正式前端说明](../apps/web/README.md)。按改动选择检查，命令及贡献要求见[贡献指南](../CONTRIBUTING.zh-CN.md)。

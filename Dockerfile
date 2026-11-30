@@ -2,8 +2,8 @@ FROM public.ecr.aws/docker/library/node@sha256:9b741b28148b0195d62fa456ed84dd6c9
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY frontend-v3/package.json frontend-v3/package-lock.json ./frontend-v3/
-RUN npm --prefix frontend-v3 ci
+COPY apps/web/package.json apps/web/package-lock.json ./apps/web/
+RUN npm --prefix apps/web ci
 COPY . .
 RUN npm run build
 

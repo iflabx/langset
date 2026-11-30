@@ -23,7 +23,7 @@
     "persistence:create": "node scripts/persistence-check.mjs create",
     "persistence:verify": "node scripts/persistence-check.mjs verify",
     "spike:incremental": "tsx src/spikes/run-incremental-version-storage-spike.ts",
-    "build": "npm --prefix frontend-v3 run build:formal && tsc -p tsconfig.server.json",
+    "build": "npm --prefix apps/web run build:formal && tsc -p tsconfig.server.json",
     "db:migrate": "node dist/server/src/db/migrate.js",
     "db:bind-legacy-admin": "node dist/server/src/security/bind-legacy-administrator.js",
     "dev:web": "tsx src/server/main.ts",

@@ -6,7 +6,7 @@
 | 修订日期     | 2026-09-27                                 |
 | 产品合同     | [LangSet v1 PRD](../PRD-langset-v1.md)   |
 | 用户交互合同 | `92cb8a5` / `prototype/solo-workflow-v5.3` |
-| 正式前端     | `frontend-v3/`                             |
+| 正式前端     | `apps/web/`                                |
 
 ## 1. 架构边界
 
@@ -21,7 +21,7 @@ Owner browser
     |
     | HTTP :<WEB_PORT>
     v
-Web (Fastify + frontend-v3 static build)
+Web (Fastify + apps/web static build)
     |----------------------- internal Docker network ----------------------|
     v                                                                    v
 PostgreSQL                                                         Worker
@@ -38,7 +38,7 @@ PostgreSQL                                                         Worker
 
 ## 3. 前端基线
 
-Ticket 20 从早期视觉与组件实现迁移出 `frontend-v3/`，保留字体、样式、布局和通用组件。Ticket 27 将静态构建和 Compose 切换到 `frontend-v3/`。后续前端开发、构建和部署均使用 `frontend-v3/`。
+Ticket 20 从早期视觉与组件实现迁移出 `frontend-v3/`，保留字体、样式、布局和通用组件。Ticket 27 将静态构建和 Compose 切换到 `frontend-v3/`。目录迁移后，前端开发和构建使用 `apps/web/`，Compose 中的 Web 服务继续提供 `dist/web`。
 
 详细规则见 [Frontend Reuse](./phase1a-frontend-reuse.md)。
 
@@ -230,7 +230,7 @@ Phase 1A 不公开 ZIP、Standard/Full Package、Offline Validator、Delivery Re
 | PostgreSQL/MinIO | 迁移、事务、持久化、共享引用或删除语义改变时         |
 | Browser          | 当前 Ticket 对应的冻结原型路径                       |
 | CSV              | 指定版本、Unicode/换行/逗号/公式前缀                 |
-| Deployment       | `frontend-v3` 唯一静态来源、健康 SHA、监听和正常重启 |
+| Deployment       | `apps/web` 唯一静态来源、健康 SHA、监听和正常重启 |
 
 每张 Ticket 默认不运行全部历史测试；按 [Test Plan](../test-plan-phase1a.md)选择必要集合。
 

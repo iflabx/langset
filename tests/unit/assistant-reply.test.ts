@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assistantReply } from "../../frontend-v3/src/lib/assistant-reply.js";
+import { assistantReply } from "../../apps/web/src/lib/assistant-reply.js";
 describe("assistant plain text presentation", () => {
   it("removes model formatting markers while preserving counts and readable Chinese diagnostics", () => {
     expect(

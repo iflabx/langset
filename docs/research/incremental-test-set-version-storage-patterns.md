@@ -37,8 +37,8 @@ LangSet 当前确实存在写放大，但问题需要精确拆开：**未修改�
 
 当前前端会分页读取父版本的全部记录，再把编辑后的全部记录放入 `records` 提交给派生版本接口：
 
-- [`listAllSoloVersionRecords`](../../frontend-v3/src/services/workspace.ts#L544) 会以每页 100 条读完整个版本；
-- [`deriveSoloTestSetVersion`](../../frontend-v3/src/services/workspace.ts#L573) 会把完整 `records` 数组序列化进请求；
+- [`listAllSoloVersionRecords`](../../apps/web/src/services/workspace.ts#L544) 会以每页 100 条读完整个版本；
+- [`deriveSoloTestSetVersion`](../../apps/web/src/services/workspace.ts#L573) 会把完整 `records` 数组序列化进请求；
 - 服务端派生版本接口明确接收最多 10,000 条记录，[见请求校验](../../src/server/app.ts#L1903)。
 
 服务端随后：
