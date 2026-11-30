@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { createPool } from "../../src/db/pool.js";
 import { migrate } from "../../src/db/migrate.js";
-import { buildApp } from "../../src/server/app.js";
+import { buildApp } from "../../apps/api/src/app.js";
 
 const schema = `ticket33_${randomUUID().replaceAll("-", "")}`;
 const databaseUrl =

@@ -1,8 +1,8 @@
 import type { ServerContext } from "../context.js";
-import type { AuthenticatedRequest } from "../support.js";
-import { RebuildHost } from "../../assistant-rebuild/host.js";
-import { RuntimeCommitError } from "../../operations/runtime-guard.js";
-import { isPauseRequest } from "../../shared/assistant-control.js";
+import type { AuthenticatedRequest } from "../../../../src/server/support.js";
+import { RebuildHost } from "../../../../src/assistant-rebuild/host.js";
+import { RuntimeCommitError } from "../../../../src/operations/runtime-guard.js";
+import { isPauseRequest } from "../../../../src/shared/assistant-control.js";
 
 export async function registerRebuild({
   app,

@@ -1,17 +1,17 @@
-import { evaluationExternalCopies } from "../../evaluation/snapshots.js";
-import { recycleOperations } from "../../management/recycle.js";
-import { BusinessError } from "../../operations/errors.js";
-import { cleanupProcessingObjects } from "../../processing/cleanup.js";
+import { evaluationExternalCopies } from "../../../../src/evaluation/snapshots.js";
+import { recycleOperations } from "../../../../src/management/recycle.js";
+import { BusinessError } from "../../../../src/operations/errors.js";
+import { cleanupProcessingObjects } from "../../../../src/processing/cleanup.js";
 import type { PoolClient } from "pg";
-import { canonicalJson, sha256 } from "../../package/contract.js";
-import { hasProjectCapability } from "../../security/project-access.js";
-import { createCheckpoint } from "../../version/checkpoint.js";
+import { canonicalJson, sha256 } from "../../../../src/package/contract.js";
+import { hasProjectCapability } from "../../../../src/security/project-access.js";
+import { createCheckpoint } from "../../../../src/version/checkpoint.js";
 import type { ServerContext } from "../context.js";
 import {
   AuthenticatedRequest,
   isPlainObject,
   projectResponse,
-} from "../support.js";
+} from "../../../../src/server/support.js";
 
 export function registerDeletion(
   context: Pick<

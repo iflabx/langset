@@ -21,4 +21,4 @@ COPY --from=build /app/dist/web ./dist/web
 COPY package.json package-lock.json ./
 USER node
 EXPOSE 3000
-CMD ["node", "dist/server/src/server/main.js"]
+CMD ["node", "dist/server/apps/api/src/main.js"]

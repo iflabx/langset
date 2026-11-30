@@ -12,7 +12,7 @@ import * as fenceModule from "../../src/operations/commit.js";
 import * as refineModule from "../../src/processing/refine.js";
 import * as presentationModule from "../../src/processing/presentation.js";
 import * as reviewModule from "../../src/assistant/review.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { createPool } from "../../src/db/pool.js";
 import { migrate } from "../../src/db/migrate.js";
 import { loadConfig } from "../../src/config.js";

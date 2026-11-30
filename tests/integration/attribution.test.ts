@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 const contract = JSON.parse(
   readFileSync(

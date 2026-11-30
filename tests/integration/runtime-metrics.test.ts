@@ -1,7 +1,7 @@
 import { RuntimeMetrics } from "../../src/observability/runtime.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { createPool } from "../../src/db/pool.js";
 import { migrate } from "../../src/db/migrate.js";
 import { loadConfig } from "../../src/config.js";

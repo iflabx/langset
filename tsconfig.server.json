@@ -6,6 +6,6 @@
     "rootDir": ".",
     "isolatedModules": false
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "apps/api/src/**/*.ts"],
   "exclude": ["src/dev.ts", "src/spikes"]
 }

@@ -1,12 +1,12 @@
-import { canonicalJson } from "../../package/contract.js";
-import { hasProjectCapability } from "../../security/project-access.js";
+import { canonicalJson } from "../../../../src/package/contract.js";
+import { hasProjectCapability } from "../../../../src/security/project-access.js";
 import type { ServerContext } from "../context.js";
 import {
   type AuthenticatedRequest,
   isPlainObject,
   normalizeDisplayMapping,
   mapMaterialRecord,
-} from "../support.js";
+} from "../../../../src/server/support.js";
 
 export function registerMaterialMapping({
   app,

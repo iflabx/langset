@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { migrate } from "../../src/db/migrate.js";
 import { createPool } from "../../src/db/pool.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { scanConsistency } from "../../src/observability/consistency.js";
 import { ArtifactRepository } from "../../src/storage/artifacts.js";
 

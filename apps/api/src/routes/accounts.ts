@@ -1,12 +1,12 @@
-import { accountOperations } from "../../management/accounts.js";
-import { BusinessError } from "../../operations/errors.js";
+import { accountOperations } from "../../../../src/management/accounts.js";
+import { BusinessError } from "../../../../src/operations/errors.js";
 import { randomBytes } from "node:crypto";
 import { type FastifyReply, type FastifyRequest } from "fastify";
-import { hashPassword, verifyPassword } from "../../security/password.js";
+import { hashPassword, verifyPassword } from "../../../../src/security/password.js";
 import {
   hasProjectCapability,
   isTestIdentityRole,
-} from "../../security/project-access.js";
+} from "../../../../src/security/project-access.js";
 import type { ServerContext } from "../context.js";
 import {
   AuthenticatedRequest,
@@ -18,7 +18,7 @@ import {
   normalizeDisplayMapping,
   MetadataEntry,
   mapMaterialRecord,
-} from "../support.js";
+} from "../../../../src/server/support.js";
 
 export function registerAccounts(
   context: Pick<

@@ -1,7 +1,7 @@
 // Serial, synthetic cases. Controlled mode checks contracts; real mode measures the model.
 import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
-import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -212,7 +212,11 @@ if (mode === "controlled") {
     moduleAt("src/db/pool.ts"),
     moduleAt("src/db/migrate.ts"),
     moduleAt("src/config.ts"),
-    moduleAt("src/server/app.ts"),
+    moduleAt(
+      existsSync(resolve(sourceRoot, "apps/api/src/app.ts"))
+        ? "apps/api/src/app.ts"
+        : "src/server/app.ts",
+    ),
     moduleAt("src/processing/execute.ts"),
     moduleAt("src/storage/artifacts.ts"),
   ]);

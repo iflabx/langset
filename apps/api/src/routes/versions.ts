@@ -1,24 +1,24 @@
-import { chatCsv, messagesVersionFormat } from "../../evaluation/chat-format.js";
-import { versionOperations } from "../../version/store.js";
-import { DraftOperationError } from "../../drafts/operations.js";
-import { datasetFilename, downloadDisposition } from "../../download-names.js";
-import { type AssistantGuard } from "../../operations/commit.js";
+import { chatCsv, messagesVersionFormat } from "../../../../src/evaluation/chat-format.js";
+import { versionOperations } from "../../../../src/version/store.js";
+import { DraftOperationError } from "../../../../src/drafts/operations.js";
+import { datasetFilename, downloadDisposition } from "../../../../src/download-names.js";
+import { type AssistantGuard } from "../../../../src/operations/commit.js";
 
 import type { FastifyRequest, FastifyReply } from "fastify";
 
-import { hasProjectCapability } from "../../security/project-access.js";
+import { hasProjectCapability } from "../../../../src/security/project-access.js";
 import {
   publishSparseVersion,
   type SparseOperation,
-} from "../../version/publish-sparse.js";
-import { storedRecord } from "../../version/snapshot-record.js";
-import { versionCsvCase } from "../../evaluation/standard-question.js";
+} from "../../../../src/version/publish-sparse.js";
+import { storedRecord } from "../../../../src/version/snapshot-record.js";
+import { versionCsvCase } from "../../../../src/evaluation/standard-question.js";
 import type { ServerContext } from "../context.js";
 import {
   AuthenticatedRequest,
   isPlainObject,
   metadataText,
-} from "../support.js";
+} from "../../../../src/server/support.js";
 
 export function registerVersions(
   context: Pick<

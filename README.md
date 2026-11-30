@@ -47,13 +47,14 @@ The assistant uses AI SDK with an OpenAI-compatible provider. The application pe
 
 ## Repository map
 
-| Path           | Contents                                                                                        |
-| -------------- | ----------------------------------------------------------------------------------------------- |
-| `apps/web/` | Formal frontend; its [README](apps/web/README.md) explains local commands.                   |
-| `src/`         | API, security, selection, processing, assistant, evaluation, storage, and worker modules.       |
-| `tests/`       | Unit, integration, and browser tests.                                                           |
-| `docs/`        | [Documentation index](docs/README.md), product contracts, architecture, runbooks, and research. |
-| `.scratch/`    | Local-only specifications, tickets, and acceptance evidence; excluded from public source.       |
+| Path        | Contents                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `apps/web/` | Formal frontend; its [README](apps/web/README.md) explains local commands.                      |
+| `apps/api/` | Fastify startup, HTTP plugins, and routes.                                                      |
+| `src/`      | Shared business modules, storage adapters, and worker.                                          |
+| `tests/`    | Unit, integration, and browser tests.                                                           |
+| `docs/`     | [Documentation index](docs/README.md), product contracts, architecture, runbooks, and research. |
+| `.scratch/` | Local-only specifications, tickets, and acceptance evidence; excluded from public source.       |
 
 ## Status and validation
 

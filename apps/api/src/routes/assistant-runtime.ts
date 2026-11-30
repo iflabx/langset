@@ -1,24 +1,24 @@
-import { cleanupProcessingObjects } from "../../processing/cleanup.js";
+import { cleanupProcessingObjects } from "../../../../src/processing/cleanup.js";
 import {
   HistoryStore,
   isLegacyHistory,
-} from "../../assistant-rebuild/history-store.js";
-import { SessionDispatcher } from "../../assistant-rebuild/session-dispatcher.js";
-import { FORMAL_RUNTIME_VERSION } from "../../assistant-rebuild/session-contract.js";
-import { fixedMaterialInput } from "../../assistant-rebuild/input-scope.js";
-import { sessionHash } from "../support.js";
-import { WorkspaceStore } from "../../assistant-rebuild/workspace-store.js";
-import { BusinessError } from "../../operations/errors.js";
-import { ModelConnectionError } from "../../model/connection.js";
-import { ProcessingError } from "../../processing/store.js";
+} from "../../../../src/assistant-rebuild/history-store.js";
+import { SessionDispatcher } from "../../../../src/assistant-rebuild/session-dispatcher.js";
+import { FORMAL_RUNTIME_VERSION } from "../../../../src/assistant-rebuild/session-contract.js";
+import { fixedMaterialInput } from "../../../../src/assistant-rebuild/input-scope.js";
+import { sessionHash } from "../../../../src/server/support.js";
+import { WorkspaceStore } from "../../../../src/assistant-rebuild/workspace-store.js";
+import { BusinessError } from "../../../../src/operations/errors.js";
+import { ModelConnectionError } from "../../../../src/model/connection.js";
+import { ProcessingError } from "../../../../src/processing/store.js";
 import { z } from "zod";
 import type { ServerContext } from "../context.js";
-import type { AuthenticatedRequest } from "../support.js";
-import { FormalSessionHost } from "../../assistant-rebuild/session-host.js";
+import type { AuthenticatedRequest } from "../../../../src/server/support.js";
+import { FormalSessionHost } from "../../../../src/assistant-rebuild/session-host.js";
 import {
   SessionError,
   type SessionScope,
-} from "../../assistant-rebuild/session-store.js";
+} from "../../../../src/assistant-rebuild/session-store.js";
 
 export function registerAssistantRuntime({
   app,
@@ -404,7 +404,7 @@ export function registerAssistantRuntime({
           )
             throw new SessionError("processing_run_not_found", 404);
         }
-        const { readProcessingRun } = await import("../../processing/store.js");
+        const { readProcessingRun } = await import("../../../../src/processing/store.js");
         const result = await readProcessingRun(
           db,
           artifacts,

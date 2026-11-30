@@ -23,7 +23,7 @@ OpenAI 官方开源目录列出 Codex CLI、SDK、app-server 等；app-server �
 | [sidebar.tsx](../../apps/web/src/components/ui/sidebar.tsx)、[resizable.tsx](../../apps/web/src/components/ui/resizable.tsx) | 已有侧栏和可调整分栏 | 截图的左侧导航、右侧工作区已有基础组件，不需要从零写拖拽分栏 |
 | [验证页](../../apps/web/src/routes/projects.$projectId.assistant-validation.tsx) | 当前最小适配页每 800ms 读取快照；消息主要是完整文本 | 当前页尚非完整流式聊天实现，不能仅靠 CSS 显示实时 token |
 | [运行宿主](../../src/assistant-rebuild/host.ts) | ChatOpenAI 配置 streaming:false，主流程使用 agent.invoke | 要提供真实流式输出，需要接入运行时流事件并核对取消、计量和完成边界 |
-| [验证路由](../../src/server/modules/assistant-rebuild.ts) | 已有认证、快照、消息、停止、继续、上传和固定确认入口 | 可作为后续界面适配的事实来源；不能用组件的通用 approve 直接绕过应用确认 |
+| [验证路由](../../apps/api/src/routes/assistant-rebuild.ts) | 已有认证、快照、消息、停止、继续、上传和固定确认入口 | 可作为后续界面适配的事实来源；不能用组件的通用 approve 直接绕过应用确认 |
 
 以上只描述独立重建最小适配的现状，不把它等同于整个正式助手的实现或验收状态。旧业务成果、预算和会话保留合同继续有效。
 

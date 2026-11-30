@@ -1,4 +1,4 @@
-import { loadConfig } from "../config.js";
+import { loadConfig } from "../../../src/config.js";
 import { buildApp } from "./app.js";
 
 const config = loadConfig();

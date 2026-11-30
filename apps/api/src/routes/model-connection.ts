@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ServerContext } from "../context.js";
-import type { AuthenticatedRequest } from "../support.js";
-import { hasProjectCapability } from "../../security/project-access.js";
+import type { AuthenticatedRequest } from "../../../../src/server/support.js";
+import { hasProjectCapability } from "../../../../src/security/project-access.js";
 import {
   availableModelConnection,
   modelConnectionSettings,
@@ -9,7 +9,7 @@ import {
   setModelDefaults,
   testModelConnection,
   ModelConnectionError,
-} from "../../model/connection.js";
+} from "../../../../src/model/connection.js";
 
 export function registerModelConnection({
   app,

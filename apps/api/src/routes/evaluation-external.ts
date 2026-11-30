@@ -5,23 +5,23 @@ import {
   listExternalBindings,
   manageExternalBinding,
   prepareTriggerConfig,
-} from "../../evaluation/external-bindings.js";
+} from "../../../../src/evaluation/external-bindings.js";
 import {
   admitExternalRun,
   externalRunOptions,
-} from "../../evaluation/external-runs.js";
+} from "../../../../src/evaluation/external-runs.js";
 import {
   ExternalSourceError,
   listExternalDatasets,
   socketPeer,
   triggerInput,
   webhookPath,
-} from "../../evaluation/external-source.js";
-import { EvaluationProfileError } from "../../evaluation/profile-types.js";
-import { openEvaluationLangfuse } from "../../evaluation/profiles.js";
-import { hasProjectCapability } from "../../security/project-access.js";
+} from "../../../../src/evaluation/external-source.js";
+import { EvaluationProfileError } from "../../../../src/evaluation/profile-types.js";
+import { openEvaluationLangfuse } from "../../../../src/evaluation/profiles.js";
+import { hasProjectCapability } from "../../../../src/security/project-access.js";
 import type { ServerContext } from "../context.js";
-import type { AuthenticatedRequest } from "../support.js";
+import type { AuthenticatedRequest } from "../../../../src/server/support.js";
 
 type Params = { projectId: string; bindingId: string };
 type Route = { Params: Params; Body: unknown };

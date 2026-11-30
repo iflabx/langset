@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, it, expect } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { createPool } from "../../src/db/pool.js";
 import { freezeExternalChecklist } from "../../src/evaluation/score-checklist.js";
 describe("versioned regression requirements through public routes", () => {

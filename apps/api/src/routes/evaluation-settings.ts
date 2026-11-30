@@ -2,17 +2,17 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import {
   canManageProjectLangfuse,
   hasProjectCapability,
-} from "../../security/project-access.js";
+} from "../../../../src/security/project-access.js";
 import {
   evaluationOptions,
   evaluationSettings,
   inspectEvaluationProfile,
   saveEvaluationProfile,
   testEvaluationProfile,
-} from "../../evaluation/profiles.js";
-import { EvaluationProfileError } from "../../evaluation/profile-types.js";
+} from "../../../../src/evaluation/profiles.js";
+import { EvaluationProfileError } from "../../../../src/evaluation/profile-types.js";
 import type { ServerContext } from "../context.js";
-import { isPlainObject, type AuthenticatedRequest } from "../support.js";
+import { isPlainObject, type AuthenticatedRequest } from "../../../../src/server/support.js";
 
 type Params = { projectId: string; profileId: string };
 

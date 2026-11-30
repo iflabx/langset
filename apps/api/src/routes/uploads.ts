@@ -1,17 +1,17 @@
-import { chatCsvFields, chatFormat } from "../../evaluation/chat-format.js";
-import { ChatFormatError } from "../../evaluation/chat-case.js";
-import { lockDeletionBlob } from "../../deletion/index.js";
-import { writeBatches } from "../../db/batch.js";
+import { chatCsvFields, chatFormat } from "../../../../src/evaluation/chat-format.js";
+import { ChatFormatError } from "../../../../src/evaluation/chat-case.js";
+import { lockDeletionBlob } from "../../../../src/deletion/index.js";
+import { writeBatches } from "../../../../src/db/batch.js";
 import { Readable } from "node:stream";
-import { CAPACITY_LIMITS } from "../../capacity.js";
-import { canonicalJson, sha256 } from "../../package/contract.js";
-import { parseSourceRecords } from "../../parser/index.js";
-import { hasProjectCapability } from "../../security/project-access.js";
+import { CAPACITY_LIMITS } from "../../../../src/capacity.js";
+import { canonicalJson, sha256 } from "../../../../src/package/contract.js";
+import { parseSourceRecords } from "../../../../src/parser/index.js";
+import { hasProjectCapability } from "../../../../src/security/project-access.js";
 import {
   decodeUploadHeader,
   UPLOAD_HEADER_ENCODING,
-} from "../../upload-headers.js";
-import type { Database } from "../../db/pool.js";
+} from "../../../../src/upload-headers.js";
+import type { Database } from "../../../../src/db/pool.js";
 import type { ServerContext } from "../context.js";
 import {
   AuthenticatedRequest,
@@ -26,7 +26,7 @@ import {
   defaultParserConfig,
   normalizeDisplayMapping,
   mapMaterialRecord,
-} from "../support.js";
+} from "../../../../src/server/support.js";
 
 export function registerUploads(
   context: Pick<

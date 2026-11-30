@@ -1,6 +1,6 @@
 import type { FastifyReply } from "fastify";
 import type { ServerContext } from "../context.js";
-import { type AuthenticatedRequest } from "../support.js";
+import { type AuthenticatedRequest } from "../../../../src/server/support.js";
 import {
   applySelectionPreview,
   createSelectionPreview,
@@ -8,7 +8,7 @@ import {
   readSelectionHistory,
   readVersionSelectionHistory,
   SelectionError,
-} from "../../selection/store.js";
+} from "../../../../src/selection/store.js";
 
 export function registerSelection({
   app,

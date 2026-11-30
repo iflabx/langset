@@ -9,7 +9,7 @@ import { loadConfig } from "../../src/config.js";
 import { createPool } from "../../src/db/pool.js";
 import { canonicalJson } from "../../src/package/contract.js";
 import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import {
   CAPACITY_BOUNDARY_FIXTURES,
   buildCapacityFixture,

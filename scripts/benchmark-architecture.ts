@@ -4,11 +4,12 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { fork, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
-import type { LangSetApp } from "../src/server/app.js";
+import type { LangSetApp } from "../apps/api/src/app.js";
 
 const adminPassword = "B!" + randomUUID() + "a1";
 const editorPassword = "B!" + randomUUID() + "e1";
@@ -21,9 +22,12 @@ const output = resolve(
   process.env.LANGSET_BENCH_OUTPUT ??
     `local-acceptance-evidence/architecture-performance/${variant}.json`,
 );
+const apiEntry = resolve(source, "apps/api/src/app.ts");
 const { buildApp } = (await import(
-  pathToFileURL(`${source}/src/server/app.ts`).href
-)) as typeof import("../src/server/app.js");
+  pathToFileURL(
+    existsSync(apiEntry) ? apiEntry : resolve(source, "src/server/app.ts"),
+  ).href
+)) as typeof import("../apps/api/src/app.js");
 const { migrate } = (await import(
   pathToFileURL(`${source}/src/db/migrate.ts`).href
 )) as typeof import("../src/db/migrate.js");

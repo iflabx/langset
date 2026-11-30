@@ -21,7 +21,7 @@ import { evaluationExternalCopies } from "../../src/evaluation/snapshots.js";
 import { evaluationExternalAnswerMappingSchema } from "../../src/evaluation/profile-schema.js";
 import { createPool } from "../../src/db/pool.js";
 import { runTransaction } from "../../src/evaluation/run-transaction.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 const browserOrigin = process.env.EVAL05_BROWSER_ORIGIN;
 const origin = browserOrigin ?? "http://127.0.0.1:4217";

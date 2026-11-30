@@ -73,7 +73,7 @@
 
 保留现有 CSV/JSON/JSONL 解析、容量、映射和来源身份。原始字节不可变，清洗/改写生成派生结果。不额外加入网页抓取、Hugging Face 在线下载、任意路径读取或文件删除。
 
-证据：[集合列表](../apps/web/src/routes/projects.$projectId.datasets.tsx)、[集合详情](../apps/web/src/routes/projects.$projectId.datasets.$collectionId.tsx)、[文件详情](../apps/web/src/routes/projects.$projectId.datasets.$collectionId.files.$assetId.tsx)、[上传组件](../apps/web/src/components/confirmed-upload-dialog.tsx)、[字段整理](../apps/web/src/components/material-preparation.tsx)、[客户端](../apps/web/src/services/workspace.ts)、[映射服务](../src/server/modules/material-mapping.ts)。
+证据：[集合列表](../apps/web/src/routes/projects.$projectId.datasets.tsx)、[集合详情](../apps/web/src/routes/projects.$projectId.datasets.$collectionId.tsx)、[文件详情](../apps/web/src/routes/projects.$projectId.datasets.$collectionId.files.$assetId.tsx)、[上传组件](../apps/web/src/components/confirmed-upload-dialog.tsx)、[字段整理](../apps/web/src/components/material-preparation.tsx)、[客户端](../apps/web/src/services/workspace.ts)、[映射服务](../apps/api/src/routes/material-mapping.ts)。
 
 ### 2.3 测试集列表与草稿
 
@@ -93,7 +93,7 @@
 | D12 | 发布新测试集或派生版本 | POST D/publish；revision | 管/编 | 固定发布确认；先保存，再冻结修订 | 有；request_publish 只准备确认 |
 | D13 | 从草稿进入处理 | 带 draftId 的导航；提交见 W03 | 管/编 | 锁定来源和保存目标，回原草稿见 W13 | 部分 |
 
-证据：[测试集列表](../apps/web/src/routes/projects.$projectId.test-sets.tsx)、[草稿工作区](../apps/web/src/routes/projects.$projectId.test-sets.drafts.$draftId.tsx)、[草稿客户端](../apps/web/src/services/drafts.ts)、[草稿服务](../src/server/modules/drafts.ts)。
+证据：[测试集列表](../apps/web/src/routes/projects.$projectId.test-sets.tsx)、[草稿工作区](../apps/web/src/routes/projects.$projectId.test-sets.drafts.$draftId.tsx)、[草稿客户端](../apps/web/src/services/drafts.ts)、[草稿服务](../apps/api/src/routes/drafts.ts)。
 
 ### 2.4 从原始数据选择记录到草稿
 
@@ -107,7 +107,7 @@
 
 兼容入口 POST D/source-selection 接受 assetIds、ordinals、排除、add/remove 和行修订；不能把它的即时查询当作向用户展示过的冻结预览，也不应再建设第二套选择语义。
 
-证据：[选择组件](../apps/web/src/components/data-selection.tsx)、[客户端](../apps/web/src/services/selection.ts)、[服务](../src/server/modules/selection.ts)、[历史](../apps/web/src/components/selection-history.tsx)。
+证据：[选择组件](../apps/web/src/components/data-selection.tsx)、[客户端](../apps/web/src/services/selection.ts)、[服务](../apps/api/src/routes/selection.ts)、[历史](../apps/web/src/components/selection-history.tsx)。
 
 ### 2.5 正式版本、来源、下载和回收站
 
@@ -123,7 +123,7 @@
 | V08 | 看回收站、恢复条目 | GET P/solo-test-set-trash；POST .../:entryId/restore | 页面仅管；读取 API 差异见 §5 | 恢复目前无额外二次弹窗；仍检查依赖 | 无 |
 | V09 | 永久删除回收站条目 | POST P/solo-test-set-trash/:entryId/permanent-delete；confirmation | 管 | 用户输入名称/版本号，确认不可恢复影响 | 无；旧合同禁止 |
 
-证据：[版本页面](../apps/web/src/routes/projects.$projectId.test-sets.$testSetId.tsx)、[回收站页面](../apps/web/src/routes/projects.$projectId.test-sets.tsx)、[版本服务](../src/server/modules/versions.ts)、[删除服务](../src/server/modules/deletion.ts)。
+证据：[版本页面](../apps/web/src/routes/projects.$projectId.test-sets.$testSetId.tsx)、[回收站页面](../apps/web/src/routes/projects.$projectId.test-sets.tsx)、[版本服务](../apps/api/src/routes/versions.ts)、[删除服务](../apps/api/src/routes/deletion.ts)。
 
 ### 2.6 数据处理：输入、执行、轮次和保存
 
@@ -148,7 +148,7 @@
 
 清洗/改写是一条输入对应一条候选，扩充产生新增记录；字段策略不授予修改原始文件的权利。精确去重不等于语义去重。重建复用处理任务和轮次，不再维护同义业务状态机。
 
-证据：[处理页面](../apps/web/src/routes/projects.$projectId.processing.tsx)、[来源选择](../apps/web/src/components/processing-source-picker.tsx)、[来源展示](../apps/web/src/components/processing-review.tsx)、[处理路由](../src/server/modules/processing.ts)、[任务业务](../src/processing/tasks.ts)、[采用业务](../src/processing/accept.ts)。
+证据：[处理页面](../apps/web/src/routes/projects.$projectId.processing.tsx)、[来源选择](../apps/web/src/components/processing-source-picker.tsx)、[来源展示](../apps/web/src/components/processing-review.tsx)、[处理路由](../apps/api/src/routes/processing.ts)、[任务业务](../src/processing/tasks.ts)、[采用业务](../src/processing/accept.ts)。
 
 ### 2.7 项目助手自身
 
@@ -170,7 +170,7 @@
 
 保留的是这些用户能力，不要求搬回旧 plan_task 大合同、多层自研修复或旧自动续步算法。新 Harness 可替换编排实现，但不能丢失暂停、恢复、历史证据与额度控制。
 
-证据：[助手组件](../apps/web/src/components/project-assistant.tsx)、[会话管理](../apps/web/src/components/assistant-session-actions.tsx)、[背景](../apps/web/src/components/assistant-background.tsx)、[额度](../apps/web/src/components/assistant-budget.tsx)、[任务历史](../apps/web/src/components/assistant-task-history.tsx)、[候选](../apps/web/src/components/assistant-candidates.tsx)、[路由](../src/server/modules/assistant.ts)、[旧工具](../src/assistant/agent.ts)。
+证据：[助手组件](../apps/web/src/components/project-assistant.tsx)、[会话管理](../apps/web/src/components/assistant-session-actions.tsx)、[背景](../apps/web/src/components/assistant-background.tsx)、[额度](../apps/web/src/components/assistant-budget.tsx)、[任务历史](../apps/web/src/components/assistant-task-history.tsx)、[候选](../apps/web/src/components/assistant-candidates.tsx)、[路由](../apps/api/src/routes/assistant.ts)、[旧工具](../src/assistant/agent.ts)。
 
 ### 2.8 设置、账号和成员
 
@@ -189,7 +189,7 @@
 | U11 | 管理员查/改模型连接、预设/自定义模型、端点、启停、换 key | GET/PUT /api/settings/model-connection；revision/name/endpoint/model/apiKey/enabled | 管 | 非敏感配置可准备；key 原生输入，保存前确认，不回显旧 key | 无 |
 | U12 | 测试已保存模型连接 | POST /api/settings/model-connection/test；revision | 管 | 明确测试后执行；先保存再测，会产生受限实际请求 | 无 |
 
-证据：[设置页](../apps/web/src/routes/settings.tsx)、[账号入口](../apps/web/src/components/account-gate.tsx)、[账号客户端](../apps/web/src/services/account.ts)、[账号服务](../src/server/modules/accounts.ts)、[模型配置](../apps/web/src/components/model-connection-settings.tsx)。
+证据：[设置页](../apps/web/src/routes/settings.tsx)、[账号入口](../apps/web/src/components/account-gate.tsx)、[账号客户端](../apps/web/src/services/account.ts)、[账号服务](../apps/api/src/routes/accounts.ts)、[模型配置](../apps/web/src/components/model-connection-settings.tsx)。
 
 ## 3. 十五个旧业务工具与复用边界
 

@@ -1,34 +1,26 @@
-import { MaterialsStore } from "../materials/store.js";
-import { registerAssistantRuntime } from "./modules/assistant-runtime.js";
-import { BusinessError } from "../operations/errors.js";
-import { RuntimeMetrics } from "../observability/runtime.js";
+import { type FastifyReply, type FastifyRequest } from "fastify";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
 import { Readable } from "node:stream";
-import cookie from "@fastify/cookie";
-import staticFiles from "@fastify/static";
-import Fastify, {
-  type FastifyError,
-  type FastifyReply,
-  type FastifyRequest,
-} from "fastify";
 import {
   isAllowedSourceAttribution,
   validateSourceAttribution,
   type SourceAttributionInput,
-} from "../attribution.js";
+} from "../../../../src/attribution.js";
 import {
   CAPACITY_LIMITS,
+  DRAFT_CAPACITY_SQL,
   draftCapacityExceeded,
   draftCapacityFromRow,
-  DRAFT_CAPACITY_SQL,
-} from "../capacity.js";
-import { loadConfig, type Config } from "../config.js";
-import { createPool } from "../db/pool.js";
-import { dependencyHealth } from "../observability/health.js";
-import { metricSnapshot, renderMetrics } from "../observability/metrics.js";
-import { canonicalJson, sha256 } from "../package/contract.js";
+} from "../../../../src/capacity.js";
+import {
+  collectDeletionClosure,
+  DELETION_REASON_CODES,
+  deletionPreviewHash,
+  deletionReasonValid,
+  lockDeletionBlob,
+  type DeletionTarget,
+  type DeletionTargetType,
+} from "../../../../src/deletion/index.js";
 import {
   canonicalSourcePath,
   mappedSourceFields,
@@ -38,518 +30,87 @@ import {
   sourcePathIsMapped,
   sourceValueAt,
   suggestFormalSchema,
-} from "../mapping/index.js";
+} from "../../../../src/mapping/index.js";
+import { canonicalJson, sha256 } from "../../../../src/package/contract.js";
 import {
   evaluateRecipe,
   recipeSteps,
-  type RecipeStep,
   validateRecipe,
-} from "../recipe/index.js";
-import {
-  capabilitiesForRole,
-  hasProjectCapability,
-} from "../security/project-access.js";
+  type RecipeStep,
+} from "../../../../src/recipe/index.js";
 import {
   assertFormalSchema,
   compareFormalSchemaBundles,
   isValidCaseMetadata,
   validateFormalItems,
-} from "../schema/formal.js";
-import { ArtifactRepository } from "../storage/artifacts.js";
+} from "../../../../src/schema/formal.js";
+import { hasProjectCapability } from "../../../../src/security/project-access.js";
+import {
+  AssetFormat,
+  assetFormat,
+  assetResponse,
+  attributionFromRow,
+  attributionInput,
+  attributionResponse,
+  AuthenticatedRequest,
+  defaultParserConfig,
+  firstHeaderValue,
+  isAllowedSourceSnapshot,
+  isPlainObject,
+  MATERIALIZER_VERSION,
+  normalizeParserConfig,
+  opaqueId,
+  parsedViewNotDraftEligibleError,
+  PARSER_VERSION,
+  resetCancelledGenerationJob,
+  selectedSourceRows,
+  sourceSnapshotFromRow,
+  transformationRunResponse,
+  verifiedPromptReference,
+} from "../../../../src/server/support.js";
 import {
   registerRun,
   trace as traceLineageGraph,
   transformationManifestHash,
   validateTransformationManifest,
-} from "../transformation/index.js";
+} from "../../../../src/transformation/index.js";
 import {
   decodeUploadHeader,
   UPLOAD_HEADER_ENCODING,
-} from "../upload-headers.js";
-import {
-  collectDeletionClosure,
-  deletionPreviewHash,
-  deletionReasonValid,
-  DELETION_REASON_CODES,
-  lockDeletionBlob,
-  type DeletionTarget,
-  type DeletionTargetType,
-} from "../deletion/index.js";
-import {
-  LangSetApp,
-  AppDependencies,
-  AuthenticatedRequest,
-  requestIdentifiers,
-  opaqueId,
-  isPlainObject,
-  resetCancelledGenerationJob,
-  selectedSourceRows,
-  bootstrapOwner,
-  ensureUnfiledCollection,
-  assetResponse,
-  collectionResponse,
-  projectResponse,
-  transformationRunResponse,
-  attributionResponse,
-  attributionInput,
-  parsedViewNotDraftEligibleError,
-  attributionFromRow,
-  verifiedPromptReference,
-  sourceSnapshotFromRow,
-  isAllowedSourceSnapshot,
-  AssetFormat,
-  PARSER_VERSION,
-  MATERIALIZER_VERSION,
-  assetFormat,
-  firstHeaderValue,
-  defaultParserConfig,
-  normalizeDisplayMapping,
-  mapMaterialRecord,
-  utf8Prefix,
-  normalizeParserConfig,
-} from "./support.js";
-import { registerAccounts } from "./modules/accounts.js";
-import { registerDrafts } from "./modules/drafts.js";
-import { registerSelection } from "./modules/selection.js";
-import { registerModelConnection } from "./modules/model-connection.js";
-import { registerEvaluationSettings } from "./modules/evaluation-settings.js";
-import { registerExternalEvaluations } from "./modules/evaluation-external.js";
-import { registerRegression } from "./modules/regression.js";
-import { registerEvaluationRuns } from "./modules/evaluation-runs.js";
-import { registerEvaluationSnapshots } from "./modules/evaluation-snapshots.js";
+} from "../../../../src/upload-headers.js";
 
-import { registerProcessing } from "./modules/processing.js";
-import { registerMaterialMapping } from "./modules/material-mapping.js";
-import { registerVersions } from "./modules/versions.js";
-import { registerDeletion } from "./modules/deletion.js";
-import { registerUploads } from "./modules/uploads.js";
-export type { LangSetApp, AppDependencies } from "./support.js";
+import type { ServerContext } from "../context.js";
+import { integrityBlocked, type createDeletionGuards } from "../request-guards.js";
 
-export async function buildApp(
-  overrides: Partial<Config> = {},
-  dependencies: AppDependencies = {},
-): Promise<LangSetApp> {
-  const base = loadConfig();
-  const config: Config = {
-    ...base,
-    ...overrides,
-    minio: { ...base.minio, ...overrides.minio },
-  };
-  const runtimeMetrics = new RuntimeMetrics(config.runtimeMetricsEnabled);
-  const db = createPool(config.databaseUrl, runtimeMetrics);
-  const artifacts =
-    dependencies.artifacts ?? new ArtifactRepository(config.minio);
-  const now = dependencies.now ?? (() => new Date());
-  const materials = new MaterialsStore(db, artifacts);
-  const app = Fastify({
-    logger: false,
-    bodyLimit: CAPACITY_LIMITS.dataAssetBytes,
-  });
-  const retiredPublicRoute = (url: string) =>
-    /^\/api\/projects\/[^/]+\/(?:drafts|candidates)(?:\/|$)/u.test(url) ||
-    /^\/api\/projects\/[^/]+\/test-sets(?:\/|$)/u.test(url) ||
-    /^\/api\/projects\/[^/]+\/assets\/?$/u.test(url) ||
-    /^\/api\/projects\/[^/]+\/assets\/[^/]+\/?$/u.test(url) ||
-    /^\/api\/projects\/[^/]+\/assets\/[^/]+\/(?:archive|attribution|attributions|audit|parse-attempts|records)(?:\/|$)/u.test(
-      url,
-    ) ||
-    /^\/api\/projects\/[^/]+\/(?:assets\/[^/]+\/archive|deletions)(?:\/|$)/u.test(
-      url,
-    ) ||
-    /^\/api\/projects\/[^/]+\/(?:jobs|parsed-views)(?:\/|$)/u.test(url) ||
-    /^\/api\/projects\/[^/]+\/lineage\/trace(?:\/|$)/u.test(url) ||
-    /^\/api\/projects\/[^/]+\/versions\/[^/]+\/(?:package|packages|deliveries|langfuse-csv)(?:\/|$)/u.test(
-      url,
-    ) ||
-    /^\/api\/projects\/[^/]+\/transformation-runs(?:\/|$)/u.test(url) ||
-    /^\/api\/projects\/[^/]+\/deliveries(?:\/|$)/u.test(url);
-  app.addHook("onRoute", (route) => {
-    if (typeof route.url === "string" && retiredPublicRoute(route.url))
-      route.url = `/internal/retired${route.url}`;
-  });
-  app.addHook("onRequest", async (request, reply) => {
-    const path = request.url.split("?", 1)[0];
-    const publicPath = path.replace(/^\/internal\/retired/u, "");
-    if (retiredPublicRoute(publicPath))
-      return reply.code(404).send({ error: { code: "route_not_found" } });
-    if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return;
-    const isAssetUpload =
-      request.method === "POST" &&
-      /^\/api\/projects\/[^/]+\/assets(?:\?|$)/u.test(request.url ?? "");
-    const isPendingUpload =
-      request.method === "POST" &&
-      /^\/api\/projects\/[^/]+\/pending-uploads(?:\?|$)/u.test(
-        request.url ?? "",
-      );
-    const contentLength = Number(request.headers["content-length"]);
-    if (
-      !isAssetUpload &&
-      !isPendingUpload &&
-      Number.isFinite(contentLength) &&
-      contentLength > CAPACITY_LIMITS.dataAssetBytes
-    )
-      return reply.code(413).send({
-        error: { code: "request_too_large" },
-      });
-    const contentType = String(request.headers["content-type"] ?? "")
-      .split(";", 1)[0]
-      .trim();
-    const streamingContentType = [
-      "text/csv",
-      "application/x-ndjson",
-      "application/octet-stream",
-    ].includes(contentType);
-    if (streamingContentType && !isAssetUpload && !isPendingUpload)
-      return reply.code(415).send({
-        error: { code: "request_content_type_invalid" },
-      });
-  });
-  runtimeMetrics.installHttp(app);
-  await app.register(cookie);
-  app.addContentTypeParser(/^text\/csv(?:;.*)?$/, (_request, stream, done) =>
-    done(null, stream),
-  );
-  app.addContentTypeParser(
-    ["application/x-ndjson", "application/octet-stream"],
-    (_request, stream, done) => done(null, stream),
-  );
-  app.addContentTypeParser("application/json", (request, stream, done) => {
-    const isAssetUpload =
-      request.raw.method === "POST" &&
-      /^\/api\/projects\/[^/]+\/assets(?:\?|$)/u.test(request.raw.url ?? "");
-    const isPendingUpload =
-      request.raw.method === "POST" &&
-      /^\/api\/projects\/[^/]+\/pending-uploads(?:\?|$)/u.test(
-        request.raw.url ?? "",
-      );
-    const limit = Math.min(
-      request.routeOptions.bodyLimit ?? CAPACITY_LIMITS.dataAssetBytes,
-      CAPACITY_LIMITS.dataAssetBytes,
-    );
-    const contentLength = Number(request.headers["content-length"]);
-    const tooLarge = () => {
-      const error = new RangeError(
-        "Request body is too large",
-      ) as RangeError & {
-        code: string;
-        statusCode: number;
-      };
-      error.code = "FST_ERR_CTP_BODY_TOO_LARGE";
-      error.statusCode = 413;
-      return error;
-    };
-    if (isAssetUpload || isPendingUpload) {
-      done(null, stream);
-      return;
-    }
-    if (Number.isFinite(contentLength) && contentLength > limit) {
-      done(tooLarge());
-      return;
-    }
-    const chunks: Buffer[] = [];
-    let received = 0;
-    let settled = false;
-    const onData = (chunk: Buffer | string) => {
-      if (settled) return;
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      received += buffer.byteLength;
-      if (received > limit) {
-        settled = true;
-        stream.removeListener("data", onData);
-        stream.removeListener("end", onEnd);
-        stream.removeListener("error", onError);
-        stream.resume();
-        done(tooLarge());
-        return;
-      }
-      chunks.push(buffer);
-    };
-    const onError = (error: Error) => {
-      if (settled) return;
-      settled = true;
-      done(error);
-    };
-    const onEnd = () => {
-      if (settled) return;
-      settled = true;
-      try {
-        done(null, JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      } catch {
-        const error = new Error("request_body_invalid") as Error & {
-          code: string;
-          statusCode: number;
-        };
-        error.code = "request_body_invalid";
-        error.statusCode = 400;
-        done(error);
-      }
-    };
-    stream.on("data", onData);
-    stream.on("end", onEnd);
-    stream.on("error", onError);
-  });
-  app.addHook("onClose", async () => {
-    runtimeMetrics.close();
-    await db.end();
-  });
-  app.addHook("onRequest", async (request) => {
-    (request as { startedAt?: number }).startedAt = Date.now();
-  });
-  app.addHook("onSend", async (request, reply, payload) => {
-    if (
-      !request.url.startsWith("/api/") ||
-      reply.statusCode < 400 ||
-      reply.statusCode >= 500
-    )
-      return;
-    const serialized =
-      typeof payload === "string"
-        ? payload
-        : Buffer.isBuffer(payload)
-          ? payload.toString("utf8")
-          : undefined;
-    if (!serialized) return;
-    try {
-      const body = JSON.parse(serialized) as {
-        error?: { code?: unknown };
-      };
-      if (typeof body.error?.code === "string")
-        (request as { responseErrorCode?: string }).responseErrorCode =
-          body.error.code;
-    } catch {
-      // Non-JSON error bodies do not carry a stable application code.
-    }
-  });
-  app.addHook("onResponse", async (request, response) => {
-    const observableSuccess =
-      request.method !== "GET" ||
-      /\/(download|package)(?:\?|$)/.test(request.url);
-    if (
-      !request.url.startsWith("/api/") ||
-      response.statusCode >= 500 ||
-      (response.statusCode < 400 && !observableSuccess)
-    )
-      return;
-    const startedAt = (request as { startedAt?: number }).startedAt;
-    console.log(
-      JSON.stringify({
-        correlation_id: request.id,
-        ...requestIdentifiers(request),
-        stage: "http:response",
-        duration_ms: startedAt ? Date.now() - startedAt : 0,
-        error_code:
-          (request as { responseErrorCode?: string }).responseErrorCode ?? null,
-        status_code: response.statusCode,
-      }),
-    );
-  });
-  app.setErrorHandler(async (error: FastifyError, request, reply) => {
-    if (
-      error instanceof BusinessError &&
-      error.status >= 400 &&
-      error.status < 500
-    )
-      return reply.code(error.status).send({ error: { code: error.code } });
-    const statusCode = error.statusCode ?? 500;
-    const startedAt = (request as { startedAt?: number }).startedAt;
-    let errorCode = "http_error";
-    if (statusCode >= 500)
-      errorCode = Object.values(
-        await dependencyHealth(db, artifacts).catch(() => ({
-          postgresql: "failed" as const,
-          minio: "failed" as const,
-        })),
-      ).some((dependency) => dependency === "failed")
-        ? "dependency_unavailable"
-        : "http_error";
-    if (statusCode >= 500)
-      console.error(
-        JSON.stringify({
-          correlation_id: request.id,
-          ...requestIdentifiers(request),
-          method: request.method,
-          route: request.routeOptions.url,
-          stage: "http:error",
-          duration_ms: startedAt ? Date.now() - startedAt : 0,
-          status_code: statusCode,
-          error_code: errorCode,
-        }),
-      );
-    const code =
-      error.code === "FST_ERR_CTP_BODY_TOO_LARGE" || statusCode === 413
-        ? "request_too_large"
-        : error.code === "request_body_invalid"
-          ? "request_body_invalid"
-          : statusCode === 415
-            ? "request_content_type_invalid"
-            : statusCode >= 500
-              ? errorCode
-              : "request_invalid";
-    return reply.code(statusCode).send({ error: { code } });
-  });
-  const webRoot = resolve("dist/web");
-  app.setNotFoundHandler((request, reply) => {
-    const path = request.url.split("?", 1)[0];
-    if (
-      request.method === "GET" &&
-      !path.startsWith("/api/") &&
-      existsSync(resolve(webRoot, "index.html"))
-    )
-      return reply.type("text/html").sendFile("index.html");
-    return reply.code(404).send({ error: { code: "route_not_found" } });
-  });
-  if (existsSync(webRoot)) {
-    await app.register(staticFiles, { root: webRoot, wildcard: false });
-  }
-
-  await artifacts.initialize();
-  const legacyTestBootstrap =
-    process.env.VITEST === "true" && !dependencies.disableLegacyTestBootstrap;
-  if (legacyTestBootstrap) await bootstrapOwner(db, config);
-
-  app.get("/health", async () => ({ status: "ok", git_sha: config.gitSha }));
-  app.get("/health/live", async () => ({
-    status: "ok",
-    git_sha: config.gitSha,
-  }));
-  app.get("/health/ready", async (_request, reply) => {
-    const dependencies = await dependencyHealth(db, artifacts);
-    const healthy = Object.values(dependencies).every(
-      (dependency) => dependency === "ok",
-    );
-    return reply.code(healthy ? 200 : 503).send({
-      status: healthy ? "ok" : "unavailable",
-      dependencies,
-      git_sha: config.gitSha,
-    });
-  });
-  app.get("/metrics", async (_request, reply) => {
-    const health = await dependencyHealth(db, artifacts);
-    return reply
-      .header("content-type", "text/plain; version=0.0.4")
-      .send(
-        renderMetrics(await metricSnapshot(db, health)) +
-          runtimeMetrics.render(db),
-      );
-  });
-
-  const authenticate = registerAccounts({
-    app,
-    db,
-    config,
-    now,
-    legacyTestBootstrap,
-    writeAllowed,
-    enforceDeletionLock,
-  });
-  const publishInitial = registerVersions({
-    db,
-    artifacts,
-    app,
-    authenticate,
-    writeAllowed,
-  });
-  registerDrafts({
-    db,
-    artifacts,
-    now,
-    app,
-    authenticate,
-    writeAllowed,
-    publishInitial,
-  });
-  registerDeletion({ db, artifacts, app, authenticate, writeAllowed });
-  registerSelection({ db, app, authenticate, writeAllowed });
-  registerModelConnection({ db, app, config, authenticate, writeAllowed });
-  registerEvaluationSettings({ db, app, config, authenticate, writeAllowed });
-  registerExternalEvaluations({ db, app, config, authenticate, writeAllowed });
-  registerEvaluationSnapshots({ db, app, config, authenticate, writeAllowed });
-  registerRegression({db,app,authenticate,writeAllowed});
-  registerEvaluationRuns({
-    db,
-    app,
-    config,
-    artifacts,
-    authenticate,
-    writeAllowed,
-  });
-  app.post<{ Body: unknown }>(
-    "/api/projects",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      if (!writeAllowed(request, actor))
-        return reply.code(403).send({ error: { code: "csrf_rejected" } });
-      if (
-        actor.role !== "admin" &&
-        !(legacyTestBootstrap && actor.role === "owner")
-      )
-        return reply
-          .code(403)
-          .send({ error: { code: "administrator_required" } });
-      return reply
-        .code(201)
-        .send(
-          await materials.createProject(
-            actor.id,
-            request.body,
-            undefined,
-            legacyTestBootstrap,
-          ),
-        );
-    },
-  );
-
-  app.get<{ Params: { projectId: string } }>(
-    "/api/projects/:projectId/access",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      const result = await db.query(
-        `SELECT u.role AS account_role, pm.role AS member_role, pm.manage_langfuse
-         FROM project p JOIN app_user u ON u.id = $2
-         LEFT JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = u.id
-         WHERE p.id = $1`,
-        [request.params.projectId, actor.id],
-      );
-      const row = result.rows[0];
-      const role = row?.account_role === "admin" ? "admin" : row?.member_role;
-      if (!role)
-        return reply.code(404).send({ error: { code: "project_not_found" } });
-      return {
-        access: {
-          role,
-          capabilities: {
-            ...capabilitiesForRole(role === "admin" ? "owner" : role),
-            manageLangfuse: role === "admin" || row?.manage_langfuse === true,
-          },
-        },
-      };
-    },
-  );
-
-  app.get<{ Params: { projectId: string } }>(
-    "/api/projects/:projectId",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      const project = await db.query(
-        `SELECT p.id, p.name, p.description, p.updated_at,
-                count(DISTINCT c.id)::int AS dataset_count,
-                count(DISTINCT ts.id)::int AS test_set_count
-         FROM project p
-         LEFT JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = $2
-         LEFT JOIN raw_material_collection c ON c.project_id = p.id
-         LEFT JOIN test_set ts ON ts.project_id = p.id
-         WHERE p.id = $1 AND (pm.user_id IS NOT NULL OR $3::boolean)
-         GROUP BY p.id`,
-        [request.params.projectId, actor.id, actor.role === "admin"],
-      );
-      if (!project.rowCount)
-        return reply.code(404).send({ error: { code: "project_not_found" } });
-      return { project: projectResponse(project.rows[0]) };
-    },
-  );
+export function registerHistoricalRoutes({
+  app,
+  db,
+  artifacts,
+  config,
+  now,
+  authenticate,
+  writeAllowed,
+  deletionGuards,
+}: Pick<
+  ServerContext,
+  | "app"
+  | "db"
+  | "artifacts"
+  | "config"
+  | "now"
+  | "authenticate"
+  | "writeAllowed"
+> & { deletionGuards: ReturnType<typeof createDeletionGuards> }) {
+  const {
+    hasDeletionLock,
+    hasAssetDeletionLock,
+    hasParsedViewDeletionLock,
+    hasDraftDeletionLock,
+    hasCandidateDeletionLock,
+    hasVersionDeletionLock,
+    hasRunDeletionLock,
+    deletionLocked,
+  } = deletionGuards;
 
   app.get<{
     Params: {
@@ -674,480 +235,6 @@ export async function buildApp(
     },
   );
 
-  app.get<{
-    Params: { projectId: string };
-    Querystring: {
-      name?: string;
-      type?: string;
-      content?: string;
-      sort?: string;
-      limit?: string;
-      offset?: string;
-    };
-  }>(
-    "/api/projects/:projectId/collections",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      const limit = request.query.limit ? Number(request.query.limit) : 100;
-      const offset = request.query.offset ? Number(request.query.offset) : 0;
-      if (
-        Object.keys(request.query).some(
-          (key) =>
-            !["name", "type", "content", "sort", "limit", "offset"].includes(
-              key,
-            ),
-        ) ||
-        !Number.isInteger(limit) ||
-        limit < 1 ||
-        limit > 200 ||
-        !Number.isInteger(offset) ||
-        offset < 0 ||
-        (request.query.name !== undefined &&
-          (request.query.name.trim().length === 0 ||
-            request.query.name.length > 200)) ||
-        (request.query.type !== undefined &&
-          !["all", "dataset", "system"].includes(request.query.type)) ||
-        (request.query.content !== undefined &&
-          !["all", "populated", "empty"].includes(request.query.content)) ||
-        (request.query.sort !== undefined &&
-          !["updated_desc", "updated_asc"].includes(request.query.sort))
-      )
-        return reply
-          .code(422)
-          .send({ error: { code: "query_parameter_invalid" } });
-      if (
-        !(await hasProjectCapability(
-          db,
-          request.params.projectId,
-          actor.id,
-          "read",
-        ))
-      )
-        return reply.code(404).send({ error: { code: "project_not_found" } });
-      await ensureUnfiledCollection(db, request.params.projectId);
-      const values: string[] = [request.params.projectId];
-      const conditions = ["c.project_id = $1"];
-      if (request.query.name) {
-        values.push(request.query.name.trim());
-        conditions.push(
-          `(c.name ILIKE '%' || $${values.length} || '%' OR c.description ILIKE '%' || $${values.length} || '%')`,
-        );
-      }
-      if (request.query.type === "dataset") conditions.push("NOT c.is_unfiled");
-      if (request.query.type === "system") conditions.push("c.is_unfiled");
-      if (request.query.content === "populated")
-        conditions.push(`EXISTS (
-          SELECT 1 FROM data_asset content_asset
-          WHERE content_asset.collection_id = c.id
-            AND content_asset.project_id = c.project_id
-            AND content_asset.replaced_by_asset_id IS NULL
-            AND content_asset.status NOT IN ('deletion_pending', 'tombstoned')
-        )`);
-      if (request.query.content === "empty")
-        conditions.push(`NOT EXISTS (
-          SELECT 1 FROM data_asset content_asset
-          WHERE content_asset.collection_id = c.id
-            AND content_asset.project_id = c.project_id
-            AND content_asset.replaced_by_asset_id IS NULL
-            AND content_asset.status NOT IN ('deletion_pending', 'tombstoned')
-        )`);
-      const pageLimit = values.length + 1;
-      const pageOffset = values.length + 2;
-      const result = await db.query(
-        `SELECT c.id, c.project_id, c.name, c.description, c.is_unfiled,
-                c.created_at, c.updated_at, count(da.id)::int AS file_count,
-                coalesce(sum(pv.record_count), 0)::int AS unified_record_count
-         FROM raw_material_collection c
-         LEFT JOIN data_asset da
-           ON da.collection_id = c.id AND da.project_id = c.project_id
-          AND da.replaced_by_asset_id IS NULL
-          AND da.status NOT IN ('deletion_pending', 'tombstoned')
-         LEFT JOIN LATERAL (
-           SELECT record_count FROM parsed_view
-           WHERE asset_id = da.id AND is_current AND mapping_ready
-           ORDER BY created_at DESC, id DESC LIMIT 1
-         ) pv ON true
-         WHERE ${conditions.join(" AND ")}
-         GROUP BY c.id
-         ORDER BY c.is_unfiled DESC, c.updated_at ${
-           request.query.sort === "updated_asc" ? "ASC" : "DESC"
-         }, c.id DESC
-         LIMIT $${pageLimit} OFFSET $${pageOffset}`,
-        [...values, String(limit), String(offset)],
-      );
-      const total = await db.query(
-        `SELECT count(*)::text AS total
-         FROM raw_material_collection c
-         WHERE ${conditions.join(" AND ")}`,
-        values,
-      );
-      return {
-        collections: result.rows.map(collectionResponse),
-        pagination: {
-          total: Number(total.rows[0]?.total ?? 0),
-          limit,
-          offset,
-        },
-      };
-    },
-  );
-
-  app.get<{
-    Params: { projectId: string; collectionId: string };
-    Querystring: { name?: string; limit?: string; offset?: string };
-  }>(
-    "/api/projects/:projectId/collections/:collectionId/assets",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      if (
-        !(await hasProjectCapability(
-          db,
-          request.params.projectId,
-          actor.id,
-          "read",
-        ))
-      )
-        return reply
-          .code(404)
-          .send({ error: { code: "collection_not_found" } });
-      const limit = Number(request.query.limit ?? 10);
-      const offset = Number(request.query.offset ?? 0);
-      if (
-        Object.keys(request.query).some(
-          (key) => !["name", "limit", "offset"].includes(key),
-        ) ||
-        !Number.isInteger(limit) ||
-        limit < 1 ||
-        limit > 100 ||
-        !Number.isInteger(offset) ||
-        offset < 0 ||
-        (request.query.name !== undefined &&
-          (request.query.name.trim().length < 1 ||
-            request.query.name.length > 200))
-      )
-        return reply
-          .code(422)
-          .send({ error: { code: "query_parameter_invalid" } });
-      const collection = await db.query(
-        `SELECT 1 FROM raw_material_collection WHERE id = $1 AND project_id = $2`,
-        [request.params.collectionId, request.params.projectId],
-      );
-      if (!collection.rowCount)
-        return reply
-          .code(404)
-          .send({ error: { code: "collection_not_found" } });
-      const values: unknown[] = [
-        request.params.projectId,
-        request.params.collectionId,
-      ];
-      const name = request.query.name?.trim();
-      const filter = name ? " AND da.file_name ILIKE '%' || $3 || '%'" : "";
-      if (name) values.push(name);
-      const assets = await db.query(
-        `SELECT da.id, da.file_name, da.format, da.size_bytes, da.uploaded_at,
-                pv.record_count, pv.mapping_ready, pv.status AS parsed_status
-         FROM raw_material_collection c
-         JOIN data_asset da ON da.collection_id = c.id AND da.project_id = c.project_id
-         LEFT JOIN LATERAL (
-           SELECT record_count, status, mapping_ready FROM parsed_view
-           WHERE asset_id = da.id AND is_current ORDER BY created_at DESC, id DESC LIMIT 1
-         ) pv ON true
-         WHERE c.project_id = $1 AND c.id = $2
-           AND da.replaced_by_asset_id IS NULL
-           AND da.status NOT IN ('deletion_pending', 'tombstoned')${filter}
-         ORDER BY da.uploaded_at DESC, da.id DESC
-         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
-        [...values, limit, offset],
-      );
-      const total = await db.query(
-        `SELECT count(*)::int AS total FROM raw_material_collection c
-         JOIN data_asset da ON da.collection_id = c.id AND da.project_id = c.project_id
-         WHERE c.project_id = $1 AND c.id = $2
-           AND da.replaced_by_asset_id IS NULL
-           AND da.status NOT IN ('deletion_pending', 'tombstoned')${filter}`,
-        values,
-      );
-      return {
-        assets: assets.rows.map((row) => ({
-          id: row.id,
-          fileName: row.file_name,
-          format: row.format,
-          size: Number(row.size_bytes),
-          recordCount: Number(row.record_count ?? 0),
-          uploadedAt: new Date(row.uploaded_at).toISOString(),
-          mappingReady: row.mapping_ready !== false,
-          status:
-            row.parsed_status === "ready"
-              ? row.mapping_ready === false
-                ? "待整理字段"
-                : "可浏览"
-              : "等待解析",
-        })),
-        pagination: { total: Number(total.rows[0]?.total ?? 0), limit, offset },
-      };
-    },
-  );
-
-  app.get<{
-    Params: { projectId: string; collectionId: string; assetId: string };
-  }>(
-    "/api/projects/:projectId/collections/:collectionId/assets/:assetId",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      if (
-        !(await hasProjectCapability(
-          db,
-          request.params.projectId,
-          actor.id,
-          "read",
-        ))
-      )
-        return reply.code(404).send({ error: { code: "asset_not_found" } });
-      const asset = await db.query(
-        `SELECT da.file_name, da.format, pv.record_count, pv.mapping_ready,
-                previous.id AS previous_id, previous.collection_id AS previous_collection_id
-         FROM data_asset da
-         JOIN raw_material_collection c ON c.id = da.collection_id AND c.project_id = da.project_id
-         LEFT JOIN LATERAL (
-           SELECT prior.id, prior.collection_id FROM data_asset prior
-           WHERE prior.project_id=da.project_id AND prior.replaced_by_asset_id=da.id
-             AND prior.status NOT IN ('deletion_pending','tombstoned')
-           ORDER BY prior.id LIMIT 1
-         ) previous ON true
-         LEFT JOIN LATERAL (
-           SELECT record_count, mapping_ready FROM parsed_view
-           WHERE asset_id = da.id AND is_current ORDER BY created_at DESC, id DESC LIMIT 1
-         ) pv ON true
-         WHERE da.project_id = $1 AND da.collection_id = $2 AND da.id = $3
-           AND da.status NOT IN ('deletion_pending', 'tombstoned')`,
-        [
-          request.params.projectId,
-          request.params.collectionId,
-          request.params.assetId,
-        ],
-      );
-      if (!asset.rowCount)
-        return reply.code(404).send({ error: { code: "asset_not_found" } });
-      const row = asset.rows[0];
-      return {
-        asset: {
-          fileName: row.file_name,
-          format: row.format,
-          recordCount: Number(row.record_count ?? 0),
-          mappingReady: row.mapping_ready !== false,
-          ...(row.previous_id && row.previous_collection_id && {
-            previousFile: { id: row.previous_id, collectionId: row.previous_collection_id },
-          }),
-        },
-      };
-    },
-  );
-
-  app.get<{
-    Params: { projectId: string; collectionId: string };
-    Querystring: {
-      search?: string;
-      assetId?: string;
-      limit?: string;
-      offset?: string;
-    };
-  }>(
-    "/api/projects/:projectId/collections/:collectionId/records",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      if (
-        !(await hasProjectCapability(
-          db,
-          request.params.projectId,
-          actor.id,
-          "read",
-        ))
-      )
-        return reply
-          .code(404)
-          .send({ error: { code: "collection_not_found" } });
-      const limit = Number(request.query.limit ?? 10);
-      const offset = Number(request.query.offset ?? 0);
-      if (
-        Object.keys(request.query).some(
-          (key) => !["search", "assetId", "limit", "offset"].includes(key),
-        ) ||
-        !Number.isInteger(limit) ||
-        limit < 1 ||
-        limit > 100 ||
-        !Number.isInteger(offset) ||
-        offset < 0 ||
-        (request.query.search !== undefined &&
-          (request.query.search.trim().length < 1 ||
-            request.query.search.length > 200))
-      )
-        return reply
-          .code(422)
-          .send({ error: { code: "query_parameter_invalid" } });
-      const collection = await db.query(
-        `SELECT 1 FROM raw_material_collection WHERE id = $1 AND project_id = $2`,
-        [request.params.collectionId, request.params.projectId],
-      );
-      if (!collection.rowCount)
-        return reply
-          .code(404)
-          .send({ error: { code: "collection_not_found" } });
-      return materials.records(
-        { projectId: request.params.projectId, actorId: actor.id },
-        {
-          collectionId: request.params.collectionId,
-          assetId: request.query.assetId,
-          search: request.query.search,
-          offset,
-          limit,
-        },
-      );
-    },
-  );
-
-  app.get<{
-    Params: {
-      projectId: string;
-      collectionId: string;
-      assetId: string;
-      ordinal: string;
-    };
-  }>(
-    "/api/projects/:projectId/collections/:collectionId/assets/:assetId/records/:ordinal",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      const ordinal = Number(request.params.ordinal);
-      if (!Number.isInteger(ordinal) || ordinal < 1)
-        return reply.code(404).send({ error: { code: "record_not_found" } });
-      if (
-        !(await hasProjectCapability(
-          db,
-          request.params.projectId,
-          actor.id,
-          "read",
-        ))
-      )
-        return reply.code(404).send({ error: { code: "record_not_found" } });
-      const record = await db.query(
-        `SELECT da.id AS asset_id, da.file_name, pv.display_mapping, sr.ordinal, sr.value
-           FROM raw_material_collection c
-           JOIN data_asset da ON da.collection_id = c.id AND da.project_id = c.project_id
-           JOIN parsed_view pv ON pv.asset_id = da.id AND pv.is_current AND pv.status = 'ready' AND pv.mapping_ready
-           JOIN source_record sr ON sr.parsed_view_id = pv.id AND sr.parse_status = 'valid'
-          WHERE c.project_id = $1 AND c.id = $2 AND da.id = $3 AND sr.ordinal = $4
-            AND da.status NOT IN ('deletion_pending', 'tombstoned')`,
-        [
-          request.params.projectId,
-          request.params.collectionId,
-          request.params.assetId,
-          ordinal,
-        ],
-      );
-      if (!record.rowCount)
-        return reply.code(404).send({ error: { code: "record_not_found" } });
-      const row = record.rows[0];
-      return {
-        record: {
-          assetId: row.asset_id,
-          ordinal: Number(row.ordinal),
-          sourceFile: row.file_name,
-          ...mapMaterialRecord(
-            row.value,
-            normalizeDisplayMapping(row.display_mapping) ?? { metadata: [] },
-          ),
-        },
-      };
-    },
-  );
-
-  app.patch<{
-    Params: { projectId: string; assetId: string };
-    Body: unknown;
-  }>(
-    "/api/projects/:projectId/assets/:assetId/collection",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      if (!writeAllowed(request, actor))
-        return reply.code(403).send({ error: { code: "csrf_rejected" } });
-      const collectionId =
-        isPlainObject(request.body) &&
-        Object.keys(request.body).length === 1 &&
-        typeof request.body.collectionId === "string"
-          ? request.body.collectionId
-          : undefined;
-      if (!collectionId)
-        return reply
-          .code(422)
-          .send({ error: { code: "move_payload_invalid" } });
-      if (
-        !(await hasProjectCapability(
-          db,
-          request.params.projectId,
-          actor.id,
-          "write",
-        ))
-      )
-        return reply
-          .code(404)
-          .send({ error: { code: "asset_or_collection_not_found" } });
-      await materials.move(
-        { projectId: request.params.projectId, actorId: actor.id },
-        request.params.assetId,
-        collectionId,
-      );
-      return reply.code(204).send();
-    },
-  );
-
-  app.post<{
-    Params: { projectId: string };
-    Body: unknown;
-  }>(
-    "/api/projects/:projectId/collections",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      if (!writeAllowed(request, actor))
-        return reply.code(403).send({ error: { code: "csrf_rejected" } });
-      if (
-        !(await hasProjectCapability(
-          db,
-          request.params.projectId,
-          actor.id,
-          "write",
-        ))
-      )
-        return reply.code(404).send({ error: { code: "project_not_found" } });
-      return reply
-        .code(201)
-        .send(
-          await materials.createCollection(
-            { projectId: request.params.projectId, actorId: actor.id },
-            request.body,
-          ),
-        );
-    },
-  );
-
-  registerUploads({ db, artifacts, app, authenticate, writeAllowed });
-  registerMaterialMapping({ db, app, authenticate, writeAllowed });
-  registerProcessing({ db, app, artifacts, authenticate, writeAllowed });
-  registerAssistantRuntime({
-    db,
-    app,
-    config,
-    artifacts,
-    authenticate,
-    writeAllowed,
-    dispatch: !dependencies.disableAssistantRuntimeDispatch,
-    summaryTokens: dependencies.assistantRuntimeSummaryTokens,
-  });
   // Legacy history is served by HistoryStore through assistant-runtime, never by the retired executor.
   app.all(
     "/api/projects/:projectId/assistant/*",
@@ -2208,85 +1295,6 @@ export async function buildApp(
     },
   );
 
-  app.get<{
-    Params: { projectId: string; assetId: string };
-    Querystring: { view?: string };
-  }>(
-    "/api/projects/:projectId/assets/:assetId/download",
-    { preHandler: authenticate },
-    async (request, reply) => {
-      const actor = (request as AuthenticatedRequest).actor;
-      if (
-        Object.keys(request.query).some((key) => key !== "view") ||
-        request.query.view !== "raw"
-      )
-        return reply
-          .code(422)
-          .send({ error: { code: "query_parameter_invalid" } });
-      if (
-        !(await hasProjectCapability(
-          db,
-          request.params.projectId,
-          actor.id,
-          "read",
-        ))
-      )
-        return reply.code(404).send({ error: { code: "asset_not_found" } });
-      const client = await db.connect();
-      let asset: { rows: Array<Record<string, any>>; rowCount?: number | null };
-      let preview: Buffer;
-      try {
-        await client.query("BEGIN");
-        asset = await client.query(
-          `SELECT da.object_ref, da.mime_type, da.file_name FROM data_asset da
-           WHERE da.project_id = $1 AND da.id = $2
-             AND da.status NOT IN ('deletion_pending', 'tombstoned')
-             AND NOT EXISTS (
-               SELECT 1 FROM deletion_lock dl
-               WHERE dl.project_id = da.project_id
-                 AND dl.object_type = 'data_asset' AND dl.object_id = da.id
-             )
-           FOR SHARE OF da`,
-          [request.params.projectId, request.params.assetId],
-        );
-        if (!asset.rowCount) {
-          await client.query("COMMIT");
-          return reply.code(404).send({ error: { code: "asset_not_found" } });
-        }
-        if (
-          await integrityBlocked(reply, request.params.projectId, [
-            { type: "data_asset", id: request.params.assetId },
-          ])
-        ) {
-          await client.query("COMMIT");
-          return reply;
-        }
-        preview = await artifacts.readPrefix(
-          asset.rows[0].object_ref,
-          1_000_004,
-        );
-        await client.query("COMMIT");
-      } catch (error) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
-      await db.query(
-        `INSERT INTO audit_event
-         (project_id, actor_id, action, object_type, object_id, details)
-         VALUES ($1, $2, 'asset_raw_previewed', 'data_asset', $3, '{}')`,
-        [request.params.projectId, actor.id, request.params.assetId],
-      );
-      return {
-        rawPreview: {
-          text: utf8Prefix(preview, 1_000_000),
-          truncated: preview.byteLength > 1_000_000,
-        },
-      };
-    },
-  );
-
   app.put<{
     Params: { projectId: string; assetId: string };
     Body: unknown;
@@ -2574,46 +1582,6 @@ export async function buildApp(
     },
   );
 
-  function writeAllowed(
-    request: FastifyRequest,
-    actor: AuthenticatedRequest["actor"],
-  ): boolean {
-    return (
-      (request.headers.origin === config.appOrigin ||
-        (config.allowTestIdentity &&
-          request.headers.origin === "http://web:3000")) &&
-      request.headers["x-csrf-token"] === actor.csrfToken
-    );
-  }
-
-  async function integrityBlocked(
-    reply: FastifyReply,
-    projectId: string,
-    objects: Array<{ type: string; id: string }>,
-  ): Promise<boolean> {
-    if (!objects.length) return false;
-    const values: unknown[] = [projectId];
-    const clauses = objects.map(({ type, id }) => {
-      values.push(type, id);
-      return `(object_type=$${values.length - 1} AND object_id=$${values.length})`;
-    });
-    const finding = await db.query(
-      `SELECT 1 FROM consistency_finding
-       WHERE project_id=$1 AND status='open' AND (${clauses.join(" OR ")})
-       LIMIT 1`,
-      values,
-    );
-    if (!finding.rowCount) return false;
-    reply.code(409).send({
-      error: {
-        code: "integrity_blocked",
-        retry:
-          "The integrity finding must be reviewed; published hashes are never rewritten automatically.",
-      },
-    });
-    return true;
-  }
-
   async function candidateIntegrityObjects(
     queryable: {
       query: (text: string, values?: unknown[]) => Promise<any>;
@@ -2670,29 +1638,6 @@ export async function buildApp(
       type: row.type,
       id: row.id,
     }));
-  }
-
-  async function hasDeletionLock(
-    projectId: string,
-    refs: Array<{ type: string; id: string | undefined }>,
-    queryable: {
-      query: (text: string, values?: unknown[]) => Promise<any>;
-    } = db,
-  ): Promise<boolean> {
-    const usable = refs.filter((ref): ref is { type: string; id: string } =>
-      Boolean(ref.id),
-    );
-    if (!usable.length) return false;
-    const values: unknown[] = [projectId];
-    const clauses = usable.map((ref) => {
-      values.push(ref.type, ref.id);
-      return `(object_type = $${values.length - 1} AND object_id = $${values.length})`;
-    });
-    const result = await queryable.query(
-      `SELECT 1 FROM deletion_lock WHERE project_id = $1 AND (${clauses.join(" OR ")}) LIMIT 1`,
-      values,
-    );
-    return Boolean(result.rowCount);
   }
 
   async function lockDraftDeletionReferences(
@@ -2818,281 +1763,6 @@ export async function buildApp(
     return Boolean(
       row && ["deletion_pending", "tombstoned"].includes(row.status),
     );
-  }
-
-  async function enforceDeletionLock(
-    request: FastifyRequest,
-    reply: FastifyReply,
-  ): Promise<boolean> {
-    const params = request.params as Record<string, string | undefined>;
-    const projectId = params.projectId;
-    const actor = (request as AuthenticatedRequest).actor;
-    if (
-      !projectId ||
-      !(await hasProjectCapability(db, projectId, actor.id, "read"))
-    )
-      return false;
-    const path = String(request.url ?? "").split("?", 1)[0];
-    const segments = path.split("/").filter(Boolean);
-    const isVersionTombstoneRead =
-      request.method === "GET" &&
-      segments.length === 7 &&
-      segments[0] === "api" &&
-      segments[1] === "projects" &&
-      segments[3] === "test-sets" &&
-      segments[5] === "versions";
-    if (isVersionTombstoneRead) {
-      const version = await db.query(
-        `SELECT 1 FROM test_set_version v
-         JOIN test_set ts ON ts.id = v.test_set_id
-         WHERE ts.project_id = $1 AND ts.id = $2 AND v.id = $3
-           AND v.status = 'degraded_by_deletion'`,
-        [projectId, segments[4], segments[6]],
-      );
-      // A completed deletion intentionally leaves a tombstone-only version
-      // readable; payload routes remain blocked by their own lock checks.
-      if (version.rowCount) return false;
-    }
-    const after = (name: string) =>
-      segments
-        .flatMap((segment, index) =>
-          segment === name ? [segments[index + 1]] : [],
-        )
-        .filter((id): id is string => Boolean(id));
-    let locked = false;
-    for (const assetId of after("assets"))
-      if (assetId !== "assets") {
-        locked = await hasAssetDeletionLock(projectId, assetId);
-        if (locked) break;
-      }
-    for (const viewId of after("parsed-views")) {
-      if (locked) break;
-      locked = await hasParsedViewDeletionLock(projectId, viewId);
-    }
-    for (const draftId of after("drafts")) {
-      if (locked) break;
-      locked = await hasDraftDeletionLock(projectId, draftId);
-    }
-    for (const candidateId of after("candidates")) {
-      if (locked) break;
-      locked = await hasCandidateDeletionLock(projectId, candidateId);
-    }
-    for (const runId of after("transformation-runs")) {
-      if (locked) break;
-      locked = await hasRunDeletionLock(projectId, runId);
-    }
-    for (const deliveryId of after("deliveries")) {
-      if (locked) break;
-      locked = await hasDeliveryDeletionLock(projectId, deliveryId);
-    }
-    for (const versionId of after("versions")) {
-      if (locked) break;
-      locked = await hasVersionDeletionLock(projectId, versionId);
-    }
-    for (const versionId of after("compare")) {
-      if (locked) break;
-      locked = await hasVersionDeletionLock(projectId, versionId);
-    }
-    for (const testSetId of after("test-sets")) {
-      if (locked) break;
-      locked = await hasDeletionLock(projectId, [
-        { type: "test_set", id: testSetId },
-      ]);
-    }
-    if (!locked) return false;
-    deletionLocked(reply);
-    return true;
-  }
-
-  async function hasAssetDeletionLock(
-    projectId: string,
-    assetId: string,
-    queryable: {
-      query: (text: string, values?: unknown[]) => Promise<any>;
-    } = db,
-  ): Promise<boolean> {
-    const result = await queryable.query(
-      `SELECT 1 FROM deletion_lock dl
-       WHERE dl.project_id = $1 AND (
-         (dl.object_type = 'data_asset' AND dl.object_id = $2)
-         OR (dl.object_type = 'parsed_view' AND EXISTS (
-           SELECT 1 FROM parsed_view pv WHERE pv.id = dl.object_id AND pv.asset_id = $2
-         ))
-         OR (dl.object_type = 'working_draft' AND EXISTS (
-           SELECT 1 FROM draft_source ds JOIN working_draft wd ON wd.id = ds.draft_id
-           WHERE ds.asset_id = $2 AND ds.draft_id = dl.object_id
-         ))
-       ) LIMIT 1`,
-      [projectId, assetId],
-    );
-    return Boolean(result.rowCount);
-  }
-
-  async function hasParsedViewDeletionLock(
-    projectId: string,
-    viewId: string,
-    queryable: {
-      query: (text: string, values?: unknown[]) => Promise<any>;
-    } = db,
-  ): Promise<boolean> {
-    const result = await queryable.query(
-      `SELECT 1 FROM deletion_lock dl
-       JOIN parsed_view pv ON pv.id = $2
-       WHERE dl.project_id = $1 AND (
-         (dl.object_type = 'parsed_view' AND dl.object_id = $2)
-         OR (dl.object_type = 'data_asset' AND dl.object_id = pv.asset_id)
-         OR (dl.object_type = 'working_draft' AND EXISTS (
-           SELECT 1 FROM draft_source ds
-           WHERE ds.draft_id = dl.object_id AND ds.parsed_view_id = $2
-         ))
-       ) LIMIT 1`,
-      [projectId, viewId],
-    );
-    return Boolean(result.rowCount);
-  }
-
-  async function hasDraftDeletionLock(
-    projectId: string,
-    draftId: string,
-    queryable: {
-      query: (text: string, values?: unknown[]) => Promise<any>;
-    } = db,
-  ): Promise<boolean> {
-    const result = await queryable.query(
-      `SELECT 1 FROM deletion_lock dl
-       JOIN working_draft wd ON wd.id = $2
-       JOIN test_set ts ON ts.id = wd.test_set_id
-       WHERE dl.project_id = $1 AND ts.project_id = $1 AND (
-         (dl.object_type = 'working_draft' AND dl.object_id = $2)
-         OR (dl.object_type = 'test_set' AND dl.object_id = wd.test_set_id)
-         OR (dl.object_type = 'data_asset' AND dl.object_id IN (
-           SELECT ds.asset_id FROM draft_source ds WHERE ds.draft_id = $2
-         ))
-         OR (dl.object_type = 'parsed_view' AND dl.object_id IN (
-           SELECT ds.parsed_view_id FROM draft_source ds WHERE ds.draft_id = $2
-         ))
-         OR (dl.object_type = 'candidate_snapshot' AND dl.object_id IN (
-           SELECT cs.id FROM candidate_snapshot cs WHERE cs.draft_id = $2
-         ))
-         OR (dl.object_type = 'test_set_version' AND dl.object_id IN (
-           SELECT wd.base_version_id
-           WHERE wd.base_version_id IS NOT NULL
-         ))
-       ) LIMIT 1`,
-      [projectId, draftId],
-    );
-    return Boolean(result.rowCount);
-  }
-
-  async function hasCandidateDeletionLock(
-    projectId: string,
-    candidateId: string,
-    queryable: {
-      query: (text: string, values?: unknown[]) => Promise<any>;
-    } = db,
-  ): Promise<boolean> {
-    const result = await queryable.query(
-      `SELECT 1 FROM deletion_lock dl
-       JOIN candidate_snapshot cs ON cs.id = $2
-       JOIN working_draft wd ON wd.id = cs.draft_id
-       JOIN test_set ts ON ts.id = wd.test_set_id
-       WHERE dl.project_id = $1 AND ts.project_id = $1 AND (
-         (dl.object_type = 'candidate_snapshot' AND dl.object_id = $2)
-         OR (dl.object_type = 'working_draft' AND dl.object_id = cs.draft_id)
-         OR (dl.object_type = 'test_set' AND dl.object_id = ts.id)
-         OR (dl.object_type = 'test_set_version' AND dl.object_id IN (
-           SELECT v.id FROM test_set_version v WHERE v.candidate_id = $2
-         ))
-         OR (dl.object_type = 'data_asset' AND dl.object_id IN (
-           SELECT ds.asset_id
-           FROM candidate_item ci
-           JOIN draft_source ds ON ds.id = ci.draft_source_id
-           WHERE ci.candidate_id = $2
-         ))
-         OR (dl.object_type = 'parsed_view' AND dl.object_id IN (
-           SELECT ci.parsed_view_id FROM candidate_item ci WHERE ci.candidate_id = $2
-         ))
-       ) LIMIT 1`,
-      [projectId, candidateId],
-    );
-    return Boolean(result.rowCount);
-  }
-
-  async function hasVersionDeletionLock(
-    projectId: string,
-    versionId: string,
-    queryable: {
-      query: (text: string, values?: unknown[]) => Promise<any>;
-    } = db,
-  ): Promise<boolean> {
-    const result = await queryable.query(
-      `SELECT 1 FROM deletion_lock dl
-       JOIN test_set_version v ON v.id = $2
-       JOIN test_set ts ON ts.id = v.test_set_id
-       WHERE dl.project_id = $1 AND ts.project_id = $1 AND (
-         (dl.object_type = 'test_set_version' AND dl.object_id = $2)
-         OR (dl.object_type = 'test_set' AND dl.object_id = ts.id)
-         OR (dl.object_type = 'candidate_snapshot' AND dl.object_id = v.candidate_id)
-         OR (dl.object_type = 'delivery_record' AND dl.object_id IN (
-           SELECT dr.id FROM delivery_record dr WHERE dr.version_id = $2
-         ))
-       ) LIMIT 1`,
-      [projectId, versionId],
-    );
-    return Boolean(result.rowCount);
-  }
-
-  async function hasRunDeletionLock(
-    projectId: string,
-    runId: string,
-    queryable: {
-      query: (text: string, values?: unknown[]) => Promise<any>;
-    } = db,
-  ): Promise<boolean> {
-    const result = await queryable.query(
-      `SELECT 1 FROM deletion_lock dl
-       JOIN transformation_run tr ON tr.id = $2
-       WHERE dl.project_id = $1 AND tr.project_id = $1 AND (
-         (dl.object_type = 'transformation_run' AND dl.object_id = $2)
-         OR (dl.object_type = 'data_asset' AND dl.object_id IN (
-           SELECT tro.asset_id FROM transformation_run_output tro WHERE tro.run_id = $2
-           UNION SELECT tri.object_id FROM transformation_run_input tri
-             WHERE tri.run_id = $2 AND tri.object_type = 'data_asset'
-         ))
-         OR (dl.object_type = 'test_set_version' AND dl.object_id IN (
-           SELECT tri.object_id FROM transformation_run_input tri
-           WHERE tri.run_id = $2 AND tri.object_type = 'test_set_version'
-         ))
-       ) LIMIT 1`,
-      [projectId, runId],
-    );
-    return Boolean(result.rowCount);
-  }
-
-  async function hasDeliveryDeletionLock(
-    projectId: string,
-    deliveryId: string,
-    queryable: {
-      query: (text: string, values?: unknown[]) => Promise<any>;
-    } = db,
-  ): Promise<boolean> {
-    const result = await queryable.query(
-      `SELECT 1 FROM deletion_lock dl
-       JOIN delivery_record dr ON dr.id = $2
-       JOIN test_set_version v ON v.id = dr.version_id
-       JOIN test_set ts ON ts.id = v.test_set_id
-       WHERE dl.project_id = $1 AND ts.project_id = $1 AND (
-         (dl.object_type = 'delivery_record' AND dl.object_id = $2)
-         OR (dl.object_type = 'test_set_version' AND dl.object_id = v.id)
-         OR (dl.object_type = 'test_set' AND dl.object_id = ts.id)
-       ) LIMIT 1`,
-      [projectId, deliveryId],
-    );
-    return Boolean(result.rowCount);
-  }
-
-  function deletionLocked(reply: FastifyReply, code = "deletion_locked") {
-    return reply.code(409).send({ error: { code } });
   }
 
   function newLease() {
@@ -7449,6 +6119,7 @@ export async function buildApp(
         );
         if (
           await integrityBlocked(
+            db,
             reply,
             request.params.projectId,
             integrityObjects,
@@ -9699,7 +8370,7 @@ export async function buildApp(
             .send({ error: { code: "delivery_not_found" } });
         }
         if (
-          await integrityBlocked(reply, request.params.projectId, [
+          await integrityBlocked(db, reply, request.params.projectId, [
             { type: "test_set_version", id: request.params.versionId },
             { type: "delivery_record", id: delivery.rows[0].id },
           ])
@@ -10249,7 +8920,7 @@ export async function buildApp(
             .send({ error: { code: "delivery_not_found" } });
         }
         if (
-          await integrityBlocked(reply, request.params.projectId, [
+          await integrityBlocked(db, reply, request.params.projectId, [
             { type: "delivery_record", id: request.params.deliveryId },
             {
               type: "test_set_version",
@@ -10348,7 +9019,7 @@ export async function buildApp(
             .send({ error: { code: "delivery_not_found" } });
         }
         if (
-          await integrityBlocked(reply, request.params.projectId, [
+          await integrityBlocked(db, reply, request.params.projectId, [
             { type: "delivery_record", id: request.params.deliveryId },
             {
               type: "test_set_version",
@@ -11381,6 +10052,4 @@ export async function buildApp(
     { preHandler: authenticate },
     retryDeletion,
   );
-
-  return app;
 }

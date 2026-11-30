@@ -54,7 +54,7 @@
 | G11 / P1 | 原 L02 有 Worker 配置介入；原 C1/C2 的同措辞/数量/时序证据仍不完整；没有与旧助手作同条件稳定率比较 | R10 在新授权活动中补与正式实现相关的缺口，不重签原结论、不重跑旧成功生成。不把“采用框架”宣传成已证明全面更稳定 |
 | G12 / P1 | 原型中的模型切换、附件、保存和导出均为示例；依赖兼容、供应方公开推理支持及许可证接入未落地 | R04 做组件适配门槛，R09 使用真实模型配置权限。原型不能偷偷引入普通用户可任意换模型/端点的能力；只保留实际已支持控件 |
 
-代码抽查证据：[宿主要求和工具](../src/assistant-rebuild/host.ts)、[验证入口](../src/server/modules/assistant-rebuild.ts)、[运行提交保护](../src/operations/runtime-guard.ts)、[旧 fence 转接](../src/assistant/fence.ts)、[处理提交](../src/processing/store.ts)、[候选改写](../src/processing/refine.ts)、[业务审核规则](../src/processing/review.ts)、[回收站入口](../src/server/modules/deletion.ts)。本次未改这些文件。其余风险与证明限制见收口审查 §5（内部记录，不随公开源码分发）。
+代码抽查证据：[宿主要求和工具](../src/assistant-rebuild/host.ts)、[验证入口](../apps/api/src/routes/assistant-rebuild.ts)、[运行提交保护](../src/operations/runtime-guard.ts)、[旧 fence 转接](../src/assistant/fence.ts)、[处理提交](../src/processing/store.ts)、[候选改写](../src/processing/refine.ts)、[业务审核规则](../src/processing/review.ts)、[回收站入口](../apps/api/src/routes/deletion.ts)。本次未改这些文件。其余风险与证明限制见收口审查 §5（内部记录，不随公开源码分发）。
 
 ### 已确认的前端决定必须一起落实
 

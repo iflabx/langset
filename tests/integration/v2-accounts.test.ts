@@ -7,7 +7,7 @@ import { createPool } from "../../src/db/pool.js";
 import { hashPassword } from "../../src/security/password.js";
 import { bindLegacyAdministrator } from "../../src/security/bind-legacy-administrator.js";
 import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 const databaseName = `langset_v2a_${randomUUID().replaceAll("-", "")}`;
 const baseUrl = loadConfig().databaseUrl;

@@ -40,14 +40,14 @@
 | CSV/JSON/JSONL 解析保留原字段、记录位置和哈希 | 可以保存确定的输入范围及来源，支持生成结果追溯 |
 | 当前没有可确认的正式助手会话、模型连接管理、Agent 运行模块 | 选框架不等于已有功能只需打开开关 |
 
-依据：[后端依赖](../../package.json)、[前端依赖](../../apps/web/package.json)、[权限](../../src/security/project-access.ts)、[草稿接口](../../src/server/modules/drafts.ts)、[版本发布](../../src/server/modules/versions.ts)、[增量发布](../../src/version/publish-sparse.ts)、[解析器](../../src/parser/index.ts)、[Worker](../../src/worker/main.ts)、[产物存储](../../src/storage/artifacts.ts)。
+依据：[后端依赖](../../package.json)、[前端依赖](../../apps/web/package.json)、[权限](../../src/security/project-access.ts)、[草稿接口](../../apps/api/src/routes/drafts.ts)、[版本发布](../../apps/api/src/routes/versions.ts)、[增量发布](../../src/version/publish-sparse.ts)、[解析器](../../src/parser/index.ts)、[Worker](../../src/worker/main.ts)、[产物存储](../../src/storage/artifacts.ts)。
 
 接入前有四个具体问题要处理：
 
 1. **新增草稿记录尚无通用操作去重。** 来源记录追加有查重，手工正文追加每次生成新记录 ID。若 Agent 工具提交成功但响应丢失，盲目重试可能重复增加记录。需要稳定业务操作 ID 和事务内回执；字段 revision 不能替代它。见 `drafts.ts` 684–839 行。
 2. **Worker 每进程一次等待一个任务处理函数。** 长模型调用会推迟该进程下一次领取及循环内维护，虽然独立心跳定时器仍可工作。现有领取不筛选任务 kind；要隔离模型任务，必须补领取范围，不能仅启动第二个进程就称为“专用 Worker”。见 `worker/main.ts` 229–340、3759–3824 行。
 3. **后台授权辅助代码存在不同口径。** 旧 Worker 的事务授权 helper 只查 project_member，公共权限函数支持全局管理员。新增模型任务应使用统一权限规则并复检撤权，不能直接复制旧逻辑。见 `worker/main.ts` 131–160 行与 `project-access.ts`。
-4. **历史接口不能当作现成模型功能。** 旧 `/drafts`、`/candidates`、`/jobs`、`/transformation-runs` 路由已退役；只能评估内部模块复用。当前草稿 events 是 JSON 游标查询，也不是现成聊天 SSE。见 [公开路由](../../src/server/app.ts) 134–160 行、`drafts.ts` 573–615 行。
+4. **历史接口不能当作现成模型功能。** 旧 `/drafts`、`/candidates`、`/jobs`、`/transformation-runs` 路由已退役；只能评估内部模块复用。当前草稿 events 是 JSON 游标查询，也不是现成聊天 SSE。见 [退役路由规则](../../apps/api/src/plugins/request-transport.ts) 134–160 行、`drafts.ts` 573–615 行。
 
 另一个容易误读的地方：[v2 架构文档](../architecture/langset-v2-architecture.md)描述过独立发布状态设计，而核对到的当前共享草稿发布以同步数据库事务及结果重放为主。本文建议接入实际发布服务，不假设未验证的后台发布流程已经存在。
 

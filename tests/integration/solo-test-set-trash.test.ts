@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { loadConfig } from "../../src/config.js";
 import { createPool } from "../../src/db/pool.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { ArtifactRepository } from "../../src/storage/artifacts.js";
 import { publishSparseVersion } from "../../src/version/publish-sparse.js";
 import { materializePeriodicCheckpoint } from "../../src/version/checkpoint.js";

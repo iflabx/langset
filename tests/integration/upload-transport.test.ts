@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CAPACITY_LIMITS } from "../../src/capacity.js";
 import { loadConfig } from "../../src/config.js";
 import { createPool } from "../../src/db/pool.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { ArtifactRepository } from "../../src/storage/artifacts.js";
 
 describe("pending upload real HTTP byte limit", () => {

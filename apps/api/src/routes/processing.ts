@@ -1,10 +1,10 @@
-import { ChatFormatError } from "../../evaluation/chat-case.js";
+import { ChatFormatError } from "../../../../src/evaluation/chat-case.js";
 import {
   createRefinementRun,
   completeProcessingRun,
   previewFollowupInput,
-} from "../../processing/refine.js";
-import { isPlainObject } from "../support.js";
+} from "../../../../src/processing/refine.js";
+import { isPlainObject } from "../../../../src/server/support.js";
 import {
   readProcessingTask,
   listProcessingTasks,
@@ -13,16 +13,16 @@ import {
   processingTaskHistory,
   deduplicateTask,
   acceptTask,
-} from "../../processing/tasks.js";
-import { presentProcessingReview } from "../../processing/presentation.js";
-import { reviewCandidates } from "../../processing/review.js";
+} from "../../../../src/processing/tasks.js";
+import { presentProcessingReview } from "../../../../src/processing/presentation.js";
+import { reviewCandidates } from "../../../../src/processing/review.js";
 import {
   acceptProcessingResults,
   previewDeduplication,
-} from "../../processing/accept.js";
+} from "../../../../src/processing/accept.js";
 import type { FastifyReply } from "fastify";
 import type { ServerContext } from "../context.js";
-import type { AuthenticatedRequest } from "../support.js";
+import type { AuthenticatedRequest } from "../../../../src/server/support.js";
 import {
   previewProcessingInput,
   createProcessingRun,
@@ -31,7 +31,7 @@ import {
   listProcessingRuns,
   controlProcessingRun,
   ProcessingError,
-} from "../../processing/store.js";
+} from "../../../../src/processing/store.js";
 
 export function registerProcessing({
   app,

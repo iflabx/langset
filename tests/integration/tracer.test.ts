@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { loadConfig } from "../../src/config.js";
 import { createPool } from "../../src/db/pool.js";
 import { hashPassword } from "../../src/security/password.js";

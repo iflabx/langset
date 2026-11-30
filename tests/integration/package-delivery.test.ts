@@ -12,7 +12,7 @@ import { loadConfig } from "../../src/config.js";
 import { createPool } from "../../src/db/pool.js";
 import { hashPassword } from "../../src/security/password.js";
 import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { validatePackage } from "../../src/validator/validate.js";
 
 async function waitFor(

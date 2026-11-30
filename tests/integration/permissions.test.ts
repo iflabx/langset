@@ -14,7 +14,7 @@ import {
 } from "../../src/package/contract.js";
 import { hashPassword } from "../../src/security/password.js";
 import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 async function waitFor(
   request: () => Promise<{ json: () => any }>,

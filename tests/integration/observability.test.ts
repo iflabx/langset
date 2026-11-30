@@ -4,7 +4,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 import { loadConfig } from "../../src/config.js";
 import { createPool } from "../../src/db/pool.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { canonicalJson, sha256 } from "../../src/package/contract.js";
 import { ArtifactRepository } from "../../src/storage/artifacts.js";
 import {

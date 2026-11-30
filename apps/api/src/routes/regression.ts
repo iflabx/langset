@@ -1,13 +1,13 @@
 import type { ServerContext } from "../context.js";
-import type { AuthenticatedRequest } from "../support.js";
+import type { AuthenticatedRequest } from "../../../../src/server/support.js";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { publishedSource } from "../../regression/version-source.js";
-import { combinedReport } from "../../regression/batches.js";
-import { createSharedDraft, DraftCreateError } from "../../drafts/create.js";
-import { availableVersion } from "../../evaluation/snapshot-source.js";
-import { EvaluationProfileError } from "../../evaluation/profile-types.js";
-import { hasProjectCapability } from "../../security/project-access.js";
+import { publishedSource } from "../../../../src/regression/version-source.js";
+import { combinedReport } from "../../../../src/regression/batches.js";
+import { createSharedDraft, DraftCreateError } from "../../../../src/drafts/create.js";
+import { availableVersion } from "../../../../src/evaluation/snapshot-source.js";
+import { EvaluationProfileError } from "../../../../src/evaluation/profile-types.js";
+import { hasProjectCapability } from "../../../../src/security/project-access.js";
 import {
   catalog,
   collect,
@@ -16,22 +16,22 @@ import {
   lockedDraft,
   touched,
   write,
-} from "../../regression/store.js";
+} from "../../../../src/regression/store.js";
 import {
   hash,
   inspect,
   invalid,
   readSource,
   type Review,
-} from "../../regression/sources.js";
-import { defaultRequirement, report } from "../../regression/report.js";
+} from "../../../../src/regression/sources.js";
+import { defaultRequirement, report } from "../../../../src/regression/report.js";
 import {
   history,
   latestChecks,
   resolveOrigins,
   usage,
-} from "../../regression/lineage.js";
-import { adopt, adoption, protect } from "../../regression/follow-up.js";
+} from "../../../../src/regression/lineage.js";
+import { adopt, adoption, protect } from "../../../../src/regression/follow-up.js";
 
 type Params = { projectId: string; id: string };
 const first = z.object({ name: z.string().trim().min(1).max(200) });

@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import type { StateSnapshot } from "@langchain/langgraph";
 import { setTimeout as delay } from "node:timers/promises";
 import { beforeAll, afterAll, it, expect } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { createPool } from "../../src/db/pool.js";
 import { migrate } from "../../src/db/migrate.js";
 import { loadConfig } from "../../src/config.js";

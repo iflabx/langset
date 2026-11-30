@@ -58,7 +58,7 @@ REBUILD-01 已在 `6f97cd9` 将草稿、选取、处理/采用和发布的共享
 | [processing/accept](../../src/processing/accept.ts) 用 assistantResultsGuard 与旧 session.task.runIds 定义多组结果 | 处理任务当前成果及冻结候选清单、目标、revision、确认引用 | 精确采用范围、未选结果保留、同一候选不重复追加；旧格式经只读解析后重新核对，不将旧 JSON 当新授权 |
 | [processing/review](../../src/processing/review.ts) 导入 assistant/requirements.effectiveRules；content-review 引用 BackgroundSnapshot 类型 | 纯业务字段保护、分类/数量约束和证据快照合同 | 服务端结构核对保留，内容人工审核边界保留；不读取旧步骤状态或复制旧文本猜测逻辑 |
 | [processing/task-state](../../src/processing/task-state.ts) 与 processing_task.assistant_session_id 绑定 | 处理 task/run/round 保留，助手仅有独立归属关联；旧会话关联作为兼容字段 | 不合并无关会话或任务，保留历史链接；新轮次不反向触发旧会话控制器 |
-| [server/modules/assistant](../../src/server/modules/assistant.ts)、[assistant/tasks](../../src/assistant/tasks.ts) 收集终态并派发旧回合 | 单一运行时所有者；持久 job/result 关联负责通知新检查点 | 丢通知可从数据库终态补查；重复通知不得重复推进；后台等待不反复调用模型 |
+| [旧助手路由](../../apps/api/src/routes/assistant.ts)、[assistant/tasks](../../src/assistant/tasks.ts) 收集终态并派发旧回合 | 单一运行时所有者；持久 job/result 关联负责通知新检查点 | 丢通知可从数据库终态补查；重复通知不得重复推进；后台等待不反复调用模型 |
 | [agent.ts](../../src/assistant/agent.ts) 的直接业务 SQL，以及部分 HTTP 路由内业务 | 按资料、草稿、处理、成员等领域抽取最小共享操作 | UI 与工具使用同一授权、查询和写入；不给模型任意 SQL，不复制业务实现 |
 | [迁移与清理](../../src/db/migrate.ts) 中背景/来源删除会使 run 输入、job、会话内容失效 | 保留旧触发器及清理合同；新检查点、缓存、引用接入同一依赖失效规则 | 不 DROP 旧表清理代码；已删除正文不得经新缓存再次可见；独立业务成果按既有依赖规则保留 |
 | [project-assistant](../../apps/web/src/components/project-assistant.tsx) 按旧 task 字段渲染；[范围交接](../../apps/web/src/services/assistant-input-context.ts) 带前端暂存选择 | 新运行事件到 UI 的单向投影；复用结果、Metadata、来源组件及受控动作桥 | 不整体接旧 task JSON；未保存输入先同步，勾选失效不能扩大范围；frontend-v1 风格保持 |
