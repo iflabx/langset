@@ -1,5 +1,5 @@
 import { ChatFormatError, chatReference, readChatCase } from "../evaluation/chat-case.js";
-import { isSerializedChatInput, singleTurnInput, type ChatCase } from "../evaluation/chat-format.js";
+import { isSerializedChatInput, singleTurnInput, type ChatCase } from "../../packages/contracts/src/chat-format.js";
 import { hasControlNames } from "../evaluation/standard-question.js";
 import { canonicalJson } from "../package/contract.js";
 import { isPlainObject, normalizeMetadataEntries, type MetadataEntry } from "../server/support.js";

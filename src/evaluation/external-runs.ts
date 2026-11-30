@@ -21,7 +21,7 @@ import {
   selectExternalItems,
   type triggerInput,
 } from "./external-source.js";
-import { chatTurnLimit } from "./chat-format.js";
+import { chatTurnLimit } from "../../packages/contracts/src/chat-format.js";
 import { EvaluationProfileError } from "./profile-types.js";
 import { evaluationOptions, openEvaluationApplication } from "./profiles.js";
 import {

@@ -1,4 +1,4 @@
-import { readableQuestion, plainAnswer, storedReferenceText, storedMetadata } from "./result-presentation.js";
+import { readableQuestion, plainAnswer, storedReferenceText, storedMetadata } from "../../packages/contracts/src/result-presentation.js";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import type { Config } from "../config.js";
@@ -36,7 +36,7 @@ import {
 import { readStoredChatCase, versionMessageInput } from "./chat-case.js";
 import { evaluationScript, type EvaluationTurn } from "./run-script.js";
 import { sessionQuestionLimit } from "./session-http.js";
-import { chatFormat, chatTurnLimit, messagesVersionFormat } from "./chat-format.js";
+import { chatFormat, chatTurnLimit, messagesVersionFormat } from "../../packages/contracts/src/chat-format.js";
 import { matchesScoreFilter, evaluatorAssignmentPrefix, type ScoreFilter, checklistSelection, externalChecklistChecks, externalChecklistVersion, freezeExternalChecklist, readChecklistResults, summarizeChecklist, type ScoreChecklist } from "./score-checklist.js";
 import { onDemandEnvironment } from "./on-demand-rules.js";
 import { checklistLabels, checklistMatchesConnection, readChecklistSettings, resolveScoreChecks, scoreDefaults } from "./checklist-settings.js";

@@ -27,13 +27,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            apps/web/package-lock.json
       - name: Install locked dependencies
-        run: |
-          npm ci
-          npm ci --prefix apps/web
+        run: npm ci
       - name: Validate public repository and documentation
         run: |
           npm run security:check
@@ -42,13 +37,15 @@ jobs:
       - name: Type check
         run: |
           npm run typecheck
-          npm --prefix apps/web run typecheck
+          npm --workspace @langset/web run typecheck
       - name: Unit tests
         run: |
           npm test
-          npm --prefix apps/web test
+          npm --workspace @langset/web test
       - name: Build application
         run: npm run build
+      - name: Build runtime image
+        run: docker build .
 
   integration:
     name: Critical integration tests

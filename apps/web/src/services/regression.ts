@@ -1,5 +1,5 @@
 import { saveFile, csvBlob } from "./download-file";
-import { shortTitle } from "../../../../src/download-names";
+import { shortTitle } from "@langset/shared/download-names";
 import { reserveReportName } from "@/lib/comparison-filename";
 import type { ScoringCheck } from "@/components/evaluation-checklist-settings";
 import { request } from "./workspace";

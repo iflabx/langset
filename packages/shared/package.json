@@ -1,0 +1,11 @@
+{
+  "name": "@langset/shared",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./assistant-control": "./src/assistant-control.ts",
+    "./download-names": "./src/download-names.ts",
+    "./parse-json": "./src/parse-json.ts"
+  }
+}

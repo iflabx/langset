@@ -15,13 +15,24 @@ if (present.length > 0) {
   process.exit(1);
 }
 
-const references = spawnSync(
-  "git",
+function rejectReferences(options, paths, message) {
+  const references = spawnSync("git", ["grep", ...options, "--", ...paths], {
+    cwd: fileURLToPath(root),
+    encoding: "utf8",
+  });
+  if (references.status === 0) {
+    console.error(`${message}:\n${references.stdout}`);
+    process.exit(1);
+  }
+  if (references.status !== 1) {
+    console.error(references.error ?? references.stderr);
+    process.exit(1);
+  }
+}
+
+rejectReferences(
+  ["-nF", "src/web"],
   [
-    "grep",
-    "-nF",
-    "src/web",
-    "--",
     ".github",
     "src",
     "tests",
@@ -35,16 +46,22 @@ const references = spawnSync(
     ".dockerignore",
     ":!scripts/check-frontend-boundary.mjs",
   ],
-  { cwd: fileURLToPath(root), encoding: "utf8" },
+  "Historical frontend references found",
 );
 
-if (references.status === 0) {
-  console.error(`Historical frontend references found:\n${references.stdout}`);
-  process.exit(1);
-}
-if (references.status !== 1) {
-  console.error(references.error ?? references.stderr);
-  process.exit(1);
-}
+rejectReferences(
+  [
+    "-nE",
+    `["']((\\.\\./){3,}(src|apps/api|apps/worker)/|@langset/(api|worker)(/|["']))`,
+  ],
+  [
+    ":(glob)apps/web/src/**/*.ts",
+    ":(glob)apps/web/src/**/*.tsx",
+    ":(glob)apps/web/e2e/**/*.ts",
+    ":(glob)packages/contracts/src/**/*.ts",
+    ":(glob)packages/shared/src/**/*.ts",
+  ],
+  "Browser source must use browser-safe workspace exports",
+);
 
 console.log("frontend boundary check passed");

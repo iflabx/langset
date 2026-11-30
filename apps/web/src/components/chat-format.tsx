@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { type DraftQuestions } from "@/services/draft-editor";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { chatTemplate, chatTurnLimit, type ChatInput } from "../../../../src/evaluation/chat-format";
+import { chatTemplate, chatTurnLimit, type ChatInput } from "@langset/contracts/chat-format";
 
 export function ChatFormatGuide({ langfuseBinding = false }: { langfuseBinding?: boolean } = {}) {
   return (

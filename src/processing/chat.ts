@@ -3,7 +3,7 @@ import {
   chatMetadataEntries,
   chatReference,
 } from "../evaluation/chat-case.js";
-import type { ChatCase } from "../evaluation/chat-format.js";
+import type { ChatCase } from "../../packages/contracts/src/chat-format.js";
 import { isPlainObject } from "../server/support.js";
 import type {
   ProcessingInput,

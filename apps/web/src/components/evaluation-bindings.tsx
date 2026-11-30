@@ -35,7 +35,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { ChatFormatGuide, ChatQuestions } from "@/components/chat-format";
 import { InputMappingGroup, type MappingGroup, type MappingRule } from "@/components/evaluation-input-mapping";
-import type { ChatInput } from "../../../../src/evaluation/chat-format";
+import type { ChatInput } from "@langset/contracts/chat-format";
 import { evaluationRunError } from "@/components/evaluation-run";
 import { request } from "@/services/workspace";
 

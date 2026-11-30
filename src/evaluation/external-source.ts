@@ -1,11 +1,11 @@
 import { isIP } from "node:net";
 import { z } from "zod";
-import { parseJson } from "../parser/json.js";
+import { parseJson } from "../../packages/shared/src/parse-json.js";
 import { canonicalJson, sha256 } from "../package/contract.js";
 import { isPlainObject } from "../server/support.js";
 import { boundedChatField, chatReference, ChatFormatError, readChatCase } from "./chat-case.js";
 import { csvTransport, plainEvaluationMetadata, validPlainInput } from "./standard-question.js";
-import { chatFormat, isSerializedChatInput } from "./chat-format.js";
+import { chatFormat, isSerializedChatInput } from "../../packages/contracts/src/chat-format.js";
 import { externalInputMapping, prepareExternalInputs, type ExternalInputMapping } from "./external-input.js";
 import { EvaluationHttpError, requestEvaluationJson } from "./profile-check.js";
 import { EvaluationProfileError } from "./profile-types.js";

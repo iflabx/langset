@@ -1,5 +1,5 @@
 import { AssistantMarkdown } from "./assistant-markdown";
-import { readableQuestion } from "../../../../src/evaluation/result-presentation";
+import { readableQuestion } from "@langset/contracts/result-presentation";
 export { readableQuestion };
 export { RecordMetadata as ResultMetadata } from "./record-content";
 

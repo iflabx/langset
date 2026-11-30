@@ -18,7 +18,7 @@ import {
   normalizeToolArguments,
   mergeToolCorrection,
 } from "./tool-arguments.js";
-export { explicitResumeRequest } from "./control-intent.js";
+export { explicitResumeRequest } from "../../packages/contracts/src/control-intent.js";
 export type FailedCall = {
   id: string;
   name: string;

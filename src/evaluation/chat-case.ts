@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { parseJson } from "../parser/json.js";
+import { parseJson } from "../../packages/shared/src/parse-json.js";
 import { csvTransport, unsupportedDatabaseText, unsupportedEvaluationText, validPlainInput } from "./standard-question.js";
-import { chatCsvFields, chatFormat, chatTurnLimit, singleTurnInput, type ChatCase, type ChatInput } from "./chat-format.js";
+import { chatCsvFields, chatFormat, chatTurnLimit, singleTurnInput, type ChatCase, type ChatInput } from "../../packages/contracts/src/chat-format.js";
 
 const fieldBytes = 100_000;
 

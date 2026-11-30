@@ -1,6 +1,6 @@
 import { guardAssistantMode } from "../operations/assistant-mode.js";
 import { managementTools } from "./management-tools.js";
-import { explicitProcessingRoundRequest } from "./control-intent.js";
+import { explicitProcessingRoundRequest } from "../../packages/contracts/src/control-intent.js";
 import { processingTools } from "./processing-tools.js";
 import { saveTargetAmendment } from "./save-target-amendment.js";
 import { publicationCompletion } from "./publication-completion.js";

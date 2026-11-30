@@ -15,15 +15,15 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "format": "prettier --write src apps/api/src apps/worker/src tests scripts AGENTS.md README.md docs/agents/phase1a-progress.md *.ts *.json *.yaml",
-    "format:check": "prettier --check src apps/api/src apps/worker/src tests scripts AGENTS.md README.md docs/agents/phase1a-progress.md *.ts *.json *.yaml",
+    "format": "prettier --write src apps/api/src apps/worker/src packages tests scripts AGENTS.md README.md docs/agents/phase1a-progress.md *.ts *.json *.yaml",
+    "format:check": "prettier --check src apps/api/src apps/worker/src packages tests scripts AGENTS.md README.md docs/agents/phase1a-progress.md *.ts *.json *.yaml",
     "docs:check": "node scripts/check-docs.mjs",
     "frontend:boundary:check": "node scripts/check-frontend-boundary.mjs",
     "rename:check": "node scripts/check-project-name.mjs",
     "persistence:create": "node scripts/persistence-check.mjs create",
     "persistence:verify": "node scripts/persistence-check.mjs verify",
     "spike:incremental": "tsx src/spikes/run-incremental-version-storage-spike.ts",
-    "build": "npm --prefix apps/web run build:formal && tsc -p tsconfig.server.json",
+    "build": "npm --workspace @langset/web run build:formal && tsc -p tsconfig.server.json",
     "db:migrate": "node dist/server/src/db/migrate.js",
     "db:bind-legacy-admin": "node dist/server/src/security/bind-legacy-administrator.js",
     "dev:web": "tsx apps/api/src/main.ts",
@@ -35,8 +35,6 @@
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.62",
-    "@fastify/cookie": "11.1.2",
-    "@fastify/static": "10.1.3",
     "@langchain/core": "1.3.0",
     "@langchain/langgraph": "1.5.2",
     "@langchain/langgraph-checkpoint-postgres": "1.1.2",
@@ -79,5 +77,11 @@
     "typescript-eslint": "8.56.1",
     "vite": "8.2.1",
     "vitest": "4.1.11"
-  }
+  },
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "apps/worker",
+    "packages/*"
+  ]
 }

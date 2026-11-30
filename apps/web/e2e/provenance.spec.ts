@@ -1,4 +1,4 @@
-import { datasetFilename, downloadDisposition } from "../../../src/download-names";
+import { datasetFilename, downloadDisposition } from "@langset/shared/download-names";
 import { readFile } from "node:fs/promises";
 import { strFromU8, unzipSync } from "fflate";
 import { expect, test, type Download } from "@playwright/test";

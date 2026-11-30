@@ -5,7 +5,7 @@ import {
 import { accountOperations } from "../management/accounts.js";
 import { recycleOperations } from "../management/recycle.js";
 import { managementSnapshot } from "../management/snapshot.js";
-import { explicitProcessingRoundRequest } from "./control-intent.js";
+import { explicitProcessingRoundRequest } from "../../packages/contracts/src/control-intent.js";
 import { acceptTask } from "../processing/tasks.js";
 import { compatibleProcessingOperations } from "./processing-context.js";
 import {
@@ -17,7 +17,7 @@ import {
   explicitResumeRequest,
   resumeIntent,
   requestedSaveName,
-} from "./control-intent.js";
+} from "../../packages/contracts/src/control-intent.js";
 import { draftOperations } from "../drafts/operations.js";
 import { applySelectionPreview } from "../selection/store.js";
 import { withOperationScope } from "../operations/commit.js";

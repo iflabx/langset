@@ -1,5 +1,5 @@
 import { cleanChat, validateChatOutput } from "./chat.js";
-import type { ChatCase } from "../evaluation/chat-format.js";
+import type { ChatCase } from "../../packages/contracts/src/chat-format.js";
 import { contentKey } from "./deduplication.js";
 import {
   isPlainObject,

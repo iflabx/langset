@@ -4,7 +4,7 @@ import {
   standardMessages,
   listPartFromPath,
   mappedListEntries,
-} from "../../src/evaluation/input-mapping.js";
+} from "../../packages/contracts/src/input-mapping.js";
 import {
   prepareExternalInputs,
   externalInputMapping,

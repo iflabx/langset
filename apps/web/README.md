@@ -19,13 +19,12 @@
 
 ```bash
 npm ci
-npm --prefix apps/web ci
 ```
 
 先按[启动说明](../../docs/getting-started.md)准备 API、数据库、对象存储和 Worker，再启动前端热更新：
 
 ```bash
-VITE_API_PROXY_TARGET=http://127.0.0.1:3000 npm --prefix apps/web run dev
+VITE_API_PROXY_TARGET=http://127.0.0.1:3000 npm --workspace @langset/web run dev
 ```
 
 `/api` 默认代理到 `http://127.0.0.1:3000`。使用 Vite 开发地址访问页面时，后端 `APP_ORIGIN` 应匹配浏览器实际使用的前端 Origin，保持原有 CSRF/Origin 校验；不要为代理关闭认证或权限检查。
@@ -35,8 +34,8 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:3000 npm --prefix apps/web run dev
 从仓库根目录运行：
 
 ```bash
-npm --prefix apps/web run typecheck
-npm --prefix apps/web run build:formal
+npm --workspace @langset/web run typecheck
+npm --workspace @langset/web run build:formal
 ```
 
 `build:formal` 输出到仓库 `dist/web`，由 Web 服务提供。根目录 `npm run build` 同时生成这份正式前端和 `dist/server`；仅启动后端源码不会自动重建前端。

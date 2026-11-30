@@ -1,5 +1,5 @@
 import { chatMetadataEntries, chatReference, readChatCase } from "../evaluation/chat-case.js";
-import { chatFormat, type ChatCase } from "../evaluation/chat-format.js";
+import { chatFormat, type ChatCase } from "../../packages/contracts/src/chat-format.js";
 import { DraftOperationError, type DraftScope } from "../drafts/errors.js";
 import type { Database } from "../db/pool.js";
 import type { ArtifactRepository } from "../storage/artifacts.js";

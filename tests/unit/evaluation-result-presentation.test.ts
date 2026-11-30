@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readableQuestion, plainAnswer, storedReferenceText, storedMetadata } from "../../src/evaluation/result-presentation.js";
+import { readableQuestion, plainAnswer, storedReferenceText, storedMetadata } from "../../packages/contracts/src/result-presentation.js";
 describe("evaluation result presentation", () => {
   it("extracts complete scripts before truncating and counts user turns", () => {
     const text = "长问题".repeat(200);

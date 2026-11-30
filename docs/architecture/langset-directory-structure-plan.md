@@ -231,6 +231,8 @@ packages/infrastructure -> packages/contracts, packages/shared
 
 验收要求：根目录只保留一个依赖安装和锁文件策略，CI 在干净环境执行 workspace 安装、类型检查、测试和 Docker 构建。若 workspace 迁移造成依赖版本漂移，先恢复稳定的安装策略，再单独处理版本收敛。
 
+首批迁移以 `apps/web` 当前的跨端调用为范围。浏览器通过 `@langset/contracts` 和 `@langset/shared` 导入，服务端使用同一份源码并编译到 `dist/server`。涉及数据库事务、对象存储和后台作业的领域模块按各自调用方迁移。
+
 ### 阶段 6：清理与文档收口
 
 删除空目录、重复配置和仅供迁移使用的脚本，补充 `docs/architecture/` 下的运行时目录图和依赖方向说明。更新 README、贡献指南、Docker 文档、测试计划、架构 ADR 索引和 CI 检查。历史文档中的旧路径只在确属历史证据时保留，并标注其只读性质。

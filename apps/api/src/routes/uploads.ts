@@ -1,4 +1,4 @@
-import { chatCsvFields, chatFormat } from "../../../../src/evaluation/chat-format.js";
+import { chatCsvFields, chatFormat } from "../../../../packages/contracts/src/chat-format.js";
 import { ChatFormatError } from "../../../../src/evaluation/chat-case.js";
 import { lockDeletionBlob } from "../../../../src/deletion/index.js";
 import { writeBatches } from "../../../../src/db/batch.js";

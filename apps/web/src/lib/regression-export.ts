@@ -1,5 +1,5 @@
 import { reserveReportName } from "./comparison-filename";
-import { shortTitle } from "../../../../src/download-names";
+import { shortTitle } from "@langset/shared/download-names";
 import { resultLabel, purposeLabel, stateLabel, type ResultRow } from "@/services/regression";
 import { saveFile, csvBlob } from "../services/download-file";
 export async function regressionResultFile(

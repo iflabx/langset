@@ -9,7 +9,7 @@ import {
 } from "./evaluation-comparison";
 import type { Score } from "@/components/evaluation-score-details";
 import type { DisplayMetric } from "@/components/evaluation-compare-metrics";
-import { readableQuestion } from "../../../../src/evaluation/result-presentation";
+import { readableQuestion } from "@langset/contracts/result-presentation";
 import css from "./comparison-report.css?raw";
 
 export type ExportFormat = "html" | "csv";

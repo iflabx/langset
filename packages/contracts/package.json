@@ -1,0 +1,12 @@
+{
+  "name": "@langset/contracts",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./chat-format": "./src/chat-format.ts",
+    "./control-intent": "./src/control-intent.ts",
+    "./input-mapping": "./src/input-mapping.ts",
+    "./result-presentation": "./src/result-presentation.ts"
+  }
+}

@@ -1,5 +1,5 @@
 import { chatReference, ChatFormatError, isStoredChatInput, readStoredChatCase, versionMessageInput } from "./chat-case.js";
-import { chatFormat, isSerializedChatInput } from "./chat-format.js";
+import { chatFormat, isSerializedChatInput } from "../../packages/contracts/src/chat-format.js";
 import { plainEvaluationMetadata, validPlainInput } from "./standard-question.js";
 import { z } from "zod";
 import { encodeLangfuseAnswer } from "./langfuse-answer.js";

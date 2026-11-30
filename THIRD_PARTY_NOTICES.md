@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-LangSet does not distribute `node_modules` or third-party binaries. Dependencies are resolved from the checked-in npm lockfiles. This generated inventory records the SPDX license metadata supplied by those lockfiles.
+LangSet does not distribute `node_modules` or third-party binaries. Dependencies are resolved from the checked-in npm lockfile. This generated inventory records the SPDX license metadata supplied by that lockfile.
 
 | Package | License |
 | --- | --- |

@@ -3,7 +3,7 @@ import {
   fullRunTime,
   runTimeSuffix,
   shortTitle,
-} from "../../../../src/download-names";
+} from "@langset/shared/download-names";
 import type { ExportContext, ExportFormat } from "./comparison-export";
 import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils";

@@ -6,7 +6,7 @@ import {
   runTimeSuffix,
   shortTitle,
   versionBundleFilename,
-} from "../../../../src/download-names";
+} from "@langset/shared/download-names";
 import { comparisonFilename } from "./comparison-filename";
 import type { ExportContext } from "./comparison-export";
 import {

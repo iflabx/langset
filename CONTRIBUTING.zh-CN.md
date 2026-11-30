@@ -18,7 +18,6 @@
 
 ```bash
 npm ci
-npm --prefix apps/web ci
 ```
 
 配置相应环境变量后，`npm run dev` 启动源码 Web 和普通 Worker；模型处理还需 `WORKER_TASK_GROUP=model npm run dev:worker`。Vite 热更新和 API 代理见[前端说明](apps/web/README.md)。
@@ -33,7 +32,7 @@ npm --prefix apps/web ci
 | -------------- | ----------------------------------------------------------------------------------------- |
 | 文档           | 检查最终差异、链接、表格、代码围栏及示例；运行 `npm run docs:check`。                     |
 | 后端逻辑或 API | 受影响单元/集成回归、`npm run typecheck`、`npm run lint` 及相应构建检查。                 |
-| 前端           | `npm --prefix apps/web run typecheck`、正式前端构建及可用的定向浏览器验证。            |
+| 前端           | `npm --workspace @langset/web run typecheck`、正式前端构建及可用的定向浏览器验证。            |
 | 评测 | 针对变更检查请求映射、运行回执或评分和追踪读取。Langfuse SDK 合同变更运行 `npm run test:evaluation-sdk`。 |
 | 助手或模型处理 | 受影响的准备、执行、纠错、保存、恢复真实 SDK 链路回归；在约定预算内进行有界真实模型验证。 |
 

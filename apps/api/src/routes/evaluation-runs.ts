@@ -1,4 +1,4 @@
-import { downloadDisposition } from "../../../../src/download-names.js";
+import { downloadDisposition } from "../../../../packages/shared/src/download-names.js";
 import { readScoreRules } from "../../../../src/evaluation/score-rules.js";
 import { openEvaluationLangfuse } from "../../../../src/evaluation/profiles.js";
 import { evaluationRunProcess } from "../../../../src/evaluation/run-process.js";

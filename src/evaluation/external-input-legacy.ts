@@ -1,10 +1,10 @@
 // Frozen v1 reader for persisted bindings; new bindings use v2 field selection.
 import { z } from "zod";
-import { parseJson } from "../parser/json.js";
+import { parseJson } from "../../packages/shared/src/parse-json.js";
 import { sha256 } from "../package/contract.js";
 import { isPlainObject } from "../server/support.js";
 import { boundedChatField, ChatFormatError } from "./chat-case.js";
-import { chatTurnLimit } from "./chat-format.js";
+import { chatTurnLimit } from "../../packages/contracts/src/chat-format.js";
 
 export const mappingGroupLimit = 20;
 const path = z.array(z.string().min(1).max(120)).max(8);

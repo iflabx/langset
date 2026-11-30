@@ -1,7 +1,7 @@
-import { resultFilename, runTimeSuffix } from "../download-names.js";
+import { resultFilename, runTimeSuffix } from "../../packages/shared/src/download-names.js";
 import { readChecklistResults, type ChecklistResult } from "./score-checklist.js";
 import type { EvaluationTurn } from "./run-script.js";
-import { storedReferenceText } from "./result-presentation.js";
+import { storedReferenceText } from "../../packages/contracts/src/result-presentation.js";
 import { Readable } from "node:stream";
 import type { Database } from "../db/pool.js";
 import type { ArtifactRepository } from "../storage/artifacts.js";
@@ -10,7 +10,7 @@ import {
   isStoredChatInput,
   versionMessageInput,
 } from "./chat-case.js";
-import { messagesVersionFormat } from "./chat-format.js";
+import { messagesVersionFormat } from "../../packages/contracts/src/chat-format.js";
 import { evaluationAnswerBytes } from "./dify.js";
 import { getRun, runVersion } from "./runs.js";
 import { evaluationVersionSource } from "./snapshot-source.js";

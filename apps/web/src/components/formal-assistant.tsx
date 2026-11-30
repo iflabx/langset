@@ -1,5 +1,5 @@
 import { ProjectModelPicker, useProjectModelChoice } from "@/components/project-model-picker";
-import { pureControlAction } from "../../../../src/assistant-rebuild/control-intent";
+import { pureControlAction } from "@langset/contracts/control-intent";
 import { AssistantManagementBridge } from "./assistant-management-bridge";
 import { getSharedDraft } from "@/services/drafts";
 import { useQueryClient } from "@tanstack/react-query";

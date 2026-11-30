@@ -1,4 +1,4 @@
-import { chatFormat, type ChatCase } from "../../../../src/evaluation/chat-format";
+import { chatFormat, type ChatCase } from "@langset/contracts/chat-format";
 import { createRequestId } from "@/lib/request-id";
 
 export type Project = {

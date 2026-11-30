@@ -1,6 +1,6 @@
 import { legacyOperationScope } from "../../../../src/assistant/fence.js";
 import { withOperationScope } from "../../../../src/operations/commit.js";
-import { isPauseRequest } from "../../../../src/shared/assistant-control.js";
+import { isPauseRequest } from "../../../../packages/shared/src/assistant-control.js";
 import { recoveryReason } from "../../../../src/assistant/feedback.js";
 import type { registerDrafts } from "./drafts.js";
 import { createSharedDraft } from "../../../../src/drafts/create.js";

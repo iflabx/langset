@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Readable } from "node:stream";
 import { parseSourceRecords } from "../../src/parser/index.js";
-import { chatCsv, chatFormat, type ChatCase } from "../../src/evaluation/chat-format.js";
+import { chatCsv, chatFormat, type ChatCase } from "../../packages/contracts/src/chat-format.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";

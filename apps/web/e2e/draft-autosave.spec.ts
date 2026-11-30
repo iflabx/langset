@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { ChatCase, ChatInput } from "../../../src/evaluation/chat-format";
+import type { ChatCase, ChatInput } from "@langset/contracts/chat-format";
 
 const projectId = "project_browser";
 const draftId = "draft_auto";

@@ -53,6 +53,7 @@ The assistant uses AI SDK with an OpenAI-compatible provider. The application pe
 | `apps/api/` | Fastify startup, HTTP plugins, and routes.                                                      |
 | `apps/worker/` | Queue coordination and background task handlers. |
 | `src/` | Shared business modules and storage adapters. |
+| `packages/` | Shared contracts and browser-safe utilities. |
 | `tests/`    | Unit, integration, and browser tests.                                                           |
 | `docs/`     | [Documentation index](docs/README.md), product contracts, architecture, runbooks, and research. |
 | `.scratch/` | Local-only specifications, tickets, and acceptance evidence; excluded from public source.       |

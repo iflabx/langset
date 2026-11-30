@@ -1,5 +1,5 @@
 import { chatMetadataEntries, chatReference, ChatFormatError, readChatCase } from "../evaluation/chat-case.js";
-import type { ChatCase } from "../evaluation/chat-format.js";
+import type { ChatCase } from "../../packages/contracts/src/chat-format.js";
 import { hasControlNames } from "../evaluation/standard-question.js";
 import { editableMetadata, planRecordEdit, type EditableRecord } from "./record-editor.js";
 import { draftSnapshotRecord } from "../version/snapshot-record.js";

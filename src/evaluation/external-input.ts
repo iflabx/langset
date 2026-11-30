@@ -1,15 +1,15 @@
 import { z } from "zod";
-import { parseJson } from "../parser/json.js";
+import { parseJson } from "../../packages/shared/src/parse-json.js";
 import { csvTransport, validPlainInput } from "./standard-question.js";
 import { sha256 } from "../package/contract.js";
 import { isPlainObject } from "../server/support.js";
 import { boundedChatField, ChatFormatError } from "./chat-case.js";
-import { chatTurnLimit } from "./chat-format.js";
+import { chatTurnLimit } from "../../packages/contracts/src/chat-format.js";
 import {
   convertMappedInput,
   standardMessages,
   MappingError,
-} from "./input-mapping.js";
+} from "../../packages/contracts/src/input-mapping.js";
 import {
   externalInputMapping as legacySchema,
   prepareExternalInputs as legacyPrepare,

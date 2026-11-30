@@ -18,7 +18,6 @@ Follow the [setup guide](docs/getting-started.md) for accounts, PostgreSQL, MinI
 
 ```bash
 npm ci
-npm --prefix apps/web ci
 ```
 
 With the appropriate environment configured, `npm run dev` starts the source Web and ordinary Worker. Model processing additionally needs `WORKER_TASK_GROUP=model npm run dev:worker`. The [frontend guide](apps/web/README.md) covers Vite development and the API proxy.
@@ -33,7 +32,7 @@ Choose checks for the behavior changed:
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Documentation                 | Inspect the final diff and changed links, tables, fences, and examples; run `npm run docs:check`.                                                              |
 | Backend logic or APIs         | Focused unit/integration regressions, `npm run typecheck`, `npm run lint`, and an affected build check.                                                        |
-| Frontend                      | `npm --prefix apps/web run typecheck`, a formal frontend build, and focused browser verification where available.                                           |
+| Frontend                      | `npm --workspace @langset/web run typecheck`, a formal frontend build, and focused browser verification where available.                                           |
 | Evaluation | Focused tests for request mapping, execution receipts, or score and trace retrieval, depending on the change. Use `npm run test:evaluation-sdk` for changes to the Langfuse SDK contract. |
 | Assistant or model processing | Real SDK-path regressions for affected preparation, execution, correction, saving, and recovery; bounded live-model verification only within an agreed budget. |
 

@@ -1,5 +1,5 @@
 import { readChatCase } from "../evaluation/chat-case.js";
-import type { ChatCase } from "../evaluation/chat-format.js";
+import type { ChatCase } from "../../packages/contracts/src/chat-format.js";
 import {
   contentVerdict,
   retainedContentVerdict,

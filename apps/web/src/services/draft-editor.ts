@@ -1,5 +1,5 @@
-import type { ChatInput } from "../../../../src/evaluation/chat-format";
-import { parseJson } from "../../../../src/parser/json";
+import type { ChatInput } from "@langset/contracts/chat-format";
+import { parseJson } from "@langset/shared/parse-json";
 import { nodeValue, type ValueNode } from "./metadata-form";
 import type { MetadataEntry } from "./workspace";
 import type { SharedDraftRecord } from "./drafts";

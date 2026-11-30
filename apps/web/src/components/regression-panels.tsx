@@ -42,7 +42,7 @@ import {
 } from "./ui/dialog";
 import type { EvaluationRunScope } from "./evaluation-run";
 import { regressionResultFile } from "@/lib/regression-export";
-import { fullRunTime } from "../../../../src/download-names";
+import { fullRunTime } from "@langset/shared/download-names";
 import { planBatches, issueGroups } from "@/lib/regression-plans";
 import { request } from "@/services/workspace";
 import {

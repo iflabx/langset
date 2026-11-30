@@ -25,7 +25,7 @@ export type SharedDraft = {
   updatedAt: string;
   publishedVersionId: string | null;
 };
-import type { ChatCase } from "../../../../src/evaluation/chat-format";
+import type { ChatCase } from "@langset/contracts/chat-format";
 import type { DraftQuestions } from "./draft-editor";
 import { editorRecord } from "./draft-editor";
 

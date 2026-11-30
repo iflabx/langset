@@ -1,4 +1,4 @@
-import { chatFormat, messagesVersionFormat } from "./chat-format.js";
+import { chatFormat, messagesVersionFormat } from "../../packages/contracts/src/chat-format.js";
 import { chatMappingVersion, evaluationMappingVersion, messagesMappingVersion } from "./snapshot-mapping.js";
 import type { Database } from "../db/pool.js";
 import { EvaluationProfileError } from "./profile-types.js";

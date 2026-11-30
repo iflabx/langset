@@ -8,7 +8,7 @@ import {
 import { CAPACITY_LIMITS } from "../capacity.js";
 import { type Config } from "../config.js";
 import { type Database } from "../db/pool.js";
-import { chatFormat } from "../evaluation/chat-format.js";
+import { chatFormat } from "../../packages/contracts/src/chat-format.js";
 import { validPlainInput } from "../evaluation/standard-question.js";
 import { chatMetadataEntries, readChatCase } from "../evaluation/chat-case.js";
 import { canonicalSourcePath, sourceValueAt } from "../mapping/index.js";

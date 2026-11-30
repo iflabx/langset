@@ -3,7 +3,7 @@ import { AssistantMarkdown } from "@/components/assistant-markdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { readStructure } from "@/components/record-value";
-import { plainAnswer, readableQuestion } from "../../../../src/evaluation/result-presentation";
+import { plainAnswer, readableQuestion } from "@langset/contracts/result-presentation";
 
 type Entry = { key: string; value: unknown };
 const limit = 30;

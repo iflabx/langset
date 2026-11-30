@@ -8,7 +8,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { ChatQuestions } from "@/components/chat-format";
-import { chatTurnLimit, type ChatInput } from "../../../../src/evaluation/chat-format";
+import { chatTurnLimit, type ChatInput } from "@langset/contracts/chat-format";
 import {
   convertMappedInput,
   mappingValue,
@@ -18,7 +18,7 @@ import {
   type MappingPath,
   type MappingPart,
   type MappingRule,
-} from "../../../../src/evaluation/input-mapping";
+} from "@langset/contracts/input-mapping";
 export type { MappingPart, MappingRule };
 type Example = { id: string; input: unknown };
 export type MappingGroup = {

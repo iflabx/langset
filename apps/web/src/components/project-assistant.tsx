@@ -1,6 +1,6 @@
 import { createRequestId } from "@/lib/request-id";
 import { selectionConsumed, consumeSelection } from "@/services/assistant-input-context";
-import { isPauseRequest } from "../../../../src/shared/assistant-control";
+import { isPauseRequest } from "@langset/shared/assistant-control";
 import { AssistantCandidates, type CandidateSelection } from "./assistant-candidates";
 import { AssistantBackground, type BackgroundDocument } from "./assistant-background";
 import { AssistantSessionActions } from "./assistant-session-actions";

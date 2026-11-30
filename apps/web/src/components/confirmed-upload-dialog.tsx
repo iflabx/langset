@@ -1,5 +1,5 @@
 import { HelpLink } from "@/components/help-link";
-import type { ChatCase } from "../../../../src/evaluation/chat-format";
+import type { ChatCase } from "@langset/contracts/chat-format";
 import { ChatFormatGuide, ChatQuestions, chatFormatMessage } from "@/components/chat-format";
 import { RecordValue } from "@/components/record-value";
 import { FieldMappingEditor } from "@/components/field-mapping-editor";

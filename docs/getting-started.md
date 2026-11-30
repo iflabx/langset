@@ -116,7 +116,6 @@ PostgreSQL 和 MinIO 数据保存在各自卷中。升级与备份应保留二�
 
 ```bash
 npm ci
-npm --prefix apps/web ci
 ```
 
 为本地进程配置可访问的 `DATABASE_URL`、`MINIO_ENDPOINT`、`MINIO_PORT`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY` 和 `MINIO_BUCKET`。Compose 内部服务名不能直接当作宿主机地址使用。Node/npm 的这些开发命令不会自动读取 Compose 的 `.env`，需显式传入环境变量。

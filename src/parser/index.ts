@@ -1,6 +1,6 @@
 import { ChatFormatError, readChatCsvRow } from "../evaluation/chat-case.js";
-import { chatCsvFields, chatFormat } from "../evaluation/chat-format.js";
-import { parseJson, parserError } from "./json.js";
+import { chatCsvFields, chatFormat } from "../../packages/contracts/src/chat-format.js";
+import { parseJson, parserError } from "../../packages/shared/src/parse-json.js";
 import type { Readable } from "node:stream";
 
 import { CAPACITY_LIMITS } from "../capacity.js";

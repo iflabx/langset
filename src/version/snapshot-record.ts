@@ -1,6 +1,6 @@
 import { readStoredChatCase, storedChatInput } from "../evaluation/chat-case.js";
-import { singleTurnInput } from "../evaluation/chat-format.js";
-import type { ChatCase } from "../evaluation/chat-format.js";
+import { singleTurnInput } from "../../packages/contracts/src/chat-format.js";
+import type { ChatCase } from "../../packages/contracts/src/chat-format.js";
 import { canonicalJson, sha256 } from "../package/contract.js";
 
 export type SparseRecord = {

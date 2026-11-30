@@ -1,4 +1,4 @@
-import { isSerializedChatInput, singleTurnInput, type ChatCase, type ChatInput } from "./chat-format.js";
+import { isSerializedChatInput, singleTurnInput, type ChatCase, type ChatInput } from "../../packages/contracts/src/chat-format.js";
 
 const transportKey = "_langset_csv";
 // The pinned Langfuse version strips these code points. PostgreSQL can archive most of them.

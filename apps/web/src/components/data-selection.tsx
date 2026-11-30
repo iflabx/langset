@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChatQuestions } from "@/components/chat-format";
-import { isSerializedChatInput } from "../../../../src/evaluation/chat-format";
+import { isSerializedChatInput } from "@langset/contracts/chat-format";
 import { SelectionHistory } from "@/components/selection-history";
 import { MetadataSummary } from "@/components/material-record-table";
 import { useQuery } from "@tanstack/react-query";

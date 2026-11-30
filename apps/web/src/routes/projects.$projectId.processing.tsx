@@ -1,6 +1,6 @@
 import { HelpLink } from "@/components/help-link";
 import { ProjectModelPicker, useProjectModelChoice } from "@/components/project-model-picker";
-import type { ChatCase } from "../../../../src/evaluation/chat-format";
+import type { ChatCase } from "@langset/contracts/chat-format";
 import { RecordPreview, RecordSection } from "@/components/record-content";
 import { RecordModeControl, type RecordMode } from "@/components/record-reader";
 import { readInputContext } from "@/services/assistant-input-context";

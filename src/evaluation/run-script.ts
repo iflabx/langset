@@ -1,5 +1,5 @@
 import type {DifyProcess} from "./dify-events.js";
-import {isSerializedChatInput} from "./chat-format.js";
+import {isSerializedChatInput} from "../../packages/contracts/src/chat-format.js";
 import { isChatInput } from "./chat-case.js";
 import { sessionQuestionLimit } from "./session-http.js";
 import type { EvaluationItem } from "./snapshot-mapping.js";

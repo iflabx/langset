@@ -1,4 +1,4 @@
-import type { ChatCase } from "../../../../src/evaluation/chat-format";
+import type { ChatCase } from "@langset/contracts/chat-format";
 import { useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";

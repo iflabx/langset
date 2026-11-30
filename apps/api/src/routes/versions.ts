@@ -1,7 +1,7 @@
-import { chatCsv, messagesVersionFormat } from "../../../../src/evaluation/chat-format.js";
+import { chatCsv, messagesVersionFormat } from "../../../../packages/contracts/src/chat-format.js";
 import { versionOperations } from "../../../../src/version/store.js";
 import { DraftOperationError } from "../../../../src/drafts/operations.js";
-import { datasetFilename, downloadDisposition } from "../../../../src/download-names.js";
+import { datasetFilename, downloadDisposition } from "../../../../packages/shared/src/download-names.js";
 import { type AssistantGuard } from "../../../../src/operations/commit.js";
 
 import type { FastifyRequest, FastifyReply } from "fastify";
