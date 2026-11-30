@@ -13,12 +13,14 @@ import { gunzipSync } from "node:zlib";
 import { createServer, type Server } from "node:http";
 import { parse as parseCsv } from "csv-parse/sync";
 import { LangfuseClient } from "@langfuse/client";
+import pg from "pg";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { migrate } from "../../src/db/migrate.js";
 import { evaluationExternalCopies } from "../../src/evaluation/snapshots.js";
 import { evaluationExternalAnswerMappingSchema } from "../../src/evaluation/profile-schema.js";
 import { createPool } from "../../src/db/pool.js";
+import { runTransaction } from "../../src/evaluation/run-transaction.js";
 import { buildApp, type LangSetApp } from "../../src/server/app.js";
 
 const browserOrigin = process.env.EVAL05_BROWSER_ORIGIN;
@@ -3026,6 +3028,50 @@ async function webhook(dataset: ReturnType<typeof externalDataset>, payload: unk
   });
 }
 
+it("EVAL-07 bounds connection checkout and releases a client delivered after expiry", async () => {
+  const pool = new pg.Pool({ connectionString: database.href, max: 1 });
+  try {
+    const held = await pool.connect();
+    let entered = false;
+    try {
+      await expect(runTransaction(pool, async () => { entered = true; }, {
+        boundedAdmission: true,
+      })).rejects.toMatchObject({ status: 503, code: "evaluation_trigger_busy" });
+      expect(entered).toBe(false);
+    } finally {
+      held.release();
+    }
+    await expect(runTransaction(pool, (tx) => tx.query("SELECT 1"), {
+      boundedAdmission: true,
+    })).resolves.toMatchObject({ rowCount: 1 });
+  } finally {
+    await pool.end();
+  }
+}, 10_000);
+
+it("EVAL-07 bounds admission across multiple statements and rolls back unfinished writes", async () => {
+  await db.query("CREATE TABLE admission_deadline_probe (id integer PRIMARY KEY)");
+  const before = performance.now();
+  try {
+    await expect(runTransaction(db, async (tx) => {
+      await tx.query("INSERT INTO admission_deadline_probe VALUES (1)");
+      for (let index = 0; index < 3; index++)
+        await tx.query("SELECT pg_sleep(3)");
+    }, { boundedAdmission: true })).rejects.toMatchObject({
+      status: 503,
+      code: "evaluation_trigger_busy",
+    });
+    expect(performance.now() - before).toBeLessThan(8_750);
+    expect((await db.query("SELECT id FROM admission_deadline_probe")).rows).toEqual([]);
+    await runTransaction(db, (tx) => tx.query("INSERT INTO admission_deadline_probe VALUES (2)"), {
+      boundedAdmission: true,
+    });
+    expect((await db.query("SELECT id FROM admission_deadline_probe")).rows).toEqual([{ id: 2 }]);
+  } finally {
+    await db.query("DROP TABLE admission_deadline_probe");
+  }
+}, 20_000);
+
 it("EVAL-07 uses the same frozen chat scripts and actual SDK runner from UI and the official Webhook", async () => {
   const dataset = externalDataset();
   dataset.items.set("archived-example", {
@@ -3117,6 +3163,7 @@ it("EVAL-07 uses the same frozen chat scripts and actual SDK runner from UI and 
     const busy = await webhook(dataset, { ...trigger, requestKey: blockedKey });
     expect(busy.statusCode, busy.body).toBe(503);
     expect(busy.json().error.code).toBe("evaluation_trigger_busy");
+    expect(busy.headers["retry-after"]).toBe("2");
     expect(performance.now() - before).toBeLessThan(5_000);
   } finally {
     await lock.query("ROLLBACK");
