@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { cleanupProcessingObjects } from "../../src/processing/cleanup.js";
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
@@ -2296,6 +2296,120 @@ describe("durable data processing", () => {
     }
   });
 
+  async function queueCleaningRun() {
+    const project = `/api/projects/${projectId}`;
+    const draft = await app.inject({
+      method: "POST",
+      url: project + "/collaborative-drafts",
+      headers,
+      payload: { name: "Synthetic lease recovery" },
+    });
+    expect(draft.statusCode, draft.body).toBe(201);
+    const draftId = draft.json().draft.id;
+    const record = await app.inject({
+      method: "POST",
+      url: project + "/collaborative-drafts/" + draftId + "/records",
+      headers,
+      payload: { question: "  Synthetic question  ", expectedOutput: "Answer", metadata: [] },
+    });
+    expect(record.statusCode, record.body).toBe(201);
+    const runs = project + "/processing-runs";
+    opt31Recipe = true;
+    const created = await app.inject({
+      method: "POST",
+      url: runs,
+      headers: { ...headers, "idempotency-key": randomUUID() },
+      payload: {
+        source: { kind: "draft", id: draftId, recordIds: [record.json().record.id] },
+        options: { operation: "clean", instructions: "", allowedFields: ["question"] },
+      },
+    }).finally(() => { opt31Recipe = false; });
+    expect(created.statusCode, created.body).toBe(201);
+    return { run: created.json().run, runs };
+  }
+
+  it("recovers the same processing job after a temporary object-store write outage", async () => {
+    const { run, runs } = await queueCleaningRun();
+    const { minio } = loadConfig();
+    const artifacts = new ArtifactRepository(minio);
+    const prefix = `processing/${run.id}/batch-`;
+    let unavailable = true;
+    let rejectedWrites = 0;
+    const storageProxy = createServer((incoming, response) => {
+      if (unavailable && incoming.method === "PUT" &&
+          incoming.url?.startsWith(`/${minio.bucket}/${prefix}`)) {
+        rejectedWrites++;
+        incoming.resume();
+        response.writeHead(503, { "content-type": "application/xml" });
+        response.end("<Error><Code>ServiceUnavailable</Code></Error>");
+        return;
+      }
+      const upstream = request({
+        hostname: minio.endPoint,
+        port: minio.port,
+        path: incoming.url,
+        method: incoming.method,
+        headers: incoming.headers,
+      }, (reply) => {
+        response.writeHead(reply.statusCode ?? 502, reply.headers);
+        reply.pipe(response);
+      });
+      upstream.on("error", (error) => response.destroy(error));
+      incoming.pipe(upstream);
+    });
+    storageProxy.listen(0, "127.0.0.1");
+    await once(storageProxy, "listening");
+    const worker = spawn(
+      process.execPath,
+      ["--import", import.meta.resolve("tsx"), "src/worker/main.ts"],
+      {
+        env: {
+          ...process.env,
+          DATABASE_URL: databaseUrl,
+          MINIO_ENDPOINT: "127.0.0.1",
+          MINIO_PORT: String((storageProxy.address() as { port: number }).port),
+          WORKER_TASK_GROUP: "model",
+          WORKER_HEALTH_PORT: "0",
+          JOB_INITIAL_BACKOFF_MS: "3000",
+        },
+        stdio: "inherit",
+      },
+    );
+    const status = async () => (await fixtureDb.query(
+      "SELECT id,status,attempt,error_code FROM job WHERE id=$1",
+      [run.jobId],
+    )).rows[0];
+    try {
+      await expect.poll(status, { timeout: 15_000 }).toMatchObject({
+        id: run.jobId, status: "retry_wait", attempt: 1, error_code: "infrastructure_unavailable",
+      });
+      expect(rejectedWrites).toBeGreaterThan(0);
+      expect(await artifacts.list(prefix)).toEqual([]);
+      expect((await fixtureDb.query(
+        "SELECT result_ref FROM processing_batch WHERE run_id=$1 AND result_ref IS NOT NULL",
+        [run.id],
+      )).rows).toEqual([]);
+      unavailable = false;
+      await expect.poll(status, { timeout: 15_000 }).toMatchObject({
+        id: run.jobId, status: "succeeded", attempt: 2, error_code: null,
+      });
+      const completed = await app.inject({ method: "GET", url: runs + "/" + run.id, headers });
+      expect(completed.statusCode, completed.body).toBe(200);
+      expect(completed.json()).toMatchObject({
+        run: { id: run.id, status: "succeeded" }, total: 1, allIds: ["0:0"],
+      });
+      expect(await artifacts.list(prefix)).toHaveLength(1);
+    } finally {
+      if (worker.exitCode === null && worker.signalCode === null) {
+        const stopped = once(worker, "exit");
+        worker.kill("SIGTERM");
+        await stopped;
+      }
+      storageProxy.closeAllConnections();
+      await new Promise<void>((resolve) => storageProxy.close(() => resolve()));
+    }
+  }, 40_000);
+
   it.each([
     { action: "recover", terminal: "succeeded", attempts: 2, total: 1 },
     { action: "cancel", terminal: "cancelled", attempts: 1, total: 0 },
@@ -2303,35 +2417,7 @@ describe("durable data processing", () => {
   ])(
     "handles $action after a model Worker loses its lease",
     async ({ action, terminal, attempts, total }) => {
-      const project = `/api/projects/${projectId}`;
-      const draft = await app.inject({
-        method: "POST",
-        url: project + "/collaborative-drafts",
-        headers,
-        payload: { name: "Synthetic lease recovery" },
-      });
-      expect(draft.statusCode, draft.body).toBe(201);
-      const draftId = draft.json().draft.id;
-      const record = await app.inject({
-        method: "POST",
-        url: project + "/collaborative-drafts/" + draftId + "/records",
-        headers,
-        payload: { question: "  Synthetic question  ", expectedOutput: "Answer", metadata: [] },
-      });
-      expect(record.statusCode, record.body).toBe(201);
-      const runs = project + "/processing-runs";
-      opt31Recipe = true;
-      const created = await app.inject({
-        method: "POST",
-        url: runs,
-        headers: { ...headers, "idempotency-key": randomUUID() },
-        payload: {
-          source: { kind: "draft", id: draftId, recordIds: [record.json().record.id] },
-          options: { operation: "clean", instructions: "", allowedFields: ["question"] },
-        },
-      }).finally(() => { opt31Recipe = false; });
-      expect(created.statusCode, created.body).toBe(201);
-      const { id, jobId } = created.json().run;
+      const { run: { id, jobId }, runs } = await queueCleaningRun();
       const runPath = runs + "/" + id;
       if (action === "exhaust")
         await fixtureDb.query("UPDATE job SET max_attempts=1 WHERE id=$1", [jobId]);
