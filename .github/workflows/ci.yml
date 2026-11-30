@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Basic checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend-v3/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci
+          npm ci --prefix frontend-v3
+      - name: Validate public repository and documentation
+        run: |
+          npm run security:check
+          npm run docs:check
+      - name: Type check
+        run: |
+          npm run typecheck
+          npm --prefix frontend-v3 run typecheck
+      - name: Unit tests
+        run: |
+          npm test
+          npm --prefix frontend-v3 test
+      - name: Build application
+        run: npm run build
+
+  integration:
+    name: Critical integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_ENV: test
+      POSTGRES_PASSWORD: synthetic-ci-postgres
+      DATABASE_URL: postgresql://langset:synthetic-ci-postgres@127.0.0.1:1/langset
+      MINIO_ACCESS_KEY: synthetic-ci-access
+      MINIO_SECRET_KEY: synthetic-ci-storage
+      MINIO_BUCKET: langset-ci
+      MINIO_ENDPOINT: 127.0.0.1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Start isolated PostgreSQL and MinIO
+        run: |
+          images=$(docker compose --env-file /dev/null -f compose.yaml config --format json)
+          postgres_image=$(jq -er '.services.postgres.image' <<< "$images")
+          minio_image=$(jq -er '.services.minio.image' <<< "$images")
+          docker run -d --name langset-ci-postgres -p 127.0.0.1::5432 \
+            --tmpfs /var/lib/postgresql/data -e POSTGRES_USER=langset \
+            -e POSTGRES_PASSWORD "$postgres_image"
+          docker run -d --name langset-ci-minio -p 127.0.0.1::9000 --tmpfs /data \
+            -e "MINIO_ROOT_USER=$MINIO_ACCESS_KEY" -e "MINIO_ROOT_PASSWORD=$MINIO_SECRET_KEY" \
+            "$minio_image" server /data
+          pg_address=$(docker port langset-ci-postgres 5432/tcp)
+          minio_address=$(docker port langset-ci-minio 9000/tcp)
+          timeout 120 bash -c '
+            until docker exec langset-ci-postgres pg_isready -h 127.0.0.1 -U langset -d langset &&
+                  curl -fsS --max-time 2 "http://$1/minio/health/live" >/dev/null; do
+              sleep 2
+            done
+          ' _ "$minio_address"
+          {
+            printf 'DATABASE_URL=postgresql://langset:%s@%s/langset\n' "$POSTGRES_PASSWORD" "$pg_address"
+            printf 'MINIO_PORT=%s\n' "${minio_address##*:}"
+          } >> "$GITHUB_ENV"
+      - name: Accounts, collaborative drafts, uploads and regressions
+        run: |
+          npm run db:migrate:dev
+          npx --no-install vitest run \
+            tests/integration/v2-accounts.test.ts \
+            tests/integration/v2-collaborative-draft.test.ts \
+            tests/integration/confirmed-upload.test.ts \
+            tests/integration/regression-suites.test.ts
+      - name: Worker recovery
+        run: |
+          npx --no-install vitest run tests/integration/processing-runs.test.ts \
+            -t 'after a model Worker loses its lease|temporary object-store write outage'
+      - name: Evaluation Webhook and CSV
+        run: |
+          npx --no-install vitest run tests/integration/evaluation-snapshot.test.ts \
+            -t 'EVAL-07 (bounds connection|bounds admission|uses the same|rejects stale|repairs external|revocation|stops an external)|scoped safe CSV|freezes the score checklist'
