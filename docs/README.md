@@ -9,12 +9,15 @@
 | 我想了解什么                     | 文档                                                                    |
 | -------------------------------- | ----------------------------------------------------------------------- |
 | 项目做什么、有哪些功能           | [中文介绍](../README.zh-CN.md)、[English](../README.md)                 |
-| 如何启动、初始化管理员、配置模型 | [启动与配置](getting-started.md)                                        |
+| 如何启动、初始化管理员、配置模型 | [启动与配置](getting-started.md)、[English quick start](quickstart.en.md) |
 | 如何开发正式前端                 | [apps/web](../apps/web/README.md)                                 |
 | 源码、测试和运行入口在哪里 | [当前仓库结构](architecture/repository-layout.md) |
 | 如何贡献、选择检查、提交改动     | [中文贡献指南](../CONTRIBUTING.zh-CN.md)、[English](../CONTRIBUTING.md) |
+| 如何运行单元、集成和浏览器测试   | [测试与 CI](testing.md) |
+| 如何升级自托管实例、排查运行故障 | [升级与故障排查](runbooks/upgrade-and-troubleshooting.md) |
 | 如何从旧单人实例升级账号         | [账号升级运行说明](runbooks/v2-account-upgrade.md)                      |
 | 如何发起评测、查看执行过程及评分     | [评测使用说明](runbooks/evaluation-langfuse-scores.md)                  |
+| 如何查版本变化、反馈问题          | [变更日志](../CHANGELOG.md)、[支持入口](../SUPPORT.md) |
 | 如何报告安全问题                 | [安全政策](../SECURITY.zh-CN.md)                                        |
 
 ## 当前产品与架构
@@ -22,7 +25,7 @@
 | 范围                               | 产品合同                                              | 技术说明                                                       |
 | ---------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------- |
 | 账号、权限与共享草稿               | [v2 PRD](PRD-langset-v2.md)                          | [v2 架构](architecture/langset-v2-architecture.md)            |
-| 选取、模型连接、数据处理和项目助手 | [处理与助手 PRD](PRD-data-selection-and-assistant.md) | [处理与助手架构](architecture/data-selection-and-assistant.md) |
+| 选取、模型连接、数据处理和项目助手 | [处理与助手 PRD](PRD-data-selection-and-assistant.md) | [选取与数据处理](architecture/data-selection-and-assistant.md)、[当前助手运行时](architecture/assistant-rebuild.md) |
 | 评测及 Langfuse 集成 | [评测使用说明](runbooks/evaluation-langfuse-scores.md) | [SDK 与版本合同](architecture/langfuse-sdk-contract.md) |
 | 业务术语                           | [领域词汇](../CONTEXT.md)                             | [架构决策目录](adr/)                                           |
 

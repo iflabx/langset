@@ -4,7 +4,7 @@
 
 ## Reporting issues
 
-Search existing issues first. For a bug, include expected and actual behavior, reproduction steps, the code revision, and relevant screenshots or logs with secrets and private data removed.
+Search existing issues first. See [Support](SUPPORT.md) for usage questions, bug reports, and private security reporting.
 
 For assistant problems, include the ordinary user request and the stage where work stopped: planning, processing, confirmation, saving, or continuation. Distinguish the first error, automatic correction, and any manual intervention. Do not publish model keys, session cookies, private documents, or an entire private conversation.
 
@@ -14,7 +14,7 @@ Discuss new behavior through an issue or an existing approved feature ticket. Us
 
 ## Development setup
 
-Follow the [setup guide](docs/getting-started.md) for accounts, PostgreSQL, MinIO, and the separate model worker. Install both dependency sets:
+Follow the [quick start](docs/quickstart.en.md) or the [full setup guide](docs/getting-started.md) for accounts, PostgreSQL, MinIO, and the separate model Worker. Install the npm workspaces from the repository root:
 
 ```bash
 npm ci
@@ -36,7 +36,7 @@ Choose checks for the behavior changed:
 | Evaluation | Focused tests for request mapping, execution receipts, or score and trace retrieval, depending on the change. Use `npm run test:evaluation-sdk` for changes to the Langfuse SDK contract. |
 | Assistant or model processing | Real SDK-path regressions for affected preparation, execution, correction, saving, and recovery; bounded live-model verification only within an agreed budget. |
 
-Unit and integration entry points are `npm test` and `npm run test:integration`. Run database and object-storage tests in an isolated instance. Model tests must preserve previous results and budgets, record actual requests, and distinguish automated tests from observed browser results.
+See [Testing and CI](docs/testing.md) for unit, integration, and browser commands and the checks GitHub runs. Run database and object-storage tests against isolated services. Model tests must preserve previous results and budgets, record actual requests, and distinguish automated tests from observed browser results.
 
 ## Pull requests
 

@@ -17,8 +17,8 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@langset/contracts": "0.2.0",
-    "@langset/shared": "0.2.0",
+    "@langset/contracts": "0.3.0",
+    "@langset/shared": "0.3.0",
     "@assistant-ui/react": "0.15.31",
     "@hookform/resolvers": "^5.2.2",
     "@noble/hashes": "1.8.0",

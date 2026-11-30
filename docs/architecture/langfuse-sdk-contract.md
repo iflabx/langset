@@ -49,7 +49,7 @@ v5 hosted dataset helper 读取 `/api/public/v2/datasets` 和分页 dataset item
 
 对 LangSet 新同步的评测数据，使用 `langset-answer-object-v1` 映射。期望输出放入 `expectedOutput.answer`，实际输出放入根观测的 `output.answer`。v3.162.0 会解析顶层 JSON 文本，对象内的 `"4"`、`"004"` 和空字符串仍是文本。数字、布尔值及显式空值保留原类型。省略期望输出与对象内的 `null` 是不同状态。
 
-同步、运行和结果读取复用 `src/evaluation/langfuse-answer.ts`，按已保存的映射版本取值。格式不符需要报告映射错误。历史运行和外部绑定数据集按其原映射读取。发送给应用的输入独立于评测输出的包装。
+同步、运行和结果读取复用 [答案映射模块](../../packages/application/src/evaluation/langfuse-answer.ts)，按已保存的映射版本取值。格式不符需要报告映射错误。历史运行和外部绑定数据集按其原映射读取。发送给应用的输入独立于评测输出的包装。
 
 确定性评分从实际输出和期望输出分别读取 `answer`。配置 Langfuse 托管评分时，需在各自数据来源核对 `$.answer` 的实际变量渲染，再启用该映射的规则。具体字段和检查边界见[数据与读取合同](#数据与读取合同)。
 

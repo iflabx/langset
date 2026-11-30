@@ -1,6 +1,6 @@
 # LangSet
 
-[English](README.md) · [文档导航](docs/README.md) · [启动与配置](docs/getting-started.md)
+[English](README.md) · [启动与配置](docs/getting-started.md) · [文档导航](docs/README.md) · [变更日志](CHANGELOG.md)
 
 LangSet 是团队制作测试集、评测智能体和验证回归的工作区。可以从原始资料整理出测试题，发布可复用的版本，用同一套题比较两次运行，再把待改进或需要保持的题纳入下一版验收。从评测报告和回归结果可以查到当时使用的测试集版本及原题来源。
 
@@ -30,7 +30,7 @@ LangSet 是团队制作测试集、评测智能体和验证回归的工作区。
 
 [启动说明](docs/getting-started.md)包含 Docker Compose 安装、首个管理员初始化、模型 Worker 配置和源码开发命令。源码开发使用 Node.js 24。默认 Compose 配置要求显式凭据，测试身份默认关闭。
 
-开启账号模式的空实例首次访问时会进入管理员初始化。已有实例使用原账号登录。旧单人实例升级时，按说明绑定管理员。 [账号升级说明](docs/runbooks/v2-account-upgrade.md)
+已有实例的版本升级、数据备份与运行故障定位见[升级与排查手册](docs/runbooks/upgrade-and-troubleshooting.md)。
 
 ## 架构
 
@@ -43,7 +43,7 @@ LangSet 是团队制作测试集、评测智能体和验证回归的工作区。
 | PostgreSQL       | 账号、项目状态、草稿、版本、作业、助手进度和评测结果。                              |
 | MinIO            | 原始文件、处理产物和导出文件。                                                      |
 
-项目助手使用 AI SDK 和 OpenAI 兼容模型接口，应用负责持久化要求、执行进度、预算和真实业务回执，业务操作受当前用户权限约束。细节见[架构说明](docs/architecture/data-selection-and-assistant.md)和[运行时 ADR](docs/adr/0014-project-agent-and-processing-runtime.md)。
+项目助手使用 Deep Agents TypeScript、LangGraph 和 LangChain 接入 OpenAI 兼容模型。数据处理和模型连接检查使用 AI SDK。LangSet 持久化执行进度、预算和业务回执，并为业务操作校验当前用户权限。 [助手运行时](docs/architecture/assistant-rebuild.md) · [运行时决策](docs/adr/0015-assistant-rebuild-boundaries.md)
 
 ## 仓库结构
 
@@ -54,16 +54,17 @@ LangSet 是团队制作测试集、评测智能体和验证回归的工作区。
 | `apps/worker/` | 任务领取、执行与结算。 |
 | `packages/` | [业务用例、领域规则、基础设施适配和共享代码](docs/architecture/repository-layout.md)。 |
 | `tests/`    | 单元、集成与浏览器测试。                                     |
+| `infra/docker/` | Dockerfile 和 Compose 配置。 |
 | `docs/`     | [文档导航](docs/README.md)、产品合同、架构、运行说明和调研。 |
 | `.scratch/` | 功能规格、tickets 与开发证据，仅本地保存，不随公开源码分发。 |
 
 ## 当前状态
 
-本页以当前检出的代码为准。已发布版本以仓库 Tag 和 Release 为准。项目助手仍标为试用。
+本页以当前检出的代码为准。[变更日志](CHANGELOG.md)记录已打 Tag 的版本和最新 Tag 之后合入 `main` 的变化。项目助手仍标为试用。
 
 ## 贡献与安全
 
-参见[贡献指南](CONTRIBUTING.zh-CN.md)、[行为准则](CODE_OF_CONDUCT.zh-CN.md)和[安全报告方式](SECURITY.zh-CN.md)。不要提交模型密钥、会话 Cookie、部署凭据或私有数据集；提交前运行 `npm run security:check`，原始验收材料仅本地保存。
+开发和验证见[贡献指南](CONTRIBUTING.zh-CN.md)、[测试与 CI](docs/testing.md)和[行为准则](CODE_OF_CONDUCT.zh-CN.md)。使用问题和缺陷走[支持入口](SUPPORT.md)，漏洞按[安全政策](SECURITY.zh-CN.md)私下报告。
 
 本项目采用 [Apache-2.0](LICENSE) 许可证。
 

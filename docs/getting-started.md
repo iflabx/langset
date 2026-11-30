@@ -1,6 +1,6 @@
 # 启动与配置
 
-[项目介绍](../README.zh-CN.md) · [文档导航](README.md)
+[项目介绍](../README.zh-CN.md) · [English quick start](quickstart.en.md) · [文档导航](README.md)
 
 本文针对当前检出代码，示例命令使用 Bash。需要 Docker Engine、Docker Compose v2，以及首次构建时可访问容器镜像仓库和 npm。源码开发使用 Node.js 24 和 npm。
 
@@ -21,9 +21,25 @@ cd langset
 
 先复制 `.env.example` 为本实例私有的 `.env`。分别用 `openssl rand -hex 32` 生成数据库密码和 MinIO 密钥，填写 `POSTGRES_PASSWORD`、`MINIO_SECRET_KEY`；将 `DATABASE_URL` 填为 `postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@postgres:5432/<POSTGRES_DB>`，使用同一组数据库配置。示例中的尖括号是占位符。随机十六进制密码可直接用于 URL；使用其他字符时须正确 URL 编码。`MINIO_ACCESS_KEY` 是对象存储账号名。
 
-Linux 上执行 `chmod 600 .env`，本地覆盖文件 `compose.local.yaml` 也不提交 Git。已有实例保留当前凭据及数据卷；修改环境变量不会自动更改 PostgreSQL 内部已有账号密码，不能在升级时随意生成新密码。首个管理员在浏览器中设置密码，没有默认管理员测试密码。
+Linux 上执行 `chmod 600 .env`，本地覆盖文件 `compose.local.yaml` 也不提交 Git。已有实例沿用当前凭据和数据卷。修改环境变量不会自动更改 PostgreSQL 内部已有账号密码。首个管理员在浏览器中设置密码。
 
-下面是**全新、隔离的本地开发实例**的补充配置。已有部署应继续使用自己的配置、项目名和数据卷；旧单人实例先阅读[账号升级说明](runbooks/v2-account-upgrade.md)。生产部署以 [生产配置模板](../compose.production.example.yaml)为起点，配置真实凭据和访问地址；该模板仍需补充模型 Worker 及共享加密密钥，不能将本地示例直接作为生产配置。
+下面的命令用于新建的本地实例。基础 Compose 固定了网络与卷名，同一主机上的其他实例需在覆盖文件中使用独立资源。已有部署沿用自己的配置、项目名和数据卷。 [升级与故障排查](runbooks/upgrade-and-troubleshooting.md)
+
+[生产配置模板](../compose.production.example.yaml)与基础文件叠加使用。配置独立的 `COMPOSE_PROJECT_NAME`、部署凭据、`APP_ORIGIN` 和 `GIT_SHA`。运行模型处理或评测时，还需按下文配置加密密钥和相应的出站网络，模型处理另外需要模型 Worker。
+
+## 启动基础实例
+
+只使用账号、原始数据和手动编辑时，可先启动基础服务：
+
+```bash
+export GIT_SHA=$(git rev-parse HEAD)
+docker compose -f compose.yaml config --quiet
+docker compose -f compose.yaml up -d --build
+docker compose -f compose.yaml ps
+curl -fsS http://127.0.0.1:3000/health/ready
+```
+
+Web 在提供服务前先执行数据库迁移。就绪后访问 [本地页面](http://127.0.0.1:3000)，按提示创建首个管理员，再使用邮箱和密码登录。默认只有回环地址可访问。
 
 ## 启动本地账号与模型功能
 
@@ -43,7 +59,7 @@ Linux 上执行 `chmod 600 .env`，本地覆盖文件 `compose.local.yaml` 也�
 
    这是加密模型 API key 的部署密钥，不是模型服务的 API key。Web 与模型 Worker 必须使用同一密钥；重启时保留它，备份时连同部署配置妥善保管。
 
-2. 在仓库根目录创建本地配置 `compose.local.yaml`：
+2. 在仓库根目录创建本地配置 `compose.local.yaml`。已有覆盖文件时，将需要的设置合入其中并保留原有实例配置：
 
    ```yaml
    services:
@@ -75,12 +91,10 @@ Linux 上执行 `chmod 600 .env`，本地覆盖文件 `compose.local.yaml` 也�
    docker compose -f compose.yaml -f compose.local.yaml config --quiet
    docker compose -f compose.yaml -f compose.local.yaml up -d --build
    docker compose -f compose.yaml -f compose.local.yaml ps
-   curl http://127.0.0.1:3000/health/ready
+   curl -fsS http://127.0.0.1:3000/health/ready
    ```
 
    Web 启动时先执行数据库迁移。就绪探针默认提供 90 秒启动宽限，之后按原间隔和重试次数检查。两个 Worker 在 Web 就绪后自动启动。若存量数据的迁移需要更长时间，可在该实例的 `.env` 中按演练耗时设置 `WEB_HEALTH_START_PERIOD`，例如 `180s`。迁移命令退出失败时，检查 Web 容器日志定位错误。
-
-   访问 [本地页面](http://127.0.0.1:3000)，空实例创建首个管理员，随后使用邮箱和密码登录。注册普通账号后，由管理员在项目中管理成员权限。
 
    `/health/ready` 核对 Web、PostgreSQL 与 MinIO，返回的 `git_sha` 应对应启动时记录的代码提交。模型连通性和任务消费还需在设置及小规模处理流程中单独核对。
 
@@ -114,7 +128,7 @@ PostgreSQL 和 MinIO 数据保存在各自卷中。升级与备份应保留二�
 
 ## 源码开发
 
-安装服务端与正式前端依赖：
+在仓库根目录一次性安装所有工作区依赖：
 
 ```bash
 npm ci
@@ -134,4 +148,4 @@ npm run dev
 WORKER_TASK_GROUP=model npm run dev:worker
 ```
 
-Web 默认提供已构建的 `dist/web`。前端热更新与 API 代理见[正式前端说明](../apps/web/README.md)。按改动选择检查，命令及贡献要求见[贡献指南](../CONTRIBUTING.zh-CN.md)。
+Web 默认提供已构建的 `dist/web`。前端热更新与 API 代理见[正式前端说明](../apps/web/README.md)。开发验证见[测试与 CI](testing.md)。
