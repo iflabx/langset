@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
+const root = fileURLToPath(new URL("../..", import.meta.url));
 const files = execFileSync("git", ["ls-files", "-z"], {
   cwd: root,
   encoding: "utf8",
@@ -14,7 +14,7 @@ const tracked = new Set(files);
 const problems = [];
 for (const file of files.filter((f) => f.endsWith(".md"))) {
   const text = readFileSync(
-    new URL(file, new URL("../", import.meta.url)),
+    new URL(file, new URL("../../", import.meta.url)),
     "utf8",
   );
   let inFence = false;

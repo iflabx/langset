@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const root = new URL("../", import.meta.url);
+const root = new URL("../../", import.meta.url);
 const present = readdirSync(root).filter((name) =>
   /^vite\.config\.[cm]?[jt]s$/u.test(name),
 );
@@ -44,7 +44,7 @@ rejectReferences(
     "*.yaml",
     "Dockerfile*",
     ".dockerignore",
-    ":!scripts/check-frontend-boundary.mjs",
+    ":!scripts/checks/check-frontend-boundary.mjs",
   ],
   "Historical frontend references found",
 );

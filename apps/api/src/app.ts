@@ -22,7 +22,6 @@ import { registerExternalEvaluations } from "./routes/evaluation-external.js";
 import { registerEvaluationRuns } from "./routes/evaluation-runs.js";
 import { registerEvaluationSettings } from "./routes/evaluation-settings.js";
 import { registerEvaluationSnapshots } from "./routes/evaluation-snapshots.js";
-import { registerHistoricalRoutes } from "./routes/historical.js";
 import { registerMaterials } from "./routes/materials.js";
 import { registerModelConnection } from "./routes/model-connection.js";
 import { registerProjects } from "./routes/projects.js";
@@ -80,7 +79,7 @@ export async function buildApp(
   });
 
   const writeAllowed = createWriteGuard(config);
-  const deletionGuards = createDeletionGuards(db);
+  const enforceDeletionLock = createDeletionGuards(db);
   const authenticate = registerAccounts({
     app,
     db,
@@ -88,7 +87,7 @@ export async function buildApp(
     now,
     legacyTestBootstrap,
     writeAllowed,
-    enforceDeletionLock: deletionGuards.enforceDeletionLock,
+    enforceDeletionLock,
   });
   const publishInitial = registerVersions({
     db,
@@ -149,17 +148,6 @@ export async function buildApp(
     writeAllowed,
     dispatch: !dependencies.disableAssistantRuntimeDispatch,
     summaryTokens: dependencies.assistantRuntimeSummaryTokens,
-  });
-  // The transport hooks retain the existing boundary around retired routes.
-  registerHistoricalRoutes({
-    app,
-    db,
-    artifacts,
-    config,
-    now,
-    authenticate,
-    writeAllowed,
-    deletionGuards,
   });
 
   return app;

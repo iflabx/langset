@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
+const root = fileURLToPath(new URL("../..", import.meta.url));
 const output = `${root}/THIRD_PARTY_NOTICES.md`;
 const packages = new Map();
 
@@ -19,7 +19,7 @@ const content = `# Third-Party Notices\n\nLangSet does not distribute \`node_mod
 
 if (process.argv.includes("--check")) {
   if ((await readFile(output, "utf8")) !== content)
-    throw new Error("THIRD_PARTY_NOTICES.md is stale; run node scripts/generate-third-party-notices.mjs");
+    throw new Error("THIRD_PARTY_NOTICES.md is stale; run node scripts/checks/generate-third-party-notices.mjs");
 } else {
   await writeFile(output, content);
 }

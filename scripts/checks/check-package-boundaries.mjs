@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 import ts from "typescript";
 
-const root = new URL("../", import.meta.url);
+const root = new URL("../../", import.meta.url);
 const dependencies = {
   application: [
     "application",

@@ -457,5 +457,24 @@ export function registerAssistantRuntime({
         };
       }),
   );
+  // Legacy history is served by HistoryStore through assistant-runtime, never by the retired executor.
+  app.all(
+    "/api/projects/:projectId/assistant/*",
+    { preHandler: authenticate },
+    (_req, reply) =>
+      reply.code(410).send({ error: { code: "assistant_runtime_retired" } }),
+  );
+  app.all(
+    "/api/projects/:projectId/assistant-validation",
+    { preHandler: authenticate },
+    (_req, reply) =>
+      reply.code(410).send({ error: { code: "assistant_runtime_retired" } }),
+  );
+  app.all(
+    "/api/projects/:projectId/assistant-validation/*",
+    { preHandler: authenticate },
+    (_req, reply) =>
+      reply.code(410).send({ error: { code: "assistant_runtime_retired" } }),
+  );
   return host;
 }

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
+const root = fileURLToPath(new URL("../..", import.meta.url));
 const files = execFileSync("git", ["ls-files", "-z"], {
   cwd: root,
   encoding: "utf8",
@@ -24,7 +24,7 @@ for (const path of files) {
     problems.push(`${path}: private/generated file is tracked`);
     continue;
   }
-  const bytes = readFileSync(new URL(path, new URL("../", import.meta.url)));
+  const bytes = readFileSync(new URL(path, new URL("../../", import.meta.url)));
   if (bytes.includes(0)) continue;
   const text = bytes.toString("utf8");
   // Conservative patterns: report locations only; never print credential values.

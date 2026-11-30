@@ -34,7 +34,7 @@ jobs:
           npm run security:check
           npm run docs:check
           npm run frontend:boundary:check
-          node scripts/check-package-boundaries.mjs
+          node scripts/checks/check-package-boundaries.mjs
       - name: Type check
         run: |
           npm run typecheck
@@ -46,7 +46,7 @@ jobs:
       - name: Build application
         run: npm run build
       - name: Build runtime image
-        run: docker build .
+        run: docker build -f infra/docker/Dockerfile .
 
   integration:
     name: Critical integration tests

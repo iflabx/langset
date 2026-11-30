@@ -335,7 +335,7 @@ if (process.argv[2] === "create") await createFixture();
 else if (process.argv[2] === "verify") await verifyFixture();
 else {
   console.error(
-    "Usage: node scripts/persistence-check.mjs create|verify <state.json>",
+    "Usage: node scripts/maintenance/persistence-check.mjs create|verify <state.json>",
   );
   process.exitCode = 2;
 }

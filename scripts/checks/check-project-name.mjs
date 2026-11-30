@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
+const root = fileURLToPath(new URL("../..", import.meta.url));
 const files = execFileSync("git", ["ls-files", "-z"], {
   cwd: root,
   encoding: "utf8",
@@ -15,7 +15,7 @@ let retainedLines = 0;
 
 for (const path of files) {
   if (legacyName.test(path)) problems.push(`${path}: legacy filename`);
-  const bytes = readFileSync(new URL(path, new URL("../", import.meta.url)));
+  const bytes = readFileSync(new URL(path, new URL("../../", import.meta.url)));
   if (bytes.includes(0)) continue;
   for (const [index, line] of bytes
     .toString("utf8")

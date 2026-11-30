@@ -25,10 +25,6 @@ export async function configureRequestTransport(
     ) ||
     /^\/api\/projects\/[^/]+\/transformation-runs(?:\/|$)/u.test(url) ||
     /^\/api\/projects\/[^/]+\/deliveries(?:\/|$)/u.test(url);
-  app.addHook("onRoute", (route) => {
-    if (typeof route.url === "string" && retiredPublicRoute(route.url))
-      route.url = `/internal/retired${route.url}`;
-  });
   app.addHook("onRequest", async (request, reply) => {
     const path = request.url.split("?", 1)[0];
     const publicPath = path.replace(/^\/internal\/retired/u, "");

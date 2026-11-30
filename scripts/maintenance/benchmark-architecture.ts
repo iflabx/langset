@@ -9,7 +9,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
-import type { LangSetApp } from "../apps/api/src/app.js";
+import type { LangSetApp } from "../../apps/api/src/app.js";
 
 const adminPassword = "B!" + randomUUID() + "a1";
 const editorPassword = "B!" + randomUUID() + "e1";
@@ -28,13 +28,13 @@ function sourceFile(current: string, historical: string) {
 }
 const { buildApp } = (await import(
   pathToFileURL(sourceFile("apps/api/src/app.ts", "src/server/app.ts")).href
-)) as typeof import("../apps/api/src/app.js");
+)) as typeof import("../../apps/api/src/app.js");
 const { migrate } = (await import(
   pathToFileURL(sourceFile("packages/application/src/db/migrate.ts", "src/db/migrate.ts")).href
-)) as typeof import("../packages/application/src/db/migrate.js");
+)) as typeof import("../../packages/application/src/db/migrate.js");
 const { loadConfig } = (await import(
   pathToFileURL(sourceFile("packages/infrastructure/src/config.ts", "src/config.ts")).href
-)) as typeof import("../packages/infrastructure/src/config.js");
+)) as typeof import("../../packages/infrastructure/src/config.js");
 const config = loadConfig();
 assert(
   config.databaseUrl.includes("@postgres:5432/langset"),
@@ -169,7 +169,7 @@ async function loadBurst(
   sessions: Session[],
 ) {
   const snapshot = await request("GET", draftUrl, sessions[0]);
-  const child = fork("scripts/architecture-load-client.mjs", [], {
+  const child = fork("scripts/maintenance/architecture-load-client.mjs", [], {
     stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
   await new Promise<void>((done, fail) => {

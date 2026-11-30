@@ -317,17 +317,7 @@ export function createDeletionGuards(db: Database) {
     return reply.code(409).send({ error: { code } });
   }
 
-  return {
-    enforceDeletionLock,
-    hasDeletionLock,
-    hasAssetDeletionLock,
-    hasParsedViewDeletionLock,
-    hasDraftDeletionLock,
-    hasCandidateDeletionLock,
-    hasVersionDeletionLock,
-    hasRunDeletionLock,
-    deletionLocked,
-  };
+  return enforceDeletionLock;
 }
 
 export async function integrityBlocked(
