@@ -3,7 +3,7 @@ import {
   pureControlAction,
   explicitResumeRequest,
   explicitProcessingRoundRequest,
-} from "../../src/assistant-rebuild/control-intent.js";
+} from "../../packages/contracts/src/control-intent.js";
 
 describe("continuation authorization", () => {
   it.each([

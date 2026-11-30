@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isPauseRequest } from "../../src/shared/assistant-control.js";
+import { isPauseRequest } from "../../packages/shared/src/assistant-control.js";
 describe("standalone pause control", () => {
   it.each(["先停一下。", "暂停", "请暂停当前任务", "先停止吧"])(
     "accepts %s",

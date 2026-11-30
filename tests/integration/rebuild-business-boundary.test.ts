@@ -1,21 +1,21 @@
-import * as operationBoundary from "../../src/operations/commit.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { runProcessing } from "../../src/processing/execute.js";
-import { acceptProcessingResults } from "../../src/processing/accept.js";
+import * as operationBoundary from "../../packages/application/src/operations/commit.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { runProcessing } from "../../packages/application/src/processing/execute.js";
+import { acceptProcessingResults } from "../../packages/application/src/processing/accept.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { createSharedDraft } from "../../src/drafts/create.js";
-import { withOperationScope } from "../../src/operations/commit.js";
-import { runtimeOperationScope } from "../../src/assistant-rebuild/operation-scope.js";
-import { legacyOperationScope } from "../../src/assistant/fence.js";
-import { rebuildSchema } from "../../src/assistant-rebuild/schema.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { createSharedDraft } from "../../packages/application/src/drafts/create.js";
+import { withOperationScope } from "../../packages/application/src/operations/commit.js";
+import { runtimeOperationScope } from "../../packages/application/src/assistant-rebuild/operation-scope.js";
+import { legacyOperationScope } from "../../packages/application/src/assistant/fence.js";
+import { rebuildSchema } from "../../packages/application/src/assistant-rebuild/schema.js";
 
 // No legacy planning/dispatch may be needed by the manual business flows below.
-vi.mock("../../src/assistant/agent.js", () => ({
+vi.mock("../../packages/application/src/assistant/agent.js", () => ({
   executeAssistantTurn: vi.fn(() => {
     throw Error("legacy_dispatch_disabled");
   }),

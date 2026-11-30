@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 
 import { describe, expect, it } from "vitest";
 
-import { parseUtf8Csv } from "../../src/parser/csv.js";
+import { parseUtf8Csv } from "../../packages/domain/src/parser/csv.js";
 
 describe("UTF-8 CSV Parser Adapter", () => {
   it("emits canonical Source Records with stable locators and hashes", async () => {

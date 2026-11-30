@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   classifyToolFailure,
   chargeRepairRequest,
-} from "../../src/assistant/tool-repair.js";
+} from "../../packages/application/src/assistant/tool-repair.js";
 import {
   appendObservation,
   turnDiagnostics,
-} from "../../src/assistant/diagnostics.js";
+} from "../../packages/application/src/assistant/diagnostics.js";
 import {
   assertDeliveryRepair,
   reviseDeliveryGoals,
-} from "../../src/assistant/delivery-plan.js";
+} from "../../packages/application/src/assistant/delivery-plan.js";
 const goal = (name: string, count = 2) => ({
   name,
   count,

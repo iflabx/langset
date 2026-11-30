@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { WorkspaceStore } from "../../src/assistant-rebuild/workspace-store.js";
-import { FORMAL_RUNTIME_VERSION } from "../../src/assistant-rebuild/session-contract.js";
-import { sessionTools } from "../../src/assistant-rebuild/session-tools.js";
+import { WorkspaceStore } from "../../packages/application/src/assistant-rebuild/workspace-store.js";
+import { FORMAL_RUNTIME_VERSION } from "../../packages/application/src/assistant-rebuild/session-contract.js";
+import { sessionTools } from "../../packages/application/src/assistant-rebuild/session-tools.js";
 function fixture(extracted: any) {
   const guard = vi.fn(async () => {});
   const query = vi.fn(async (..._args: any[]) => ({

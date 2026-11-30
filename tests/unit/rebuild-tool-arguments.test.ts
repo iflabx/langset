@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { normalizeToolArguments } from "../../src/assistant-rebuild/tool-arguments.js";
-import { sourceSchema } from "../../src/assistant-rebuild/session-contract.js";
-import { sessionFeedback } from "../../src/assistant-rebuild/session-feedback.js";
+import { normalizeToolArguments } from "../../packages/application/src/assistant-rebuild/tool-arguments.js";
+import { sourceSchema } from "../../packages/application/src/assistant-rebuild/session-contract.js";
+import { sessionFeedback } from "../../packages/application/src/assistant-rebuild/session-feedback.js";
 const schema = z
   .object({
     source: sourceSchema,

@@ -1,8 +1,8 @@
-import { requestedDeliveryShape } from "../../src/assistant/delivery-plan.js";
+import { requestedDeliveryShape } from "../../packages/application/src/assistant/delivery-plan.js";
 import { describe, it, expect } from "vitest";
-import { deliveryRequest } from "../../src/assistant/delivery-request.js";
-import { reconcileExecutionConfirmations } from "../../src/assistant/receipts.js";
-import { assistantFailure } from "../../src/assistant/diagnostics.js";
+import { deliveryRequest } from "../../packages/application/src/assistant/delivery-request.js";
+import { reconcileExecutionConfirmations } from "../../packages/application/src/assistant/receipts.js";
+import { assistantFailure } from "../../packages/application/src/assistant/diagnostics.js";
 const goals = [
   { id: "a", name: "查物流测试集" },
   { id: "b", name: "改地址测试集" },

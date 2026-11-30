@@ -4,7 +4,7 @@ import {
   instructionContext,
   deliveryExecution,
   type Delivery,
-} from "../../src/assistant-rebuild/session-contract.js";
+} from "../../packages/application/src/assistant-rebuild/session-contract.js";
 const rules = (): Delivery => ({
   id: "delivery-a",
   status: "active",

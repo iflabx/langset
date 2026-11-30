@@ -1,4 +1,4 @@
-import { effectiveOperationInput } from "../../src/assistant/operation-input.js";
+import { effectiveOperationInput } from "../../packages/application/src/assistant/operation-input.js";
 import { describe, it, expect } from "vitest";
 import {
   createBudgetLedger,
@@ -9,7 +9,7 @@ import {
   repairIdentity,
   progressFacts,
   progressKey,
-} from "../../src/assistant/budget-ledger.js";
+} from "../../packages/application/src/assistant/budget-ledger.js";
 const scope = { taskId: "task-a", actorId: "owner", revision: 2 };
 const fixture = () =>
   ({

@@ -3,10 +3,10 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { hashPassword } from "../../src/security/password.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { hashPassword } from "../../packages/infrastructure/src/security/password.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 async function waitFor(
   request: () => Promise<{ json: () => any }>,
@@ -32,7 +32,7 @@ describe("Ticket 08 version lifecycle", () => {
     db = createPool(loadConfig().databaseUrl);
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
     const login = await app.inject({

@@ -4,12 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { trace, context } from "@opentelemetry/api";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import { startActiveObservation } from "@langfuse/tracing";
-import { createEvaluationSdkRuntime } from "../../src/evaluation/langfuse-sdk.js";
+import { createEvaluationSdkRuntime } from "../../packages/application/src/evaluation/langfuse-sdk.js";
 
 import {
   encodeLangfuseAnswer,
   readLangfuseAnswer,
-} from "../../src/evaluation/langfuse-answer.js";
+} from "../../packages/application/src/evaluation/langfuse-answer.js";
 
 type Json = Record<string, any>;
 

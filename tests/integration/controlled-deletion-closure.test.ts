@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
 
 type Asset = {
   id: string;
@@ -426,7 +426,7 @@ describe("Ticket 14 complete lineage and unaffected-version closure", () => {
     app = await buildApp();
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
     await login();

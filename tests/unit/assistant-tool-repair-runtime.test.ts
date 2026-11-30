@@ -5,7 +5,7 @@ import {
   argumentRepair,
   redactRepairInput,
   repairInputSummary,
-} from "../../src/assistant/tool-repair.js";
+} from "../../packages/application/src/assistant/tool-repair.js";
 
 vi.mock("ai", async (original) => ({
   ...(await original<typeof import("ai")>()),

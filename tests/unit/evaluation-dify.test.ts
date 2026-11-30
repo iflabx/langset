@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { callDify, readDifyStream } from "../../src/evaluation/dify.js";
+import { callDify, readDifyStream } from "../../packages/application/src/evaluation/dify.js";
 
 const frame = (value: object) => "data: " + JSON.stringify(value) + "\r\n\r\n";
 const message = frame({

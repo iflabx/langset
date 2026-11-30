@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   hasNoEffect,
   unresolvedFailure,
-} from "../../src/assistant/receipts.js";
+} from "../../packages/application/src/assistant/receipts.js";
 const binding = { revision: 1, stepId: "one", deliveryId: "a" };
 const failure = {
   name: "generate_candidates",

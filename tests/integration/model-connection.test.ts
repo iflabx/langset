@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 
 const origin = "http://127.0.0.1:4217";
 const databaseName = `model_${randomUUID().replaceAll("-", "")}`;
@@ -320,7 +320,7 @@ describe("administrator model connection", () => {
     });
   });
   it("OPT45 model request identity stays internal and reaches each actual fetch", async () => {
-    const { configuredModel } = await import("../../src/model/connection.js");
+    const { configuredModel } = await import("../../packages/application/src/model/connection.js");
     const { generateText } = await import("ai");
     const { vi } = await import("vitest");
     const current = (
@@ -451,7 +451,7 @@ describe("administrator model connection", () => {
     expect(rotated.statusCode, rotated.body).toBe(200);
     expect(rotated.json().defaults.assistant).toBe(defaults.assistant);
     const { resolveModelRevision, configuredModel, availableModelConnection } =
-      await import("../../src/model/connection.js");
+      await import("../../packages/application/src/model/connection.js");
     const { generateText } = await import("ai");
     const db = createPool(databaseUrl);
     try {

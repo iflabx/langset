@@ -4,11 +4,11 @@ import {
   standardMessages,
   listPartFromPath,
   mappedListEntries,
-} from "../../src/evaluation/input-mapping.js";
+} from "../../packages/contracts/src/input-mapping.js";
 import {
   prepareExternalInputs,
   externalInputMapping,
-} from "../../src/evaluation/external-input.js";
+} from "../../packages/application/src/evaluation/external-input.js";
 const rows = (inputs: unknown[]) =>
   inputs.map((input, i) => ({ id: String(i), input, metadata: {} }));
 const prepare = (inputs: unknown[], rules: any[] = []) =>

@@ -1,27 +1,27 @@
 import { readFile } from "node:fs/promises";
 import { unzipSync, strFromU8 } from "fflate";
 import { chromium, expect as browserExpect } from "@playwright/test";
-import * as draftModule from "../../src/drafts/operations.js";
-import { draftTools } from "../../src/assistant-rebuild/draft-tools.js";
+import * as draftModule from "../../packages/application/src/drafts/operations.js";
+import { draftTools } from "../../packages/application/src/assistant-rebuild/draft-tools.js";
 
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
 
 import { sendFormalCompletion } from "../support/formal-completion.js";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 import {
   FormalSessionHost,
   type ModelAttempt,
   type ModelOutcome,
-} from "../../src/assistant-rebuild/session-host.js";
+} from "../../packages/application/src/assistant-rebuild/session-host.js";
 
-import { rebuildSchema } from "../../src/assistant-rebuild/schema.js";
-vi.mock("../../src/assistant/agent.js", () => ({
+import { rebuildSchema } from "../../packages/application/src/assistant-rebuild/schema.js";
+vi.mock("../../packages/application/src/assistant/agent.js", () => ({
   executeAssistantTurn: () => {
     throw Error("legacy_dispatch_disabled");
   },
@@ -1370,7 +1370,7 @@ describe("REBUILD-06 draft/selection/version public flows", () => {
         status,
       ]);
       await db.query(
-        (await import("../../src/assistant-rebuild/lifecycle-schema.js"))
+        (await import("../../packages/application/src/assistant-rebuild/lifecycle-schema.js"))
           .lifecycleSchema,
       );
       expect(await messages()).toEqual(before);

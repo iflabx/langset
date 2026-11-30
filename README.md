@@ -20,11 +20,11 @@ LangSet is a workspace for building test datasets, evaluating agents, and runnin
 ## Run your first evaluation
 
 1. Sign in and open a project. Under **Data Management → Test Sets**, choose a published version. If you just have a file, import it as source material, add a few cases to a draft, and publish the draft.
-2. An administrator connects and checks the target application under **Settings**. For scoring, check the project's Langfuse connection. To run selected evaluators on demand, configure their trigger rules first. [Evaluation guide](docs/runbooks/evaluation-langfuse-scores.md) · [On-demand scoring setup](frontend-v3/src/help/articles/scoring-setup.md)
+2. An administrator connects and checks the target application under **Settings**. For scoring, check the project's Langfuse connection. To run selected evaluators on demand, configure their trigger rules first. [Evaluation guide](docs/runbooks/evaluation-langfuse-scores.md) · [On-demand scoring setup](apps/web/src/help/articles/scoring-setup.md)
 3. Start an evaluation from the version page, choose the target application, and try one case. Open the run under **Evaluations** to inspect the answer and available execution details. When scoring is complete, review the score and its reason.
 4. To compare an upgrade, repeat the run with the same version and test cases. Under **Evaluations → Agent Comparison**, select the baseline and comparison runs. Add cases you want to track to **Regression Testing** for the next acceptance run.
 
-Open **Help** above **Settings** in the application sidebar, or go to `/help` on your LangSet instance. The in-app guides cover imports, evaluation, and regression workflows. Search for the task or the symptom you see, such as a missing score. [Dify setup](frontend-v3/src/help/articles/dify.md) · [LangChain setup](frontend-v3/src/help/articles/langchain-tools.md) · [Agent comparison](frontend-v3/src/help/articles/agent-compare.md) · [Regression testing](frontend-v3/src/help/articles/regression-guide.md)
+Open **Help** above **Settings** in the application sidebar, or go to `/help` on your LangSet instance. The in-app guides cover imports, evaluation, and regression workflows. Search for the task or the symptom you see, such as a missing score. [Dify setup](apps/web/src/help/articles/dify.md) · [LangChain setup](apps/web/src/help/articles/langchain-tools.md) · [Agent comparison](apps/web/src/help/articles/agent-compare.md) · [Regression testing](apps/web/src/help/articles/regression-guide.md)
 
 ## Getting started
 
@@ -36,7 +36,7 @@ A new account-enabled instance opens administrator setup on first access. Existi
 
 | Component           | Responsibility                                                                                  |
 | ------------------- | ----------------------------------------------------------------------------------------------- |
-| React Web           | The formal frontend in `frontend-v3/`, with TanStack Router, TanStack Query, and Tailwind CSS.  |
+| React Web           | The formal frontend in `apps/web/`, with TanStack Router, TanStack Query, and Tailwind CSS.  |
 | Fastify Web service | Authentication, project permissions, business APIs, assistant requests, and the built frontend. |
 | Ordinary Worker     | Dataset, evaluation, and cleanup jobs.                                                          |
 | Model Worker        | Model-processing jobs, using the same worker entry point with `WORKER_TASK_GROUP=model`.        |
@@ -47,13 +47,15 @@ The assistant uses AI SDK with an OpenAI-compatible provider. The application pe
 
 ## Repository map
 
-| Path           | Contents                                                                                        |
-| -------------- | ----------------------------------------------------------------------------------------------- |
-| `frontend-v3/` | Formal frontend; its [README](frontend-v3/README.md) explains local commands.                   |
-| `src/`         | API, security, selection, processing, assistant, evaluation, storage, and worker modules.       |
-| `tests/`       | Unit, integration, and browser tests.                                                           |
-| `docs/`        | [Documentation index](docs/README.md), product contracts, architecture, runbooks, and research. |
-| `.scratch/`    | Local-only specifications, tickets, and acceptance evidence; excluded from public source.       |
+| Path        | Contents                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `apps/web/` | Formal frontend; its [README](apps/web/README.md) explains local commands.                      |
+| `apps/api/` | Fastify startup, HTTP plugins, and routes.                                                      |
+| `apps/worker/` | Queue coordination and background task handlers. |
+| `packages/` | [Application use cases, domain rules, adapters and shared code](docs/architecture/repository-layout.md). |
+| `tests/`    | Unit, integration, and browser tests.                                                           |
+| `docs/`     | [Documentation index](docs/README.md), product contracts, architecture, runbooks, and research. |
+| `.scratch/` | Local-only specifications, tickets, and acceptance evidence; excluded from public source.       |
 
 ## Status and validation
 

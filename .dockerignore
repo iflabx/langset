@@ -1,13 +1,12 @@
 .git
 node_modules
 dist
-src/web
 playwright-report
 test-results
 
-frontend-v3/node_modules
-frontend-v3/dist
-frontend-v3/vite.v2a.config.ts
+apps/web/node_modules
+apps/web/dist
+apps/web/vite.v2a.config.ts
 
 .env
 .env.*

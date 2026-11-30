@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
-import { createPool, type Database } from "../../src/db/pool.js";
-import { hashPassword } from "../../src/security/password.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool, type Database } from "../../packages/infrastructure/src/db/pool.js";
+import { hashPassword } from "../../packages/infrastructure/src/security/password.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 const contract = JSON.parse(
   readFileSync(

@@ -1,10 +1,10 @@
 import { it, expect } from "vitest";
-import { completeDocumentDeliveries } from "../../src/assistant/plan.js";
+import { completeDocumentDeliveries } from "../../packages/application/src/assistant/plan.js";
 import {
   clarifiedRequest,
   explicitlyRequestsExecution,
-} from "../../src/assistant/intent.js";
-import { processingWorkflowSteps } from "../../src/assistant/processing-preparation.js";
+} from "../../packages/application/src/assistant/intent.js";
+import { processingWorkflowSteps } from "../../packages/application/src/assistant/processing-preparation.js";
 it("B3 re-entry preserves completed generation without inserting an old confirmation", () => {
   const steps: any[] = [
     { title: "生成", action: "generate_candidates", status: "executed" },

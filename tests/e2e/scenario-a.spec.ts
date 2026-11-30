@@ -94,7 +94,7 @@ test("Owner completes Scenario A through the UI and offline validator", async ({
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         packagePath,
         "--json",
       ],

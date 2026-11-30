@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   purposeQuantityConflict,
   type Delivery,
-} from "../../src/assistant-rebuild/session-contract.js";
+} from "../../packages/application/src/assistant-rebuild/session-contract.js";
 describe("delivery purpose quantity", () => {
   const delivery = (purpose: string): Delivery => ({
     id: "d",

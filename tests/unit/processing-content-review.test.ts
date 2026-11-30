@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalJson, sha256 } from "../../src/package/contract.js";
+import { canonicalJson, sha256 } from "../../packages/domain/src/package/contract.js";
 import {
   contentHash,
   reviewRulesHash,
@@ -8,12 +8,12 @@ import {
   applyContentReview as checkContent,
   contentVerdict,
   contentReviewPrompt,
-} from "../../src/processing/content-review.js";
-import { processingRecovery } from "../../src/processing/recovery.js";
+} from "../../packages/application/src/processing/content-review.js";
+import { processingRecovery } from "../../packages/application/src/processing/recovery.js";
 import type {
   ProcessingOptions,
   ProcessingOutput,
-} from "../../src/processing/protocol.js";
+} from "../../packages/application/src/processing/protocol.js";
 
 function applyContentReview(...args: Parameters<typeof checkContent>) {
   const value = args[0] as { reviews?: Record<string, unknown>[] };

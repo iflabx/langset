@@ -3,9 +3,9 @@ import { Ajv } from "ajv";
 import {
   projectQueryConstraints,
   projectQueryFields,
-} from "../../src/assistant/query-contract.js";
-import { prepareToolProposal } from "../../src/assistant/processing-preparation.js";
-import { sourceDiscoveryApplies } from "../../src/assistant/source-discovery.js";
+} from "../../packages/application/src/assistant/query-contract.js";
+import { prepareToolProposal } from "../../packages/application/src/assistant/processing-preparation.js";
+import { sourceDiscoveryApplies } from "../../packages/application/src/assistant/source-discovery.js";
 
 describe("OPT50 query contract and source continuation", () => {
   const properties = {

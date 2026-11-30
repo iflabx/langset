@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   reviseRequirements,
   explicitRequirementCount,
-} from "../../src/assistant/requirements.js";
+} from "../../packages/application/src/assistant/requirements.js";
 import {
   bindTaskInput,
   availableTaskTools,
   planRequirementsKey,
   revisePlan,
   sourceWithinTask,
-} from "../../src/assistant/plan.js";
+} from "../../packages/application/src/assistant/plan.js";
 
 describe("OPT-22 current task contract", () => {
   it.each([

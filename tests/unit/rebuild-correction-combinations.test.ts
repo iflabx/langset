@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { sessionFeedback } from "../../src/assistant-rebuild/session-feedback.js";
-import { sessionTools } from "../../src/assistant-rebuild/session-tools.js";
-import { workspaceTools } from "../../src/assistant-rebuild/workspace-tools.js";
-import { normalizeToolArguments } from "../../src/assistant-rebuild/tool-arguments.js";
+import { sessionFeedback } from "../../packages/application/src/assistant-rebuild/session-feedback.js";
+import { sessionTools } from "../../packages/application/src/assistant-rebuild/session-tools.js";
+import { workspaceTools } from "../../packages/application/src/assistant-rebuild/workspace-tools.js";
+import { normalizeToolArguments } from "../../packages/application/src/assistant-rebuild/tool-arguments.js";
 import { AIMessage } from "@langchain/core/messages";
 const source = {
   kind: "assets",

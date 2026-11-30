@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { assistantTransport } from "../../src/assistant/transport.js";
+import { assistantTransport } from "../../packages/application/src/assistant/transport.js";
 
 describe("assistant transport budget", () => {
   it("recovers one local attempt timeout within the original deadline", async () => {

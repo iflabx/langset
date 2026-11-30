@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 const contract = JSON.parse(
   readFileSync(
@@ -21,7 +21,7 @@ describe("Ticket 03 Source Attribution", () => {
     app = await buildApp();
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
   });

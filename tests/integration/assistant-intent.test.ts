@@ -1,17 +1,17 @@
 import Ajv from "ajv";
-import { recoverAssistantReceipt } from "../../src/assistant/store.js";
-import { runProcessing } from "../../src/processing/execute.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
+import { recoverAssistantReceipt } from "../../packages/application/src/assistant/store.js";
+import { runProcessing } from "../../packages/application/src/processing/execute.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
-import { revisePlan, planRequirementsKey } from "../../src/assistant/plan.js";
-import { deliveryGoals } from "../../src/assistant/delivery-plan.js";
-import { queueContinuation } from "../../src/assistant/tasks.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { revisePlan, planRequirementsKey } from "../../packages/application/src/assistant/plan.js";
+import { deliveryGoals } from "../../packages/application/src/assistant/delivery-plan.js";
+import { queueContinuation } from "../../packages/application/src/assistant/tasks.js";
 
 const origin = "http://127.0.0.1:4217";
 const rootUrl = loadConfig().databaseUrl;
@@ -4095,7 +4095,7 @@ describe("OPT42 per-turn intent public boundary", () => {
     expect(state.task.review.countSatisfied).toBe(true);
     expect(state.task.review.complete).toBe(true);
     const { processingTaskCandidates } =
-      await import("../../src/processing/tasks.js");
+      await import("../../packages/application/src/processing/tasks.js");
     const checkDb = createPool(databaseUrl);
     try {
       const scope = (
@@ -4443,9 +4443,9 @@ describe("OPT42 per-turn intent public boundary", () => {
             ),
           );
           const { taskForDelivery } =
-            await import("../../src/assistant/delivery-plan.js");
+            await import("../../packages/application/src/assistant/delivery-plan.js");
           const { requirementSummary } =
-            await import("../../src/assistant/requirements.js");
+            await import("../../packages/application/src/assistant/requirements.js");
           frozen.background.classifications = [];
           frozen.background.requirements = requirementSummary({
             ...taskForDelivery(task, old.deliveryId),
@@ -4462,7 +4462,7 @@ describe("OPT42 per-turn intent public boundary", () => {
             [task.runId, stored.objectRef, stored.sha256],
           );
           const { contentHash, reviewRulesHash } =
-            await import("../../src/processing/content-review.js");
+            await import("../../packages/application/src/processing/content-review.js");
           for (const batch of (
             await db.query(
               "SELECT ordinal,result_ref,result_indices FROM processing_batch WHERE run_id=$1",
@@ -4606,15 +4606,15 @@ describe("OPT42 per-turn intent public boundary", () => {
         ).rows[0].actor_id;
         const scope = { projectId, actorId: actor };
         const { readProcessingRun } =
-          await import("../../src/processing/store.js");
+          await import("../../packages/application/src/processing/store.js");
         const { createRefinementGroups } =
-          await import("../../src/processing/refine.js");
+          await import("../../packages/application/src/processing/refine.js");
         const { taskCandidateCollection } =
-          await import("../../src/assistant/review.js");
+          await import("../../packages/application/src/assistant/review.js");
         const { deduplicateCandidateCollection } =
-          await import("../../src/assistant/candidates.js");
+          await import("../../packages/application/src/assistant/candidates.js");
         const { processingTaskCandidates } =
-          await import("../../src/processing/tasks.js");
+          await import("../../packages/application/src/processing/tasks.js");
         const first = await readProcessingRun(
           db,
           artifacts,
@@ -4651,7 +4651,7 @@ describe("OPT42 per-turn intent public boundary", () => {
         );
         if (adopted) {
           const { acceptProcessingResults } =
-            await import("../../src/processing/accept.js");
+            await import("../../packages/application/src/processing/accept.js");
           await acceptProcessingResults(
             db,
             artifacts,

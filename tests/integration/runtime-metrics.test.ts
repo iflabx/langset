@@ -1,10 +1,10 @@
-import { RuntimeMetrics } from "../../src/observability/runtime.js";
+import { RuntimeMetrics } from "../../packages/infrastructure/src/observability/runtime.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 
 const baseUrl = loadConfig().databaseUrl;
 const databaseName = `langset_runtime_${randomUUID().replaceAll("-", "")}`;

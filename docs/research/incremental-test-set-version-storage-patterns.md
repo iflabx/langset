@@ -37,19 +37,19 @@ LangSet 当前确实存在写放大，但问题需要精确拆开：**未修改�
 
 当前前端会分页读取父版本的全部记录，再把编辑后的全部记录放入 `records` 提交给派生版本接口：
 
-- [`listAllSoloVersionRecords`](../../frontend-v3/src/services/workspace.ts#L544) 会以每页 100 条读完整个版本；
-- [`deriveSoloTestSetVersion`](../../frontend-v3/src/services/workspace.ts#L573) 会把完整 `records` 数组序列化进请求；
-- 服务端派生版本接口明确接收最多 10,000 条记录，[见请求校验](../../src/server/app.ts#L1903)。
+- [`listAllSoloVersionRecords`](../../apps/web/src/services/workspace.ts#L544) 会以每页 100 条读完整个版本；
+- [`deriveSoloTestSetVersion`](../../apps/web/src/services/workspace.ts#L573) 会把完整 `records` 数组序列化进请求；
+- 服务端派生版本接口明确接收最多 10,000 条记录，[见请求校验](https://github.com/iflabx/langset/blob/f2ee74943bcaae2f80983f68d9f635fd928a7169/src/server/app.ts#L1903)。
 
 服务端随后：
 
-1. 读取父版本的全部 `version_member` 和 `case_revision`，[见父成员查询](../../src/server/app.ts#L2173)；
-2. 为全部记录生成 JSONL `payload`，并向 MinIO 写入包含全部 `records` 的不可变对象，[见对象写入](../../src/server/app.ts#L2226)；
+1. 读取父版本的全部 `version_member` 和 `case_revision`，[见父成员查询](https://github.com/iflabx/langset/blob/f2ee74943bcaae2f80983f68d9f635fd928a7169/src/server/app.ts#L2173)；
+2. 为全部记录生成 JSONL `payload`，并向 MinIO 写入包含全部 `records` 的不可变对象，[见对象写入](https://github.com/iflabx/langset/blob/f2ee74943bcaae2f80983f68d9f635fd928a7169/src/server/app.ts#L2226)；
 3. 对每条提交记录与父记录进行比较；
-4. 未变化记录复用旧 `case_revision`，但仍为新版本插入一条新的 `version_member`，[见 unchanged 分支](../../src/server/app.ts#L2338)；
-5. 只有变化记录才新增 `case_revision`，并通过 `parent_revision_id` 指向旧修订，[见修订写入](../../src/server/app.ts#L2371)。
+4. 未变化记录复用旧 `case_revision`，但仍为新版本插入一条新的 `version_member`，[见 unchanged 分支](https://github.com/iflabx/langset/blob/f2ee74943bcaae2f80983f68d9f635fd928a7169/src/server/app.ts#L2338)；
+5. 只有变化记录才新增 `case_revision`，并通过 `parent_revision_id` 指向旧修订，[见修订写入](https://github.com/iflabx/langset/blob/f2ee74943bcaae2f80983f68d9f635fd928a7169/src/server/app.ts#L2371)。
 
-数据库模型也印证了这一点：`case_revision` 保存记录正文和修订父链，而 `version_member` 保存每个版本的完整成员清单，[见数据库定义](../../src/db/migrate.ts#L587)。
+数据库模型也印证了这一点：`case_revision` 保存记录正文和修订父链，而 `version_member` 保存每个版本的完整成员清单，[见数据库定义](../../packages/application/src/db/migrate.ts#L587)。
 
 ### 2.2 修改 1/10,000 条时的成本
 

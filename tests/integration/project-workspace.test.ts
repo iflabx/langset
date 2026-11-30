@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createPool } from "../../src/db/pool.js";
-import { loadConfig } from "../../src/config.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 describe("Ticket 20 project workspace", () => {
   let app: LangSetApp;

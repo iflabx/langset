@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
 
-import { createPool } from "../../src/db/pool.js";
-import { hashPassword } from "../../src/security/password.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { hashPassword } from "../../packages/infrastructure/src/security/password.js";
 import {
   buildCapacityFixture,
   buildCapacityFixtureValue,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapEvaluationItem } from "../../src/evaluation/snapshot-mapping.js";
+import { mapEvaluationItem } from "../../packages/application/src/evaluation/snapshot-mapping.js";
 
 const source = {
   ordinal: 1,

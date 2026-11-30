@@ -1,8 +1,8 @@
-import { sanitizeDifyProcess } from "../../src/evaluation/dify-events.js";
+import { sanitizeDifyProcess } from "../../packages/application/src/evaluation/dify-events.js";
 import { Readable } from "node:stream";
 import { expect, it } from "vitest";
-import { readDifyStream } from "../../src/evaluation/dify.js";
-import { evaluationScript } from "../../src/evaluation/run-script.js";
+import { readDifyStream } from "../../packages/application/src/evaluation/dify.js";
+import { evaluationScript } from "../../packages/application/src/evaluation/run-script.js";
 const stream = (events: unknown[]) =>
   Readable.from(events.map((e) => "data: " + JSON.stringify(e) + "\n\n"));
 it("retains node evidence on success and interruption without leaking credentials", async () => {

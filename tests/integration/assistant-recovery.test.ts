@@ -9,12 +9,12 @@ import {
   expect,
   vi,
 } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
-import * as tasks from "../../src/assistant/tasks.js";
-import { backgroundVersion } from "../../src/assistant/recovery.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import * as tasks from "../../packages/application/src/assistant/tasks.js";
+import { backgroundVersion } from "../../packages/application/src/assistant/recovery.js";
 const rootUrl = loadConfig().databaseUrl,
   name = "opt44_" + randomUUID().replaceAll("-", ""),
   databaseUrl = rootUrl.replace(/\/[^/]+$/, "/" + name),
@@ -302,7 +302,7 @@ describe("OPT44 persisted recovery public flow", () => {
       evidenceKey: "preserved",
     };
     // Use the current authoritative key, not the initial compile key's stale input snapshot.
-    const { planRequirementsKey } = await import("../../src/assistant/plan.js");
+    const { planRequirementsKey } = await import("../../packages/application/src/assistant/plan.js");
     task.planningRecovery.planKey = planRequirementsKey(task);
     task.turnBudget = {
       ...task.turnBudget,
@@ -419,7 +419,7 @@ describe("OPT44 persisted recovery public flow", () => {
     async (message) => {
       const f = await fixture();
       const { sha256, canonicalJson } =
-        await import("../../src/package/contract.js");
+        await import("../../packages/domain/src/package/contract.js");
       const identity = sha256(canonicalJson({ requestTurnId: f.parent.id }));
       await db.query(
         "UPDATE assistant_session SET task=jsonb_set(task,'{parameterRepairLimits}',$2::jsonb) WHERE id=$1",
@@ -630,7 +630,7 @@ describe("OPT44 persisted recovery public flow", () => {
         );
       else {
         const { sha256, canonicalJson } =
-          await import("../../src/package/contract.js");
+          await import("../../packages/domain/src/package/contract.js");
         f.task.parameterRepairLimits = {
           plan_task: {
             identity: sha256(canonicalJson({ requestTurnId: f.parent.id })),
@@ -661,9 +661,9 @@ describe("OPT44 persisted recovery public flow", () => {
     "continues only the remaining step after a %s draft receipt",
     async (kind) => {
       const f = await fixture(kind === "saved" ? 50000 : -1);
-      const { createSharedDraft } = await import("../../src/drafts/create.js");
+      const { createSharedDraft } = await import("../../packages/application/src/drafts/create.js");
       const { revisePlan, advancePlan, planRequirementsKey } =
-        await import("../../src/assistant/plan.js");
+        await import("../../packages/application/src/assistant/plan.js");
       const row = await f.raw(),
         scope = { projectId, actorId: row.actor_id },
         key = "assistant:" + f.parent.id + ":first-draft";
@@ -1080,11 +1080,11 @@ describe("OPT44 persisted recovery public flow", () => {
     });
     expect(added.statusCode, added.body).toBe(201);
     const { ArtifactRepository } =
-        await import("../../src/storage/artifacts.js"),
-      { createProcessingRun } = await import("../../src/processing/store.js"),
-      { runProcessing } = await import("../../src/processing/execute.js"),
+        await import("../../packages/infrastructure/src/storage/artifacts.js"),
+      { createProcessingRun } = await import("../../packages/application/src/processing/store.js"),
+      { runProcessing } = await import("../../packages/application/src/processing/execute.js"),
       { revisePlan, advancePlan, planRequirementsKey } =
-        await import("../../src/assistant/plan.js");
+        await import("../../packages/application/src/assistant/plan.js");
     const config = { ...loadConfig(), databaseUrl },
       artifacts = new ArtifactRepository(config.minio);
     const created = await createProcessingRun(

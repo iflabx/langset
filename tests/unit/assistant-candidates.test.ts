@@ -4,8 +4,8 @@ import {
   selectCandidateCollection,
   scopeCandidateRun,
   carryCandidateScope,
-} from "../../src/assistant/candidates.js";
-import type { readProcessingRun } from "../../src/processing/store.js";
+} from "../../packages/application/src/assistant/candidates.js";
+import type { readProcessingRun } from "../../packages/application/src/processing/store.js";
 
 type Run = Awaited<ReturnType<typeof readProcessingRun>>;
 const records = Array.from({ length: 6 }, (_, index) => ({

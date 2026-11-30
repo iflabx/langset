@@ -16,7 +16,7 @@ describe("private setup input preflight", () => {
   it.each([undefined, "", "  "])(
     "rejects absent admin credentials (%s)",
     (password) => {
-      const result = run("scripts/seed-architecture-checkpoint.mjs", {
+      const result = run("scripts/migrations/seed-architecture-checkpoint.mjs", {
         ARCHITECTURE_CHECKPOINT_URL: "http://127.0.0.1:4217",
         ARCHITECTURE_ADMIN_PASSWORD: password,
       });
@@ -27,7 +27,7 @@ describe("private setup input preflight", () => {
   );
 
   it("requires the editor credential before accessing a server", () => {
-    const result = run("scripts/seed-architecture-checkpoint.mjs", {
+    const result = run("scripts/migrations/seed-architecture-checkpoint.mjs", {
       ARCHITECTURE_CHECKPOINT_URL: "http://127.0.0.1:4217",
       ARCHITECTURE_ADMIN_PASSWORD: "synthetic-input-only",
       ARCHITECTURE_EDITOR_PASSWORD: "",

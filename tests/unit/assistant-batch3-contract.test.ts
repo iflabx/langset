@@ -1,12 +1,12 @@
 import {
   deduplicateCandidateCollection,
   candidateCollectionHashValid,
-} from "../../src/assistant/candidates.js";
-import { unresolvedFailure } from "../../src/assistant/receipts.js";
+} from "../../packages/application/src/assistant/candidates.js";
+import { unresolvedFailure } from "../../packages/application/src/assistant/receipts.js";
 import { describe, it, expect } from "vitest";
-import { turnNeedsWork } from "../../src/assistant/intent.js";
-import { normalizePlanContent } from "../../src/assistant/plan-content.js";
-import { preparePlanAmendment } from "../../src/assistant/plan-request.js";
+import { turnNeedsWork } from "../../packages/application/src/assistant/intent.js";
+import { normalizePlanContent } from "../../packages/application/src/assistant/plan-content.js";
+import { preparePlanAmendment } from "../../packages/application/src/assistant/plan-request.js";
 const goal = {
   id: "one",
   name: "客服",
@@ -154,7 +154,7 @@ it.each([
 });
 
 it("B3 completed processing can advance to review, but not after missing or malformed results", async () => {
-  const { advancePlan } = await import("../../src/assistant/plan.js");
+  const { advancePlan } = await import("../../packages/application/src/assistant/plan.js");
   const plan: any = {
     mode: "execute",
     current: 0,

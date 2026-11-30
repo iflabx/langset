@@ -2,21 +2,21 @@ import { expect, it } from "vitest";
 import {
   bindPlanProposal,
   preparePlanProposal,
-} from "../../src/assistant/plan-preparation.js";
+} from "../../packages/application/src/assistant/plan-preparation.js";
 import {
   generationSteps,
   taskForDelivery,
   effectiveDeliveryTask,
-} from "../../src/assistant/delivery-plan.js";
-import { sourceScopeRequest } from "../../src/assistant/processing-preparation.js";
-import { planningContinuation } from "../../src/assistant/intent.js";
-import { pendingPlanningAmendment } from "../../src/assistant/recovery.js";
-import { planRequirementsKey } from "../../src/assistant/plan.js";
-import { requirementSummary } from "../../src/assistant/requirements.js";
+} from "../../packages/application/src/assistant/delivery-plan.js";
+import { sourceScopeRequest } from "../../packages/application/src/assistant/processing-preparation.js";
+import { planningContinuation } from "../../packages/application/src/assistant/intent.js";
+import { pendingPlanningAmendment } from "../../packages/application/src/assistant/recovery.js";
+import { planRequirementsKey } from "../../packages/application/src/assistant/plan.js";
+import { requirementSummary } from "../../packages/application/src/assistant/requirements.js";
 import {
   historicalContractRecheck,
   taskCompatibilityProblem,
-} from "../../src/assistant/review.js";
+} from "../../packages/application/src/assistant/review.js";
 
 const goal = {
   id: "old",

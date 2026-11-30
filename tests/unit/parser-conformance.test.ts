@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   excludeLocatedFailures,
   parseSourceRecords,
-} from "../../src/parser/index.js";
+} from "../../packages/domain/src/parser/index.js";
 
 const contract = JSON.parse(
   readFileSync(

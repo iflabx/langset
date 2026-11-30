@@ -3,11 +3,11 @@ import {
   planRequirementsKey,
   revisePlan,
   completeDocumentDeliveries,
-} from "../../src/assistant/plan.js";
+} from "../../packages/application/src/assistant/plan.js";
 import {
   reviseDeliveryRequirements,
   requirementSummary,
-} from "../../src/assistant/requirements.js";
+} from "../../packages/application/src/assistant/requirements.js";
 const step = (deliveryId: string, count = 5) => ({
   deliveryId,
   countKind: "new" as const,

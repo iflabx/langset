@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkpointProcess } from "../../src/evaluation/langgraph-history.js";
+import { checkpointProcess } from "../../packages/application/src/evaluation/langgraph-history.js";
 import {
   graphDisplayValue,
   graphModelInfo,
-} from "../../src/evaluation/langgraph-process-values.js";
-import type { EvaluationTurn } from "../../src/evaluation/run-script.js";
+} from "../../packages/application/src/evaluation/langgraph-process-values.js";
+import type { EvaluationTurn } from "../../packages/application/src/evaluation/run-script.js";
 
 const id = (i: number) =>
   "11111111-1111-4111-8111-" + String(i).padStart(12, "0");

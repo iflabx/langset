@@ -7,10 +7,10 @@ import { join } from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { hashPassword } from "../../src/security/password.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { hashPassword } from "../../packages/infrastructure/src/security/password.js";
 
 const allowedAttributions = [
   {
@@ -61,7 +61,7 @@ describe("Ticket 01 Scenario A tracer", () => {
     app = await buildApp();
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       {
         stdio: ["ignore", "inherit", "inherit"],
       },
@@ -676,7 +676,7 @@ describe("Ticket 01 Scenario A tracer", () => {
         process.execPath,
         [
           "node_modules/tsx/dist/cli.mjs",
-          "src/validator/cli.ts",
+          "scripts/validate-package.ts",
           packagePath,
           "--json",
         ],

@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
-import { migrate } from "../../src/db/migrate.js";
-import { createPool } from "../../src/db/pool.js";
-import { hashPassword } from "../../src/security/password.js";
-import { bindLegacyAdministrator } from "../../src/security/bind-legacy-administrator.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { hashPassword } from "../../packages/infrastructure/src/security/password.js";
+import { bindLegacyAdministrator } from "../../packages/application/src/security/bind-legacy-administrator.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 const databaseName = `langset_v2a_${randomUUID().replaceAll("-", "")}`;
 const baseUrl = loadConfig().databaseUrl;

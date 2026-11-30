@@ -1,6 +1,6 @@
-import { pendingPlanningAmendment } from "../../src/assistant/recovery.js";
-import { bindTaskInput } from "../../src/assistant/plan.js";
-import { wholeSourceAuthorized } from "../../src/assistant/processing-preparation.js";
+import { pendingPlanningAmendment } from "../../packages/application/src/assistant/recovery.js";
+import { bindTaskInput } from "../../packages/application/src/assistant/plan.js";
+import { wholeSourceAuthorized } from "../../packages/application/src/assistant/processing-preparation.js";
 import { describe, expect, it } from "vitest";
 import {
   answeredPlanningQuestion,
@@ -10,9 +10,9 @@ import {
   needsPlanningSubmission,
   echoesPlanningRequest,
   initialDeliveryRepair,
-} from "../../src/assistant/planning-state.js";
-import { currentTaskFacts } from "../../src/assistant/context.js";
-import { turnNeedsWork } from "../../src/assistant/intent.js";
+} from "../../packages/application/src/assistant/planning-state.js";
+import { currentTaskFacts } from "../../packages/application/src/assistant/context.js";
+import { turnNeedsWork } from "../../packages/application/src/assistant/intent.js";
 const question = "是否按这个方案保存？";
 const task = {
   goal: "清理首尾空白、整条记录去重，再改自然，先给方案",

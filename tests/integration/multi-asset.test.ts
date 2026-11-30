@@ -3,9 +3,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 
 async function waitFor(
   request: () => Promise<{ json: () => any }>,
@@ -32,7 +32,7 @@ describe("Ticket 07 multi-asset v2", () => {
     db = createPool(loadConfig().databaseUrl);
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
     const login = await app.inject({
@@ -753,12 +753,12 @@ describe("Ticket 07 multi-asset v2", () => {
       );
       worker = spawn(
         process.execPath,
-        ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+        ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
         { stdio: "inherit" },
       );
       extraWorker = spawn(
         process.execPath,
-        ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+        ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
         { stdio: "inherit" },
       );
       const candidate = await waitFor(

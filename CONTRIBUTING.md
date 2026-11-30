@@ -18,10 +18,9 @@ Follow the [setup guide](docs/getting-started.md) for accounts, PostgreSQL, MinI
 
 ```bash
 npm ci
-npm --prefix frontend-v3 ci
 ```
 
-With the appropriate environment configured, `npm run dev` starts the source Web and ordinary Worker. Model processing additionally needs `WORKER_TASK_GROUP=model npm run dev:worker`. The [frontend guide](frontend-v3/README.md) covers Vite development and the API proxy.
+With the appropriate environment configured, `npm run dev` starts the source Web and ordinary Worker. Model processing additionally needs `WORKER_TASK_GROUP=model npm run dev:worker`. The [frontend guide](apps/web/README.md) covers Vite development and the API proxy.
 
 `npm run build` builds the formal frontend and compiled server. `start:web`, `start:worker`, and `db:migrate` use compiled files; source development uses the corresponding `dev:*` and `db:migrate:dev` commands.
 
@@ -33,7 +32,7 @@ Choose checks for the behavior changed:
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Documentation                 | Inspect the final diff and changed links, tables, fences, and examples; run `npm run docs:check`.                                                              |
 | Backend logic or APIs         | Focused unit/integration regressions, `npm run typecheck`, `npm run lint`, and an affected build check.                                                        |
-| Frontend                      | `npm --prefix frontend-v3 run typecheck`, a formal frontend build, and focused browser verification where available.                                           |
+| Frontend                      | `npm --workspace @langset/web run typecheck`, a formal frontend build, and focused browser verification where available.                                           |
 | Evaluation | Focused tests for request mapping, execution receipts, or score and trace retrieval, depending on the change. Use `npm run test:evaluation-sdk` for changes to the Langfuse SDK contract. |
 | Assistant or model processing | Real SDK-path regressions for affected preparation, execution, correction, saving, and recovery; bounded live-model verification only within an agreed budget. |
 
@@ -44,7 +43,7 @@ Unit and integration entry points are `npm test` and `npm run test:integration`.
 - Keep the change focused and preserve unrelated work.
 - Explain the user-visible result, relevant validation, and remaining limitations.
 - Add meaningful regression coverage for behavior changes; update documentation when setup or behavior changes.
-- Make frontend changes in `frontend-v3/`. Reuse its existing components and design tokens. The [frontend guide](frontend-v3/README.md) links to the historical design references.
+- Make frontend changes in `apps/web/`. Reuse its existing components and design tokens. The [frontend guide](apps/web/README.md) links to the historical design references.
 - Keep frozen prototypes and historical evidence intact.
 - Do not commit credentials, private datasets, database volumes, or generated build output.
 

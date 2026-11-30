@@ -1,36 +1,36 @@
-import { runtimeOperationScope } from "../../src/assistant-rebuild/operation-scope.js";
+import { runtimeOperationScope } from "../../packages/application/src/assistant-rebuild/operation-scope.js";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import type { StateSnapshot } from "@langchain/langgraph";
 import { setTimeout as delay } from "node:timers/promises";
 import { beforeAll, afterAll, it, expect } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
-import { saveModelConnection } from "../../src/model/connection.js";
-import { createSharedDraft } from "../../src/drafts/create.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { saveModelConnection } from "../../packages/application/src/model/connection.js";
+import { createSharedDraft } from "../../packages/application/src/drafts/create.js";
 import {
   createProcessingRun,
   getProcessingRun,
   readProcessingRun,
   previewProcessingInput,
-} from "../../src/processing/store.js";
-import { taskStatusReply } from "../../src/assistant-rebuild/status.js";
-import { processingRecovery } from "../../src/processing/recovery.js";
-import { generationBudget } from "../../src/processing/generation.js";
-import { processingReferences } from "../../src/processing/provenance.js";
-import { runProcessing } from "../../src/processing/execute.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { canonicalJson, sha256 } from "../../src/package/contract.js";
+} from "../../packages/application/src/processing/store.js";
+import { taskStatusReply } from "../../packages/application/src/assistant-rebuild/status.js";
+import { processingRecovery } from "../../packages/application/src/processing/recovery.js";
+import { generationBudget } from "../../packages/application/src/processing/generation.js";
+import { processingReferences } from "../../packages/application/src/processing/provenance.js";
+import { runProcessing } from "../../packages/application/src/processing/execute.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { canonicalJson, sha256 } from "../../packages/domain/src/package/contract.js";
 import {
   validationFetch,
   processingCost,
-} from "../../src/assistant-rebuild/budget.js";
-import { createHarness } from "../../src/assistant-rebuild/harness.js";
-import { RebuildHost } from "../../src/assistant-rebuild/host.js";
-import { fenceCheckpointer } from "../../src/assistant-rebuild/checkpointer.js";
+} from "../../packages/application/src/assistant-rebuild/budget.js";
+import { createHarness } from "../../packages/application/src/assistant-rebuild/harness.js";
+import { RebuildHost } from "../../packages/application/src/assistant-rebuild/host.js";
+import { fenceCheckpointer } from "../../packages/application/src/assistant-rebuild/checkpointer.js";
 import { ChatOpenAI } from "@langchain/openai";
 import { tool } from "langchain";
 import { z } from "zod";

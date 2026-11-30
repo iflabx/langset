@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assistantTransport,
   requestTimeoutMs,
-} from "../../src/assistant/transport.js";
+} from "../../packages/application/src/assistant/transport.js";
 
 describe("bounded model request deadline", () => {
   it("caps one request and reserves time to save recovery state", () => {

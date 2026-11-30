@@ -11,7 +11,7 @@ import {
   documentPlanCountHint,
   groundDocumentGeneration,
   type ExecutionPlan,
-} from "../../src/assistant/plan.js";
+} from "../../packages/application/src/assistant/plan.js";
 
 describe("restored execution plan boundaries", () => {
   it("binds a verified single-class criterion without relabeling contexts or changing other contracts", () => {

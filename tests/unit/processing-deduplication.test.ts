@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { contentKey, deduplicate } from "../../src/processing/deduplication.js";
-import { processingReviewPage } from "../../src/processing/presentation.js";
+import { contentKey, deduplicate } from "../../packages/application/src/processing/deduplication.js";
+import { processingReviewPage } from "../../packages/application/src/processing/presentation.js";
 
 const a = {
   id: "0:0",

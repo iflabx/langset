@@ -3,9 +3,9 @@ import {
   documentDefinitionReferences,
   resolveBackgroundDefinitions,
   validateBackgroundRules,
-} from "../../src/assistant/background.js";
-import { turnNeedsWork } from "../../src/assistant/intent.js";
-import { validateRequestedCategories } from "../../src/assistant/delivery-plan.js";
+} from "../../packages/application/src/assistant/background.js";
+import { turnNeedsWork } from "../../packages/application/src/assistant/intent.js";
+import { validateRequestedCategories } from "../../packages/application/src/assistant/delivery-plan.js";
 
 const scope = { projectId: "p", actorId: "u" };
 function fixture(text: string) {

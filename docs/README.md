@@ -10,7 +10,8 @@
 | -------------------------------- | ----------------------------------------------------------------------- |
 | 项目做什么、有哪些功能           | [中文介绍](../README.zh-CN.md)、[English](../README.md)                 |
 | 如何启动、初始化管理员、配置模型 | [启动与配置](getting-started.md)                                        |
-| 如何开发正式前端                 | [frontend-v3](../frontend-v3/README.md)                                 |
+| 如何开发正式前端                 | [apps/web](../apps/web/README.md)                                 |
+| 源码、测试和运行入口在哪里 | [当前仓库结构](architecture/repository-layout.md) |
 | 如何贡献、选择检查、提交改动     | [中文贡献指南](../CONTRIBUTING.zh-CN.md)、[English](../CONTRIBUTING.md) |
 | 如何从旧单人实例升级账号         | [账号升级运行说明](runbooks/v2-account-upgrade.md)                      |
 | 如何发起评测、查看执行过程及评分     | [评测使用说明](runbooks/evaluation-langfuse-scores.md)                  |
@@ -40,4 +41,4 @@
 
 [Phase 1A PRD](PRD-langset-v1.md)、[实现台账](agents/phase1a-progress.md)和 `system-flow-v2.*` 保留早期单人流程；[多人协作流程](system-flow-langset-v2.md)使用独立文件名。冻结原型位于 [prototypes/](prototypes/)，调研位于 [research/](research/)；两者都需结合之后批准的变更阅读。
 
-当前前端位于 `frontend-v3/`。早期设计源码可在[前端迁移记录](architecture/phase1a-frontend-reuse.md)链接的历史提交查阅。研究建议、原型画面和未来方案不自动成为已交付功能。
+当前前端位于 `apps/web/`。早期设计源码可在[前端迁移记录](architecture/phase1a-frontend-reuse.md)链接的历史提交查阅。目录重构的阶段和验收标准见[目录结构优化方案](architecture/langset-directory-structure-plan.md)。

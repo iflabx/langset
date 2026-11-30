@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   cleanRecords,
   processingOptions,
-} from "../../src/processing/protocol.js";
+} from "../../packages/application/src/processing/protocol.js";
 describe("explicit whitespace preservation", () => {
   it("preserves all line breaks, internal spacing and protected fields", () => {
     const input = {

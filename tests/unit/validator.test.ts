@@ -13,12 +13,12 @@ import {
   sha256,
   STANDARD_FILES,
   type StandardPackageInput,
-} from "../../src/package/contract.js";
+} from "../../packages/domain/src/package/contract.js";
 import {
   validatePackage,
   ValidatorInputError,
-} from "../../src/validator/validate.js";
-import { transformationManifestHash } from "../../src/transformation/index.js";
+} from "../../packages/domain/src/validator/validate.js";
+import { transformationManifestHash } from "../../packages/domain/src/transformation/index.js";
 
 const fixture: StandardPackageInput = {
   testSet: { id: "testset_golden", name: "Golden" },
@@ -253,7 +253,7 @@ describe("Offline Validator public contract", () => {
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         packagePath,
         "--json",
       ],
@@ -337,7 +337,7 @@ describe("Offline Validator public contract", () => {
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         join(directory, "missing.zip"),
         "--json",
       ],
@@ -358,7 +358,7 @@ describe("Offline Validator public contract", () => {
 
     const result = spawnSync(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/validator/cli.ts", packagePath],
+      ["node_modules/tsx/dist/cli.mjs", "scripts/validate-package.ts", packagePath],
       { encoding: "utf8" },
     );
     expect(result.status).toBe(0);
@@ -605,7 +605,7 @@ describe("Offline Validator public contract", () => {
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         packagePath.pathname,
         "--json",
       ],
@@ -634,7 +634,7 @@ describe("Offline Validator public contract", () => {
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         corruptedPath,
         "--json",
       ],
@@ -654,7 +654,7 @@ describe("Offline Validator public contract", () => {
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         unsafePath,
         "--json",
       ],
@@ -669,7 +669,7 @@ describe("Offline Validator public contract", () => {
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         unsupportedPath,
         "--json",
       ],
@@ -689,7 +689,7 @@ describe("Offline Validator public contract", () => {
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         safePath,
         "--json",
       ],
@@ -710,7 +710,7 @@ describe("Offline Validator public contract", () => {
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         corruptedPath,
         "--json",
       ],
@@ -731,7 +731,7 @@ describe("Offline Validator public contract", () => {
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         unsafePath,
         "--json",
       ],

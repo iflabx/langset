@@ -7,14 +7,14 @@
 - **产品行为**以当前获批需求、适用 PRD 和 Owner 已确认的修订为准。账号、项目权限和共享草稿见 [v2 PRD](docs/PRD-langset-v2.md)，选取、数据处理和项目助手见[处理与助手 PRD](docs/PRD-data-selection-and-assistant.md)，继承的单人流程见 [Phase 1A PRD](docs/PRD-langset-v1.md)。后续修订只覆盖明确变更的行为。
 - **技术设计**按[文档导航](docs/README.md)选择对应架构、测试计划和 [ADR](docs/adr/)。评测执行与评分可从[评测说明](docs/runbooks/evaluation-langfuse-scores.md)进入，改 Langfuse 集成时核对 [SDK 合同](docs/architecture/langfuse-sdk-contract.md)，涉及该合同时运行 `npm run test:evaluation-sdk`。术语以 [CONTEXT.md](CONTEXT.md) 为准，新增架构决策按[领域文档约定](docs/agents/domain.md)记录。
 - **任务范围**以已批准的 Issue、请求或 Ticket 为准。有 Ticket 时通读该票，核对授权、依赖、暂停条件和验收标准，再读所涉合同章节。公开检出可直接使用获批请求和公开合同。私有 Spec 随任务提供时才引用。冻结原型只在 Owner 明确要求时修改。更新调研结论须核对一手来源，报告整改进展须有对应代码和验证证据。
-- **实现入口**在 `src/` 下查找服务端、Worker 和业务模块，正式前端在 `frontend-v3/`。启动服务见[启动与配置](docs/getting-started.md)，前端开发另读[前端说明](frontend-v3/README.md)和[前端目录规则](frontend-v3/AGENTS.md)。修改页面时复用已有组件、样式令牌和交互方式。
+- **实现入口**在 `apps/api/` 查找 Fastify 启动、HTTP 插件和路由，在 `apps/worker/` 查找任务领取、执行和结算，在 `packages/` 查找业务用例、领域规则和基础设施，正式前端在 `apps/web/`。启动服务见[启动与配置](docs/getting-started.md)，前端开发另读[前端说明](apps/web/README.md)和[前端目录规则](apps/web/AGENTS.md)。修改页面时复用已有组件、样式令牌和交互方式。
 
 ## Proportional changes
 
 按改动影响选择验证。命令见[贡献指南](CONTRIBUTING.zh-CN.md)，后续修改只重跑受影响的检查。扩大验证范围要有具体风险或明确验收要求。
 
 - **仅文档** 检查最终差异、Markdown 链接（含章节锚点）、表格和围栏，解析改过的 JSON 示例，渲染改过的 Mermaid 图。最后运行一次 `npm run docs:check`。纯文档修改到此即可交付。
-- **仅展示** 文案、无障碍标签或样式调整，核对受影响位置。TS/TSX 运行 `npm --prefix frontend-v3 run typecheck`，有浏览器时定向检查该页面。操作、导航、权限、存储状态、API 或领域含义发生变化时，按行为变更处理。
+- **仅展示** 文案、无障碍标签或样式调整，核对受影响位置。TS/TSX 运行 `npm --workspace @langset/web run typecheck`，有浏览器时定向检查该页面。操作、导航、权限、存储状态、API 或领域含义发生变化时，按行为变更处理。
 - **行为变更** 先确定可观察的验收条件与受影响入口。新逻辑或回归先复现，再验证修复。已授权的局部缺陷沿用原任务。原因不明、间歇失败或反复回归时再扩大诊断范围。核对正常流程、关键失败路径和权限边界，按影响选择静态检查及构建。
 - **前端行为变更** 对照[对应原型](docs/prototypes/)和 Owner 已确认的修订，在当前任务里记录受影响的字段、顺序、文案、状态和排除项。检查实际操作及相关空态、错误态和窄屏表现。只展示本次已实现的操作，并在服务端校验权限。涉及早期设计时查[前端迁移记录](docs/architecture/phase1a-frontend-reuse.md)。
 

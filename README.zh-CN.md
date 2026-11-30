@@ -20,11 +20,11 @@ LangSet 是团队制作测试集、评测智能体和验证回归的工作区。
 ## 跑一次评测
 
 1. 登录 LangSet 并进入项目。在 **数据管理 → 测试集** 打开已有版本。手头只有文件时，先上传到「原始数据」，选几道题放入草稿，核对后发布版本。
-2. 管理员在 **设置 → 被测应用** 配置并检查应用连接。需要评分时，在该项目的 **Langfuse 连接** 核对目标项目。只运行指定评分器时，先配置对应的触发规则。 [评测使用说明](docs/runbooks/evaluation-langfuse-scores.md) · [配置按需评分规则](frontend-v3/src/help/articles/scoring-setup.md)
+2. 管理员在 **设置 → 被测应用** 配置并检查应用连接。需要评分时，在该项目的 **Langfuse 连接** 核对目标项目。只运行指定评分器时，先配置对应的触发规则。 [评测使用说明](docs/runbooks/evaluation-langfuse-scores.md) · [配置按需评分规则](apps/web/src/help/articles/scoring-setup.md)
 3. 在版本页点 **发起评测**，选被测应用，先跑一道题。到 **评测** 打开报告，核对实际回答和可用的执行过程。评分返回后，可以查看分数和评分理由。
 4. 要比较升级前后的效果，用同一版本和题目再跑一次，在 **评测 → Agent 对比** 选基准和对照。需要持续跟踪的问题可加入 **回归测试**，留到下一版按验收要求复测。
 
-应用左栏「设置」上方的 **帮助文档** 对应 `/help`。可以按任务查找导入、评测和回归教程，也可以搜索「没出分」「退步题」等现象，直接打开对应步骤。 [Dify 接入](frontend-v3/src/help/articles/dify.md) · [LangChain 接入](frontend-v3/src/help/articles/langchain-tools.md) · [Agent 对比](frontend-v3/src/help/articles/agent-compare.md) · [回归测试](frontend-v3/src/help/articles/regression-guide.md)
+应用左栏「设置」上方的 **帮助文档** 对应 `/help`。可以按任务查找导入、评测和回归教程，也可以搜索「没出分」「退步题」等现象，直接打开对应步骤。 [Dify 接入](apps/web/src/help/articles/dify.md) · [LangChain 接入](apps/web/src/help/articles/langchain-tools.md) · [Agent 对比](apps/web/src/help/articles/agent-compare.md) · [回归测试](apps/web/src/help/articles/regression-guide.md)
 
 ## 启动与配置
 
@@ -36,7 +36,7 @@ LangSet 是团队制作测试集、评测智能体和验证回归的工作区。
 
 | 组件             | 职责                                                                                |
 | ---------------- | ----------------------------------------------------------------------------------- |
-| React Web        | 正式前端位于 `frontend-v3/`，使用 TanStack Router、TanStack Query 和 Tailwind CSS。 |
+| React Web        | 正式前端位于 `apps/web/`，使用 TanStack Router、TanStack Query 和 Tailwind CSS。 |
 | Fastify Web 服务 | 账号、权限、业务 API、助手请求及正式前端静态文件。                                  |
 | 普通 Worker      | 数据集、评测及清理任务。                                                            |
 | 模型 Worker      | 模型处理任务；复用同一 Worker 入口，设置 `WORKER_TASK_GROUP=model`。                |
@@ -47,13 +47,15 @@ LangSet 是团队制作测试集、评测智能体和验证回归的工作区。
 
 ## 仓库结构
 
-| 路径           | 用途                                                         |
-| -------------- | ------------------------------------------------------------ |
-| `frontend-v3/` | 正式前端，开发命令见[前端说明](frontend-v3/README.md)。      |
-| `src/`         | API、权限、选取、处理、助手、评测、存储和 Worker。           |
-| `tests/`       | 单元、集成与浏览器测试。                                     |
-| `docs/`        | [文档导航](docs/README.md)、产品合同、架构、运行说明和调研。 |
-| `.scratch/`    | 功能规格、tickets 与开发证据，仅本地保存，不随公开源码分发。 |
+| 路径        | 用途                                                         |
+| ----------- | ------------------------------------------------------------ |
+| `apps/web/` | 正式前端，开发命令见[前端说明](apps/web/README.md)。         |
+| `apps/api/` | Fastify 启动、HTTP 插件和路由。                              |
+| `apps/worker/` | 任务领取、执行与结算。 |
+| `packages/` | [业务用例、领域规则、基础设施适配和共享代码](docs/architecture/repository-layout.md)。 |
+| `tests/`    | 单元、集成与浏览器测试。                                     |
+| `docs/`     | [文档导航](docs/README.md)、产品合同、架构、运行说明和调研。 |
+| `.scratch/` | 功能规格、tickets 与开发证据，仅本地保存，不随公开源码分发。 |
 
 ## 当前状态
 

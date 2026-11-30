@@ -2,12 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   bindPlanProposal,
   preparePlanProposal,
-} from "../../src/assistant/plan-preparation.js";
-import { preparePlanAmendment } from "../../src/assistant/plan-request.js";
+} from "../../packages/application/src/assistant/plan-preparation.js";
+import { preparePlanAmendment } from "../../packages/application/src/assistant/plan-request.js";
 import {
   reviseDeliveryGoals,
   generationSteps,
-} from "../../src/assistant/delivery-plan.js";
+} from "../../packages/application/src/assistant/delivery-plan.js";
 const goal = (name: string) => ({
   name,
   count: 2,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { reviewCandidates } from "../../src/processing/review.js";
-import type { readProcessingRun } from "../../src/processing/store.js";
+import { reviewCandidates } from "../../packages/application/src/processing/review.js";
+import type { readProcessingRun } from "../../packages/application/src/processing/store.js";
 
 type Page = Awaited<ReturnType<typeof readProcessingRun>>;
 const candidates = () =>

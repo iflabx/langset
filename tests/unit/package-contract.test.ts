@@ -9,7 +9,7 @@ import {
   sha256,
   STANDARD_FILES,
   type StandardPackageInput,
-} from "../../src/package/contract.js";
+} from "../../packages/domain/src/package/contract.js";
 
 describe("Package Contract v1 canonical JSON fixture", () => {
   it("matches the independently frozen UTF-8 bytes and SHA-256", () => {

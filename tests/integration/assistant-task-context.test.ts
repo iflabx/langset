@@ -1,14 +1,14 @@
-import { prepareTaskBoundary } from "../../src/assistant/task-boundary.js";
-import { sha256 } from "../../src/package/contract.js";
-import { updateTask, queueContinuation } from "../../src/assistant/tasks.js";
-import { assistantContext } from "../../src/assistant/context.js";
+import { prepareTaskBoundary } from "../../packages/application/src/assistant/task-boundary.js";
+import { sha256 } from "../../packages/domain/src/package/contract.js";
+import { updateTask, queueContinuation } from "../../packages/application/src/assistant/tasks.js";
+import { assistantContext } from "../../packages/application/src/assistant/context.js";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 
 const origin = "http://127.0.0.1:4217";
 const rootUrl = loadConfig().databaseUrl;

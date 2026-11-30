@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { publishSparseVersion } from "../../src/version/publish-sparse.js";
-import { materializePeriodicCheckpoint } from "../../src/version/checkpoint.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { publishSparseVersion } from "../../packages/application/src/version/publish-sparse.js";
+import { materializePeriodicCheckpoint } from "../../packages/application/src/version/checkpoint.js";
 
 describe("Ticket 26 solo test set trash", () => {
   let app!: LangSetApp;

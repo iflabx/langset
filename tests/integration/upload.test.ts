@@ -6,10 +6,10 @@ import { PassThrough } from "node:stream";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
-import { CAPACITY_LIMITS } from "../../src/capacity.js";
-import { createPool } from "../../src/db/pool.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { CAPACITY_LIMITS } from "../../packages/domain/src/capacity.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { buildCapacityFixture } from "../fixtures/capacity-boundaries.js";
 
 describe("S-HTTP owner asset upload", () => {
@@ -20,7 +20,7 @@ describe("S-HTTP owner asset upload", () => {
     app = await buildApp();
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       {
         stdio: "inherit",
       },

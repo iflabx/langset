@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { checklistApplicability, checklistResult, freezeChecklist, freezeExternalChecklist, summarizeChecklist } from "../../src/evaluation/score-checklist.js";
+import { checklistApplicability, checklistResult, freezeChecklist, freezeExternalChecklist, summarizeChecklist } from "../../packages/application/src/evaluation/score-checklist.js";
 
 it("reports zero and a late required score, without matching scores by name", () => {
   const plan = freezeChecklist({

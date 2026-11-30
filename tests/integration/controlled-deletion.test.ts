@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { sha256 } from "../../src/package/contract.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { sha256 } from "../../packages/domain/src/package/contract.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
 
 describe("Ticket 14 controlled deletion S-HTTP capability seam", () => {
   let app: LangSetApp;
@@ -17,7 +17,7 @@ describe("Ticket 14 controlled deletion S-HTTP capability seam", () => {
     app = await buildApp();
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
   });

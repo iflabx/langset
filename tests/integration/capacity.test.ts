@@ -4,12 +4,12 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { CAPACITY_LIMITS } from "../../src/capacity.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { canonicalJson } from "../../src/package/contract.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { CAPACITY_LIMITS } from "../../packages/domain/src/capacity.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { canonicalJson } from "../../packages/domain/src/package/contract.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import {
   CAPACITY_BOUNDARY_FIXTURES,
   buildCapacityFixture,
@@ -55,7 +55,7 @@ describe("Ticket 06 S-HTTP capacity boundaries", () => {
     const separator = databaseUrl.includes("?") ? "&" : "?";
     return spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       {
         stdio: "inherit",
         env: {

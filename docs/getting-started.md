@@ -15,6 +15,8 @@ cd langset
 
 ## 配置选择
 
+容器配置位于 `infra/docker/`。仓库根目录的 `compose.yaml`、`Dockerfile` 和 `Dockerfile.e2e` 是指向该目录的符号链接。也可从仓库根目录使用 `docker compose --project-directory . -f infra/docker/compose.yaml` 和 `docker build -f infra/docker/Dockerfile .`。
+
 默认 `compose.yaml` 不包含可登录的固定密码，测试身份默认关闭。缺少数据库或对象存储凭据时，Compose 在启动前报错；应用也不会回退到测试密码。它仍只有普通 Worker，模型处理需要下面的模型 Worker 配置。
 
 先复制 `.env.example` 为本实例私有的 `.env`。分别用 `openssl rand -hex 32` 生成数据库密码和 MinIO 密钥，填写 `POSTGRES_PASSWORD`、`MINIO_SECRET_KEY`；将 `DATABASE_URL` 填为 `postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@postgres:5432/<POSTGRES_DB>`，使用同一组数据库配置。示例中的尖括号是占位符。随机十六进制密码可直接用于 URL；使用其他字符时须正确 URL 编码。`MINIO_ACCESS_KEY` 是对象存储账号名。
@@ -116,7 +118,6 @@ PostgreSQL 和 MinIO 数据保存在各自卷中。升级与备份应保留二�
 
 ```bash
 npm ci
-npm --prefix frontend-v3 ci
 ```
 
 为本地进程配置可访问的 `DATABASE_URL`、`MINIO_ENDPOINT`、`MINIO_PORT`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY` 和 `MINIO_BUCKET`。Compose 内部服务名不能直接当作宿主机地址使用。Node/npm 的这些开发命令不会自动读取 Compose 的 `.env`，需显式传入环境变量。
@@ -133,4 +134,4 @@ npm run dev
 WORKER_TASK_GROUP=model npm run dev:worker
 ```
 
-Web 默认提供已构建的 `dist/web`。前端热更新与 API 代理见[正式前端说明](../frontend-v3/README.md)。按改动选择检查，命令及贡献要求见[贡献指南](../CONTRIBUTING.zh-CN.md)。
+Web 默认提供已构建的 `dist/web`。前端热更新与 API 代理见[正式前端说明](../apps/web/README.md)。按改动选择检查，命令及贡献要求见[贡献指南](../CONTRIBUTING.zh-CN.md)。

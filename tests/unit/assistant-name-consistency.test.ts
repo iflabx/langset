@@ -3,10 +3,10 @@ import {
   deliveryProgress,
   readWorkspaceFacts,
   type WorkspaceFacts,
-} from "../../src/assistant/workspace.js";
-import { progressMessage } from "../../src/assistant/feedback.js";
-import { taskPresentation } from "../../src/assistant/store.js";
-import { currentTaskFacts } from "../../src/assistant/context.js";
+} from "../../packages/application/src/assistant/workspace.js";
+import { progressMessage } from "../../packages/application/src/assistant/feedback.js";
+import { taskPresentation } from "../../packages/application/src/assistant/store.js";
+import { currentTaskFacts } from "../../packages/application/src/assistant/context.js";
 const task = () => ({
   stage: "complete",
   title: "原会话名称",

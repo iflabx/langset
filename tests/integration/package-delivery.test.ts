@@ -8,12 +8,12 @@ import { strFromU8, unzipSync } from "fflate";
 import { parse } from "csv-parse";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
-import { hashPassword } from "../../src/security/password.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { validatePackage } from "../../src/validator/validate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { hashPassword } from "../../packages/infrastructure/src/security/password.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { validatePackage } from "../../packages/domain/src/validator/validate.js";
 
 async function waitFor(
   request: () => Promise<{ json: () => any }>,
@@ -47,7 +47,7 @@ describe("Ticket 11 package delivery", () => {
     artifacts = new ArtifactRepository(loadConfig().minio);
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: "inherit" },
     );
     tempDirectory = await mkdtemp(join(tmpdir(), "langset-ticket11-"));

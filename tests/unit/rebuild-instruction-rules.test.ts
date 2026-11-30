@@ -2,7 +2,7 @@ import { it, expect } from "vitest";
 import {
   instructionScopeConflict,
   instructionRuleContext,
-} from "../../src/assistant-rebuild/session-contract.js";
+} from "../../packages/application/src/assistant-rebuild/session-contract.js";
 const d: any = {
   id: "d",
   status: "active",

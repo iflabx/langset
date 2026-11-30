@@ -22,7 +22,7 @@
 - 基线与复测保持资源限额、数据种子、索引/统计信息、诊断配置和并行度一致。基线为修复后版本；优化对比必须只改变一个待验证因素。可另复跑旧基准，但不把不同条件结果拼成提速比例。
 - 服务端测试走隔离 Docker 网络或服务器本机，测服务本身；用户电脑经 SSH 隧道的浏览器测端到端体验。分别报告网络 RTT、服务器耗时和浏览器处理时间，不能把隧道延迟算成 SQL 耗时。
 - 3 个独立账号：1 管理员、1 编辑、1 查看。2 人档使用管理员和编辑，3 人档增加查看账号；每个账号独立 cookie/session 与浏览器上下文。保留注册/登录成本和已登录操作两组数据，登录失败重试不能伪装成功。所有账号和夹具只存在于自动化库。
-- 复用现有 Node、Playwright、`scripts/benchmark-architecture.ts`、`scripts/architecture-load-client.mjs` 和 Docker/PostgreSQL 工具，按下述范围补负载参数和采样即可。旧脚本不是完整持续负载器；先核对其计时、身份与接口后再扩展，不为本轮引入新的监控平台。
+- 复用现有 Node、Playwright、`scripts/maintenance/benchmark-architecture.ts`、`scripts/maintenance/architecture-load-client.mjs` 和 Docker/PostgreSQL 工具，按下述范围补负载参数和采样即可。旧脚本不是完整持续负载器；先核对其计时、身份与接口后再扩展，不为本轮引入新的监控平台。
 
 ## 3. 合成数据矩阵
 

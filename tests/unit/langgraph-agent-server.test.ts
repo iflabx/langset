@@ -1,8 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import { afterEach, describe, expect, it } from "vitest";
-import { openLangGraphThread } from "../../src/evaluation/langgraph.js";
-import { evaluationAnswerBytes } from "../../src/evaluation/dify.js";
+import { openLangGraphThread } from "../../packages/application/src/evaluation/langgraph.js";
+import { evaluationAnswerBytes } from "../../packages/application/src/evaluation/dify.js";
 
 const assistantId = "2244f99d-50c2-4cb5-8355-619ef71b1676";
 const servers: ReturnType<typeof createServer>[] = [];

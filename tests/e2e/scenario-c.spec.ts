@@ -221,7 +221,7 @@ test("Owner derives v2 from v1 with a second source and manual changes", async (
       process.execPath,
       [
         "node_modules/tsx/dist/cli.mjs",
-        "src/validator/cli.ts",
+        "scripts/validate-package.ts",
         packagePath,
         "--json",
       ],

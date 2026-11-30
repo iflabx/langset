@@ -1,14 +1,14 @@
 import { parse } from "csv-parse/sync";
 import { expect, it } from "vitest";
-import { readChatCsvRow } from "../../src/evaluation/chat-case.js";
-import { chatCsv, chatTemplate, singleTurnInput } from "../../src/evaluation/chat-format.js";
-import { evaluationMapper, evaluationMappingVersion, messagesMappingVersion } from "../../src/evaluation/snapshot-mapping.js";
-import { evaluationScript } from "../../src/evaluation/run-script.js";
-import { publishedQuestionInput, sameDraftField, storedRecord } from "../../src/version/snapshot-record.js";
-import { versionCsvCase } from "../../src/evaluation/standard-question.js";
-import { mapMaterialRecord } from "../../src/server/support.js";
-import { externalItem } from "../../src/evaluation/external-source.js";
-import { chatFormat } from "../../src/evaluation/chat-format.js";
+import { readChatCsvRow } from "../../packages/domain/src/evaluation/chat-case.js";
+import { chatCsv, chatTemplate, singleTurnInput } from "../../packages/contracts/src/chat-format.js";
+import { evaluationMapper, evaluationMappingVersion, messagesMappingVersion } from "../../packages/application/src/evaluation/snapshot-mapping.js";
+import { evaluationScript } from "../../packages/application/src/evaluation/run-script.js";
+import { publishedQuestionInput, sameDraftField, storedRecord } from "../../packages/domain/src/version/snapshot-record.js";
+import { versionCsvCase } from "../../packages/domain/src/evaluation/standard-question.js";
+import { mapMaterialRecord } from "../../packages/application/src/server/support.js";
+import { externalItem } from "../../packages/application/src/evaluation/external-source.js";
+import { chatFormat } from "../../packages/contracts/src/chat-format.js";
 
 it("imports the download templates directly, including a UTF-8 BOM", () => {
   for (const multi of [false, true]) {

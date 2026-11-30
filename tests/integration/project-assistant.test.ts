@@ -4,26 +4,26 @@ import { Ajv } from "ajv";
 import { parse as parseCsv } from "csv-parse/sync";
 import { createServer } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import * as processingStoreModule from "../../src/processing/store.js";
-import * as contextModule from "../../src/assistant/context.js";
-import * as draftCreateModule from "../../src/drafts/create.js";
-import * as taskModule from "../../src/assistant/tasks.js";
-import * as fenceModule from "../../src/operations/commit.js";
-import * as refineModule from "../../src/processing/refine.js";
-import * as presentationModule from "../../src/processing/presentation.js";
-import * as reviewModule from "../../src/assistant/review.js";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
-import { runProcessing } from "../../src/processing/execute.js";
-import { ArtifactRepository } from "../../src/storage/artifacts.js";
-import { canonicalJson, sha256 } from "../../src/package/contract.js";
-import { planRequirementsKey } from "../../src/assistant/plan.js";
+import * as processingStoreModule from "../../packages/application/src/processing/store.js";
+import * as contextModule from "../../packages/application/src/assistant/context.js";
+import * as draftCreateModule from "../../packages/application/src/drafts/create.js";
+import * as taskModule from "../../packages/application/src/assistant/tasks.js";
+import * as fenceModule from "../../packages/application/src/operations/commit.js";
+import * as refineModule from "../../packages/application/src/processing/refine.js";
+import * as presentationModule from "../../packages/application/src/processing/presentation.js";
+import * as reviewModule from "../../packages/application/src/assistant/review.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { runProcessing } from "../../packages/application/src/processing/execute.js";
+import { ArtifactRepository } from "../../packages/infrastructure/src/storage/artifacts.js";
+import { canonicalJson, sha256 } from "../../packages/domain/src/package/contract.js";
+import { planRequirementsKey } from "../../packages/application/src/assistant/plan.js";
 import {
   selectRecords,
   type SelectionRecord,
-} from "../../src/selection/index.js";
+} from "../../packages/application/src/selection/index.js";
 
 const origin = "http://127.0.0.1:4217",
   baseUrl = loadConfig().databaseUrl,
@@ -17601,7 +17601,7 @@ describe("project assistant public contract", () => {
         scope,
         task,
       );
-      const raw = await import("../../src/processing/store.js").then((m) =>
+      const raw = await import("../../packages/application/src/processing/store.js").then((m) =>
         m.readProcessingRun(
           f.db,
           f.artifacts,
@@ -17678,7 +17678,7 @@ describe("project assistant public contract", () => {
       ).rows[0].actor_id;
       // A direct processing-page continuation contributes newer selected refs while
       // the assistant's stored run list still points at the initial round.
-      const workspace = await import("../../src/processing/tasks.js").then(
+      const workspace = await import("../../packages/application/src/processing/tasks.js").then(
         (m) =>
           m.processingTaskCandidates(
             f.db,
@@ -19850,7 +19850,7 @@ describe("project assistant public contract", () => {
           );
         }
         const { collectProcessingEvents } =
-          await import("../../src/assistant/tasks.js");
+          await import("../../packages/application/src/assistant/tasks.js");
         await collectProcessingEvents(f.db);
         await expect
           .poll(
@@ -20005,7 +20005,7 @@ describe("project assistant public contract", () => {
       f = await opt25Results(false, [20, 28, 2]);
     try {
       const { taskCandidateCollection } =
-        await import("../../src/assistant/review.js");
+        await import("../../packages/application/src/assistant/review.js");
       const session = (
         await f.db.query(
           "SELECT task,actor_id FROM assistant_session WHERE id=$1",
@@ -20972,7 +20972,7 @@ describe("project assistant public contract", () => {
             "UPDATE assistant_session SET task_revision=task_revision+1 WHERE id=$1",
             [sessionId],
           );
-          const { turnFence } = await import("../../src/assistant/store.js");
+          const { turnFence } = await import("../../packages/application/src/assistant/store.js");
           const saved = (
             await db.query(
               "SELECT s.actor_id,t.execution_token FROM assistant_session s JOIN assistant_turn t ON t.session_id=s.id WHERE t.id=$1",

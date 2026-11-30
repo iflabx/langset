@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
 import { buildCapacityFixture } from "../fixtures/capacity-boundaries.js";
 
 describe("Ticket 02 Parsed View attempts", () => {
@@ -14,7 +14,7 @@ describe("Ticket 02 Parsed View attempts", () => {
     app = await buildApp();
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       { stdio: ["ignore", "inherit", "inherit"] },
     );
   });

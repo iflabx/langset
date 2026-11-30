@@ -1,13 +1,13 @@
 import {
   createBudgetLedger,
   repairIdentity,
-} from "../../src/assistant/budget-ledger.js";
+} from "../../packages/application/src/assistant/budget-ledger.js";
 import {
   revisePlan,
   advancePlan,
   planRequirementsKey,
-} from "../../src/assistant/plan.js";
-import { createSharedDraft } from "../../src/drafts/create.js";
+} from "../../packages/application/src/assistant/plan.js";
+import { createSharedDraft } from "../../packages/application/src/drafts/create.js";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
@@ -19,12 +19,12 @@ import {
   expect,
   vi,
 } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { createPool } from "../../src/db/pool.js";
-import { migrate } from "../../src/db/migrate.js";
-import { loadConfig } from "../../src/config.js";
-import * as tasks from "../../src/assistant/tasks.js";
-import { backgroundVersion } from "../../src/assistant/recovery.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import * as tasks from "../../packages/application/src/assistant/tasks.js";
+import { backgroundVersion } from "../../packages/application/src/assistant/recovery.js";
 const rootUrl = loadConfig().databaseUrl,
   name = "opt49_" + randomUUID().replaceAll("-", ""),
   databaseUrl = rootUrl.replace(/\/[^/]+$/, "/" + name),

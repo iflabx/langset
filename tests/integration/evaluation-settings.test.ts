@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { beforeAll, afterAll, expect, it } from "vitest";
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { migrate } from "../../src/db/migrate.js";
-import { createPool } from "../../src/db/pool.js";
-import { loadConfig } from "../../src/config.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { migrate } from "../../packages/application/src/db/migrate.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
 
 const origin = "http://127.0.0.1:4217";
 const baseUrl = loadConfig().databaseUrl;

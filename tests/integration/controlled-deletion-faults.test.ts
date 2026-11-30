@@ -2,9 +2,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 
-import { buildApp, type LangSetApp } from "../../src/server/app.js";
-import { loadConfig } from "../../src/config.js";
-import { createPool } from "../../src/db/pool.js";
+import { buildApp, type LangSetApp } from "../../apps/api/src/app.js";
+import { loadConfig } from "../../packages/infrastructure/src/config.js";
+import { createPool } from "../../packages/infrastructure/src/db/pool.js";
 
 const baseConfig = loadConfig();
 const db = createPool(baseConfig.databaseUrl);
@@ -327,7 +327,7 @@ describe("Ticket 14 deletion fault convergence at public seams", () => {
     });
     worker = spawn(
       process.execPath,
-      ["node_modules/tsx/dist/cli.mjs", "src/worker/main.ts"],
+      ["node_modules/tsx/dist/cli.mjs", "apps/worker/src/main.ts"],
       {
         stdio: "inherit",
         env: {
