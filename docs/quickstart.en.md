@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [完整配置（中文）](getting-started.md)
 
-This guide starts a new local instance with Docker Engine and Docker Compose v2. The first build needs access to container registries and npm, and the credential examples use OpenSSL. If you already run LangSet, use the [upgrade guide](runbooks/upgrade-and-troubleshooting.md).
+This guide starts a new local instance with Docker Engine and Docker Compose v2. The production overlay additionally requires Compose v2.24 or newer. The first build needs access to container registries and npm, and the credential examples use OpenSSL. If you already run LangSet, use the [upgrade guide](runbooks/upgrade-and-troubleshooting.md).
 
 ## Configure a local instance
 
@@ -34,5 +34,7 @@ curl -fsS http://127.0.0.1:3000/health/ready
 Web runs database migrations before it serves requests. When the readiness endpoint returns HTTP 200, open [LangSet on localhost](http://127.0.0.1:3000) and create the first administrator. Sign in with the email and password you just set.
 
 Use the separate model Worker and a shared encryption key to run model-processing tasks. Evaluation connections also need an encryption key and deployment-specific network access. [Model Worker and evaluation setup](getting-started.md)
+
+For a production host, use the production overlay with a verified immutable `LANGSET_IMAGE` digest. It starts both ordinary and model Workers, keeps Web bound to loopback, and disables `/metrics` by default. Set both `METRICS_ENABLED=true` and `RUNTIME_METRICS_ENABLED=true` only for a private monitoring path. Put a TLS reverse proxy in front of Web. [Production deployment](getting-started.md#生产部署)
 
 To remove the local containers while retaining their named volumes, run `docker compose -f compose.yaml down`. For startup failures or queued jobs, see the [troubleshooting guide](runbooks/upgrade-and-troubleshooting.md#故障排查).

@@ -3,7 +3,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { RuntimeMetrics } from "../../../packages/infrastructure/src/observability/runtime.js";
 import { cleanupProcessingObjects } from "../../../packages/application/src/processing/cleanup.js";
 
-import { loadConfig, workerIdleDelayMs } from "../../../packages/infrastructure/src/config.js";
+import {
+  loadConfig,
+  workerIdleDelayMs,
+} from "../../../packages/infrastructure/src/config.js";
 import { createPool } from "../../../packages/infrastructure/src/db/pool.js";
 import {
   dependencyHealth,
@@ -43,10 +46,12 @@ const workerHealth =
         port: config.workerHealthPort,
         gitSha: config.gitSha,
         dependencies: () => dependencyHealth(db, artifacts),
-        metrics: async () =>
-          renderMetrics(
-            await metricSnapshot(db, await dependencyHealth(db, artifacts)),
-          ) + runtimeMetrics.render(db),
+        metrics: config.metricsEnabled
+          ? async () =>
+              renderMetrics(
+                await metricSnapshot(db, await dependencyHealth(db, artifacts)),
+              ) + runtimeMetrics.render(db)
+          : undefined,
       })
     : undefined;
 let stopping = false;

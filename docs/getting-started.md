@@ -2,7 +2,7 @@
 
 [项目介绍](../README.zh-CN.md) · [English quick start](quickstart.en.md) · [文档导航](README.md)
 
-本文针对当前检出代码，示例命令使用 Bash。需要 Docker Engine、Docker Compose v2，以及首次构建时可访问容器镜像仓库和 npm。源码开发使用 Node.js 24 和 npm。
+本文针对当前检出代码，示例命令使用 Bash。需要 Docker Engine、Docker Compose v2，以及首次构建时可访问容器镜像仓库和 npm。生产覆盖使用 Compose 的 `!reset` 合并标签，需要 Docker Compose v2.24 或更高版本。源码开发使用 Node.js 24 和 npm。
 
 如尚未克隆仓库：
 
@@ -25,7 +25,7 @@ Linux 上执行 `chmod 600 .env`，本地覆盖文件 `compose.local.yaml` 也�
 
 下面的命令用于新建的本地实例。基础 Compose 固定了网络与卷名，同一主机上的其他实例需在覆盖文件中使用独立资源。已有部署沿用自己的配置、项目名和数据卷。 [升级与故障排查](runbooks/upgrade-and-troubleshooting.md)
 
-[生产配置模板](../compose.production.example.yaml)与基础文件叠加使用。配置独立的 `COMPOSE_PROJECT_NAME`、部署凭据、`APP_ORIGIN` 和 `GIT_SHA`。运行模型处理或评测时，还需按下文配置加密密钥和相应的出站网络，模型处理另外需要模型 Worker。
+[生产配置模板](../compose.production.example.yaml)与基础文件叠加使用。生产覆盖要求经过验证的不可变 `LANGSET_IMAGE`、独立的 `COMPOSE_PROJECT_NAME`、部署凭据、`APP_ORIGIN` 和 `GIT_SHA`。它会启动普通 Worker 和模型 Worker，默认关闭公开 `/metrics`。运行模型处理或评测时，还需按下文配置加密密钥和相应的出站网络。
 
 ## 启动基础实例
 
@@ -40,6 +40,25 @@ curl -fsS http://127.0.0.1:3000/health/ready
 ```
 
 Web 在提供服务前先执行数据库迁移。就绪后访问 [本地页面](http://127.0.0.1:3000)，按提示创建首个管理员，再使用邮箱和密码登录。默认只有回环地址可访问。
+
+## 生产部署
+
+生产环境从已发布并验证的镜像启动，不在部署主机现场构建。镜像应使用具体 tag 对应的 digest，例如 `ghcr.io/iflabx/langset@sha256:<digest>`；不要用 `latest`。将 `LANGSET_IMAGE` 和 `GIT_SHA` 写入部署专用 `.env`，保留 PostgreSQL、MinIO 数据卷和 `MODEL_ENCRYPTION_KEY`。
+
+```bash
+export COMPOSE_PROJECT_NAME=langset-production
+export LANGSET_IMAGE=ghcr.io/iflabx/langset@sha256:<verified-digest>
+export GIT_SHA=$(git rev-parse v0.3.0)
+docker compose -f compose.yaml -f compose.production.example.yaml config --quiet
+docker compose -f compose.yaml -f compose.production.example.yaml pull
+docker compose -f compose.yaml -f compose.production.example.yaml up -d --wait
+docker compose -f compose.yaml -f compose.production.example.yaml ps
+curl -fsS http://127.0.0.1:3000/health/ready
+```
+
+生产模板默认把 Web 绑定到回环地址，公网访问应通过反向代理或负载均衡器终止 TLS，再转发到 `127.0.0.1:3000`。将 `APP_ORIGIN` 设置为实际 HTTPS 地址，并在代理层配置上传大小、长请求、SSE/WebSocket 转发和访问日志脱敏。不要直接把 PostgreSQL、MinIO、Worker 健康端口或 `/metrics` 暴露到公网。需要监控时，将 `METRICS_ENABLED=true` 和 `RUNTIME_METRICS_ENABLED=true` 仅用于受信任的内部采集路径，并在代理或网络层限制来源。
+
+升级前先在隔离环境验证同一镜像和现有数据的恢复，正式切换和回滚步骤见[升级与故障排查](runbooks/upgrade-and-troubleshooting.md)。
 
 ## 启动本地账号与模型功能
 

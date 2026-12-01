@@ -1,6 +1,9 @@
-# Template only. Supply deployment-specific secrets and keep the project name/volumes distinct.
+# Production overlay. Supply deployment-specific secrets, a verified immutable
+# LANGSET_IMAGE, and a distinct project name before starting the stack.
 services:
   postgres:
+    restart: unless-stopped
+    stop_grace_period: 30s
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
@@ -8,10 +11,16 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
   minio:
+    restart: unless-stopped
+    stop_grace_period: 30s
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY}
   web:
+    image: ${LANGSET_IMAGE:?set LANGSET_IMAGE}
+    build: !reset null
+    restart: unless-stopped
+    stop_grace_period: 30s
     environment: &production-environment
       NODE_ENV: production
       SOLO_OWNER_MODE: "false"
@@ -22,11 +31,31 @@ services:
       MINIO_BUCKET: ${MINIO_BUCKET:?set MINIO_BUCKET}
       APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN}
       GIT_SHA: ${GIT_SHA:?set GIT_SHA}
-      RUNTIME_METRICS_ENABLED: ${RUNTIME_METRICS_ENABLED:-true}
+      MODEL_ENCRYPTION_KEY: ${MODEL_ENCRYPTION_KEY:?set MODEL_ENCRYPTION_KEY}
+      METRICS_ENABLED: ${METRICS_ENABLED:-false}
+      RUNTIME_METRICS_ENABLED: ${RUNTIME_METRICS_ENABLED:-false}
   worker:
+    image: ${LANGSET_IMAGE:?set LANGSET_IMAGE}
+    build: !reset null
+    restart: unless-stopped
+    stop_grace_period: 30s
     environment:
       <<: *production-environment
+      WORKER_TASK_GROUP: ordinary
       WORKER_HEALTH_HOST: 0.0.0.0
+  model-worker:
+    extends:
+      file: compose.yaml
+      service: worker
+    image: ${LANGSET_IMAGE:?set LANGSET_IMAGE}
+    build: !reset null
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      <<: *production-environment
+      WORKER_TASK_GROUP: model
+      WORKER_HEALTH_HOST: 0.0.0.0
+    networks: [edge, internal]
 networks:
   edge:
     name: ${COMPOSE_PROJECT_NAME:?set COMPOSE_PROJECT_NAME}-edge

@@ -12,6 +12,7 @@ export interface Config {
   evaluationWebhook?: ReturnType<typeof webhookDeployment>;
   assistantContextWindowTokens: number;
   databaseUrl: string;
+  metricsEnabled: boolean;
   runtimeMetricsEnabled: boolean;
   minio: {
     endPoint: string;
@@ -162,7 +163,10 @@ export function loadConfig(env = process.env): Config {
   }
   return {
     modelEncryptionKey: env.MODEL_ENCRYPTION_KEY ?? "",
-    evaluationWebhook: webhookDeployment(env.EVALUATION_WEBHOOK_ORIGIN, env.EVALUATION_WEBHOOK_PEERS),
+    evaluationWebhook: webhookDeployment(
+      env.EVALUATION_WEBHOOK_ORIGIN,
+      env.EVALUATION_WEBHOOK_PEERS,
+    ),
     evaluationAllowedEndpoints: (env.EVALUATION_ALLOWED_ENDPOINTS ?? "")
       .split(",")
       .map((value) => value.trim())
@@ -172,6 +176,7 @@ export function loadConfig(env = process.env): Config {
     ),
     runtimeMetricsEnabled: env.RUNTIME_METRICS_ENABLED !== "false",
     databaseUrl: required("DATABASE_URL"),
+    metricsEnabled: env.METRICS_ENABLED !== "false",
     minio: {
       endPoint: env.MINIO_ENDPOINT ?? "minio",
       port: Number(env.MINIO_PORT ?? 9000),

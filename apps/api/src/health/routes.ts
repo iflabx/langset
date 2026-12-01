@@ -15,11 +15,13 @@ export function registerHealthRoutes(
     artifacts,
     runtimeMetrics,
     gitSha,
+    metricsEnabled,
   }: {
     db: Database;
     artifacts: ArtifactRepository;
     runtimeMetrics: RuntimeMetrics;
     gitSha: string;
+    metricsEnabled: boolean;
   },
 ) {
   app.get("/health", async () => ({ status: "ok", git_sha: gitSha }));
@@ -39,6 +41,7 @@ export function registerHealthRoutes(
     });
   });
   app.get("/metrics", async (_request, reply) => {
+    if (!metricsEnabled) return reply.code(404).send();
     const health = await dependencyHealth(db, artifacts);
     return reply
       .header("content-type", "text/plain; version=0.0.4")
