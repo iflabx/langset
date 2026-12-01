@@ -17,12 +17,19 @@ describe("explicit deployment credentials", () => {
   it("has no default test identities or login passwords", () => {
     const config = loadConfig({ ...configEnv, OWNER_PASSWORD: undefined });
     expect(config).toMatchObject({
+      metricsEnabled: true,
       soloOwnerMode: false,
       allowTestIdentity: false,
       ownerPassword: "",
       editorPassword: "",
       viewerPassword: "",
     });
+  });
+
+  it("can disable the metrics endpoint for a public deployment", () => {
+    expect(
+      loadConfig({ ...configEnv, METRICS_ENABLED: "false" }).metricsEnabled,
+    ).toBe(false);
   });
 
   it.each([undefined, "production", "staging"])(

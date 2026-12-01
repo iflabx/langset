@@ -1,6 +1,9 @@
 import Fastify from "fastify";
 import { CAPACITY_LIMITS } from "../../../packages/domain/src/capacity.js";
-import { loadConfig, type Config } from "../../../packages/infrastructure/src/config.js";
+import {
+  loadConfig,
+  type Config,
+} from "../../../packages/infrastructure/src/config.js";
 import { createPool } from "../../../packages/infrastructure/src/db/pool.js";
 import { MaterialsStore } from "../../../packages/application/src/materials/store.js";
 import { RuntimeMetrics } from "../../../packages/infrastructure/src/observability/runtime.js";
@@ -76,6 +79,7 @@ export async function buildApp(
     artifacts,
     runtimeMetrics,
     gitSha: config.gitSha,
+    metricsEnabled: config.metricsEnabled,
   });
 
   const writeAllowed = createWriteGuard(config);

@@ -6,12 +6,12 @@
 
 ## 单元与集成测试
 
-| 范围 | 命令 | 环境 |
-| --- | --- | --- |
-| 服务端单测 | `npm test` | 无需运行 PostgreSQL 或 MinIO。 |
-| 前端单测 | `npm --workspace @langset/web test` | 使用前端 workspace 的 Vitest 配置。 |
-| 服务端集成测试 | `npm run test:integration` | 使用独立、可重置的 PostgreSQL 和 MinIO。 |
-| Langfuse SDK 合同 | `npm run test:evaluation-sdk` | 证据要求及专用夹具见 [SDK 合同](architecture/langfuse-sdk-contract.md)。 |
+| 范围              | 命令                                | 环境                                                                     |
+| ----------------- | ----------------------------------- | ------------------------------------------------------------------------ |
+| 服务端单测        | `npm test`                          | 无需运行 PostgreSQL 或 MinIO。                                           |
+| 前端单测          | `npm --workspace @langset/web test` | 使用前端 workspace 的 Vitest 配置。                                      |
+| 服务端集成测试    | `npm run test:integration`          | 使用独立、可重置的 PostgreSQL 和 MinIO。                                 |
+| Langfuse SDK 合同 | `npm run test:evaluation-sdk`       | 证据要求及专用夹具见 [SDK 合同](architecture/langfuse-sdk-contract.md)。 |
 
 集成测试进程需要可达的 `DATABASE_URL`、`MINIO_ENDPOINT`、`MINIO_PORT`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY` 和测试专用 `MINIO_BUCKET`。从宿主机运行时，使用宿主机可达的地址。集成测试会创建和修改数据，使用专用数据库和存储桶。单测默认值只用于让测试加载配置。 [测试配置](../tests/setup.ts) · [CI 服务启动配置](../.github/workflows/ci.yml)
 
@@ -37,9 +37,11 @@ npm --workspace @langset/web run test:e2e -- e2e/version-graph.spec.ts
 
 CI 在面向 `main` 的 Pull Request、推送到 `main` 或手动触发时运行。两个作业的实际命令和选集以工作流为准。 [CI 工作流](../.github/workflows/ci.yml)
 
-| 作业 | 覆盖 |
-| --- | --- |
-| Basic checks | 锁文件安装、公开仓库和文档检查、前端及包边界、前后端类型和单元测试、应用构建与 Docker 镜像构建。 |
+| 作业                       | 覆盖                                                                                                                    |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Basic checks               | 锁文件安装、公开仓库和文档检查、前端及包边界、前后端类型和单元测试、应用构建与 Docker 镜像构建。                        |
 | Critical integration tests | 在隔离的 PostgreSQL 和 MinIO 上运行账号、协作草稿、确认上传、回归集，以及选定的 Worker 恢复、评测 Webhook 和 CSV 测试。 |
 
 浏览器套件、完整集成套件和实际外部模型或评分连接需按改动单独验证。提交验证记录时写明提交 SHA、实际执行的命令或用例和观察结果。
+
+推送形如 `v0.3.1` 的稳定 Tag 后，`Container release` 工作流会从该 Tag 构建运行时镜像并发布到 GHCR，同时生成 provenance 和 SBOM。生产 Compose 使用该镜像的 digest，不使用 `latest` 作为部署输入。 [容器发布工作流](../.github/workflows/container-release.yml)

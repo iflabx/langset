@@ -15,6 +15,7 @@
 | 如何贡献、选择检查、提交改动     | [中文贡献指南](../CONTRIBUTING.zh-CN.md)、[English](../CONTRIBUTING.md) |
 | 如何运行单元、集成和浏览器测试   | [测试与 CI](testing.md) |
 | 如何升级自托管实例、排查运行故障 | [升级与故障排查](runbooks/upgrade-and-troubleshooting.md) |
+| 如何使用固定镜像部署生产实例   | [启动与配置：生产部署](getting-started.md#生产部署) |
 | 如何从旧单人实例升级账号         | [账号升级运行说明](runbooks/v2-account-upgrade.md)                      |
 | 如何发起评测、查看执行过程及评分     | [评测使用说明](runbooks/evaluation-langfuse-scores.md)                  |
 | 如何查版本变化、反馈问题          | [变更日志](../CHANGELOG.md)、[支持入口](../SUPPORT.md) |

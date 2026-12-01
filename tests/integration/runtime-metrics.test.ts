@@ -53,6 +53,22 @@ it("reports bounded HTTP/SQL/runtime diagnostics without request content or reso
   expect(metrics.body).not.toContain("PRIVATE_RECORD_BODY");
 });
 
+it("can hide the metrics endpoint when the deployment disables it", async () => {
+  const hiddenApp = await buildApp(
+    { databaseUrl, metricsEnabled: false },
+    { disableLegacyTestBootstrap: true },
+  );
+  try {
+    const response = await hiddenApp.inject({
+      method: "GET",
+      url: "/metrics",
+    });
+    expect(response.statusCode).toBe(404);
+  } finally {
+    await hiddenApp.close();
+  }
+});
+
 it("preserves PostgreSQL promise/callback values and errors while measuring pool waits", async () => {
   const metrics = new RuntimeMetrics();
   const db = createPool(databaseUrl, metrics);

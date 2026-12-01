@@ -4,6 +4,11 @@ This log records user-visible changes and upgrade requirements. `Unreleased` cov
 
 ## [Unreleased]
 
+### Changed
+
+- Production Compose now uses a verified immutable `LANGSET_IMAGE`, starts an explicitly configured model Worker, applies restart and graceful-stop policies, and disables the public metrics endpoint and runtime metrics by default. See the [production deployment guide](docs/getting-started.md#生产部署).
+- Stable version tags publish a GHCR runtime image with provenance and SBOM for digest-pinned deployments.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
